@@ -252,7 +252,7 @@ function wallsOf(layout: CityLayout): Wall[] {
     }
   }
   const rock = lighthouseOf(layout);
-  walls.push({ minX: rock.x - 7.4, maxX: rock.x + 7.4, minZ: rock.z - 6.4, maxZ: rock.z + 6.4, round: 2 });
+  walls.push({ minX: rock.x - 8, maxX: rock.x + 8, minZ: rock.z - 7, maxZ: rock.z + 7, round: 2 });
   return walls;
 }
 

@@ -1,30 +1,36 @@
-import { Group, MathUtils, Vector3, Vector4 } from 'three';
+import { Group, MathUtils, Matrix4, Vector3, Vector4, type Scene, type WebGLRenderer } from 'three';
 import { Waterway } from '../../../layout/waterway.ts';
 import type { CityTheme } from '../types.ts';
+import { Around } from './around.ts';
 import { createBuildings } from './buildings.ts';
 import { createCourse } from './course.ts';
 import { createDressing } from './dressing.ts';
+import { createFjord } from './fjord.ts';
+import { FoamTile } from './foam.ts';
 import { createGround } from './ground.ts';
 import { Heaven } from './heaven.ts';
 import { placeLamps } from './lamps.ts';
 import { createLaunch } from './launch.ts';
 import { Mirror } from './mirror.ts';
 import { Moods } from './moods.ts';
+import { Ocean } from './ocean.ts';
 import { createPeople } from './people.ts';
 import { drawPlan } from './plan-texture.ts';
 import { createRain } from './rain.ts';
-import { Ripples } from './ripples.ts';
 import type { SharedUniforms } from './shading.ts';
 import { createSky } from './sky.ts';
 import { createSpray } from './spray.ts';
 import { createThread } from './thread.ts';
+import { createTraffic } from './traffic.ts';
 import { Wake } from './wake.ts';
 import { createWater } from './water.ts';
 
 /** Above this height the eye is too far from the water for its mirror to be worth a second look at the whole city. */
 const HIGH = 260;
+/** Farther away than this nobody sees the waves of the boat or what its varnish mirrors. */
+const AWAY = 130;
 
-/** The base look of Diffhaven: a northern harbour at night, before sunrise or in the rain. */
+/** The base look of Diffhaven: a northern harbour at night, at sunrise or in the rain. */
 export const harbour: CityTheme = {
   id: 'harbour',
   create({ layout, marks, quality: first, mood }) {
@@ -45,6 +51,11 @@ export const harbour: CityTheme = {
       uHeaven: { value: null },
       uBoat: { value: new Vector4() },
       uBeam: { value: new Vector3(0, 0, 1) },
+      uAfloat: { value: new Matrix4() },
+      uAboard: { value: new Matrix4() },
+      uAboardOn: { value: 0 },
+      uAround: { value: null },
+      uAroundOn: { value: 0 },
     };
     let quality = first;
     let boat: Parameters<ReturnType<typeof createLaunch>['set']>[0] = null;
@@ -53,7 +64,9 @@ export const harbour: CityTheme = {
     const waterway = new Waterway(layout);
     const heaven = new Heaven(shared);
     shared.uHeaven.value = heaven.texture;
-    const ripples = new Ripples(quality.ripples);
+    const ocean = new Ocean(quality.waves);
+    const foam = new FoamTile();
+    const around = new Around();
     const mirror = new Mirror();
     const wake = new Wake(quality.wake, shared);
     const sky = createSky(shared);
@@ -65,10 +78,37 @@ export const harbour: CityTheme = {
     const course = createCourse(bounds, (x, z) => waterway.clear(x, z), shared, pixels);
     const rain = createRain(shared);
     const spray = createSpray(shared, pixels);
+    const traffic = createTraffic(layout, shared);
+    const dressing = createDressing(layout, marks, lamps, shared, pixels);
     const layers = [
-      sky, water, createGround(layout, shared), buildings, ...createDressing(layout, marks, lamps, shared, pixels), people, thread, launch, course, spray, rain,
+      sky, water, createFjord(layout, shared), traffic, createGround(layout, shared), buildings, ...dressing.layers, people, thread, launch, course, spray, rain,
     ];
     for (const { object } of layers) root.add(object);
+
+    /** The weakest devices do without small things. */
+    const economise = () => {
+      const weak = quality.tier === 0;
+      water.refine(weak);
+      dressing.thin(weak);
+      traffic.object.visible = !weak;
+    };
+    economise();
+    const withPixels = (count: number, draw: () => void) => {
+      const seen = pixels.value;
+      pixels.value = count;
+      draw();
+      pixels.value = seen;
+    };
+    /** Varnish and chrome show the harbour around the boat. */
+    const lookAround = (renderer: WebGLRenderer, scene: Scene, near: boolean) => {
+      const on = near && quality.tier >= 2;
+      shared.uAround.value = on ? around.texture : null;
+      shared.uAroundOn.value = 0;
+      if (!on || !boat) return around.forget();
+      const { x, y, z } = boat;
+      withPixels(Around.PIXELS, () => around.draw(renderer, scene, x, y + 1.3, z, [water.object, launch.object, rain.object, spray.object, ...dressing.small]));
+      shared.uAroundOn.value = 1;
+    };
 
     return {
       root,
@@ -81,8 +121,9 @@ export const harbour: CityTheme = {
       setQuality(next) {
         quality = next;
         shared.uSteps.value = next.reflectionSteps;
-        ripples.resize(next.ripples);
+        ocean.resize(next.waves);
         wake.resize(next.wake);
+        economise();
       },
       setSelection: buildings.setSelection,
       setThread: thread.set,
@@ -105,27 +146,27 @@ export const harbour: CityTheme = {
         pixels.value = pixelsPerRadian;
         sinceLast = delta;
         buildings.update(delta, time);
+        traffic.update(time);
+        dressing.update(eye);
         course.update(delta);
         spray.update(delta, boat);
       },
       prepare({ renderer, scene, camera, width, height }) {
         heaven.draw(renderer, quality.tier === 0);
-        ripples.draw(renderer, shared.uTime.value);
-        wake.advance(renderer, sinceLast, boat);
+        ocean.draw(renderer, shared.uTime.value);
+        foam.draw(renderer);
+        const near = boat !== null && camera.position.distanceTo(launch.object.position) < AWAY;
+        wake.advance(renderer, sinceLast, near ? boat : null);
+        lookAround(renderer, scene, near);
         const mirrored = quality.mirror > 0 && camera.position.y < HIGH;
         if (mirrored) {
           mirror.resize(width * quality.mirror, height * quality.mirror);
-          const seen = pixels.value;
-          pixels.value = seen * quality.mirror;
-          mirror.draw(renderer, scene, camera, 0, [water.object, rain.object]);
-          pixels.value = seen;
+          withPixels(pixels.value * quality.mirror, () => mirror.draw(renderer, scene, camera, 0, [water.object, rain.object, ...dressing.small]));
         }
-        water.prepare(camera.position, {
-          ripples: ripples.texture, mirror: mirrored ? mirror.texture : null, mirrorMatrix: mirror.matrix, wake: wake.texture, wakeRect: wake.rect,
-        });
+        water.prepare(camera.position, { sea: ocean, mirror: mirrored ? mirror : null, wake: wake.texture, wakeRect: wake.rect, foam: foam.texture });
       },
       dispose() {
-        for (const item of [...layers, heaven, ripples, mirror, wake]) item.dispose();
+        for (const item of [...layers, heaven, ocean, foam, around, mirror, wake]) item.dispose();
         plan.texture.dispose();
         root.removeFromParent();
       },

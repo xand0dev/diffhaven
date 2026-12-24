@@ -35,12 +35,15 @@ export function createFarShore(layout: CityLayout, shared: SharedUniforms): Laye
       varying vec3 vNormalW;
       varying float vSeed;
       void main() {
-        vec3 color = ${ink('concreteDark')} * 0.5 * domeLight(vNormalW);
-        vec2 cell = vec2(floor((vWorld.x + vWorld.z) / 2.2), floor(vWorld.y / 3.4));
-        float lit = step(0.955, hash1(cell + vSeed * 77.0)) * step(4.0, vWorld.y);
-        vec3 seen = throughAir(color, vWorld);
+        vec3 color = ${ink('concreteDark')} * 0.32 * mix(0.6, 1.2, vSeed) * domeLight(vNormalW);
+        vec2 grid = vec2((vWorld.x + vWorld.z) / 2.6, vWorld.y / 3.4);
+        vec2 cell = floor(grid);
+        vec2 pane = abs(fract(grid) - 0.5);
+        float lit = step(0.93, hash1(cell + vSeed * 77.0)) * step(4.0, vWorld.y) * step(pane.x, 0.24) * step(pane.y, 0.27);
+        // Dark against the mountains behind, so that the lights belong to houses.
+        vec3 seen = mix(color, throughAir(color, vWorld), 0.82);
         float near = exp(-length(vWorld - cameraPosition) * 0.0022);
-        gl_FragColor = graded(seen + ${ink('amber')} * lit * 0.62 * uLamps * near);
+        gl_FragColor = graded(seen + ${ink('amber')} * lit * 0.8 * uLamps * near);
       }
     `,
   });

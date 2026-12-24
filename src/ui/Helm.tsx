@@ -1,9 +1,9 @@
-import { useEffect, useRef, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { Controller } from '../app/controller.ts';
 import type { Voyage } from '../app/state.ts';
 import { baseName, folderOf } from '../domain/paths.ts';
 import { RUSH } from '../simulation/boat.ts';
-import { Atmosphere } from './Atmosphere.tsx';
+import { Chart } from './Chart.tsx';
 import { useApp, useController } from './context.ts';
 
 const WHY = { imports: 'Sail along an import', changes: 'Changed in the last commit', start: 'A good place to start' } as const;
@@ -17,7 +17,7 @@ export function Helm({ voyage }: { voyage: Voyage }) {
   const target = to === null ? undefined : city?.layout.parcels[city.layout.parcelByPath.get(to) ?? -1];
   const there = target !== undefined && target.island === island;
   const pier = island === null ? undefined : city?.layout.islands[island];
-  useKeys(controller);
+  const learned = useKeys(controller);
   // On an upright screen the words take the foot of the picture, so the boat moves up.
   useEffect(() => {
     const upright = window.matchMedia('(max-aspect-ratio: 1/1)');
@@ -63,10 +63,6 @@ export function Helm({ voyage }: { voyage: Voyage }) {
             </p>
           </>
         )}
-        <p className="helm__state">
-          {report?.knots ?? 0} kn
-          {to !== null && !there && report?.course === 'under-way' && `, ${report.remaining} m to go`}
-        </p>
         <div className="helm__actions">
           {pier && !group && (
             <button type="button" className="button button--light" onClick={() => controller.moor()}>
@@ -88,12 +84,18 @@ export function Helm({ voyage }: { voyage: Voyage }) {
           <button type="button" className="button button--quiet" onClick={() => controller.back()}>
             Back
           </button>
-          <Atmosphere />
         </div>
-        <p className="helm__keys">
+        <p className="helm__keys" data-learned={learned || undefined}>
           <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> to steer, <kbd>Shift</kbd> to rush, drag to look around
         </p>
       </section>
+      <div className="instruments">
+        {city && <Chart layout={city.layout} report={report} target={target?.island ?? null} />}
+        <p className="instruments__speed">
+          {report?.knots ?? 0} <span>kn</span>
+        </p>
+        <p className="instruments__way">{to !== null && !there && report?.course === 'under-way' ? `${report.remaining} m to go` : (pier && (pier.label || 'wharf')) || 'open water'}</p>
+      </div>
       <Pad controller={controller} />
     </>
   );
@@ -105,8 +107,9 @@ const KEYS: Readonly<Record<string, readonly [throttle: number, rudder: number]>
   KeyA: [0, -1], ArrowLeft: [0, -1], KeyD: [0, 1], ArrowRight: [0, 1],
 };
 
-/** Keys work wherever the focus is, except in a text field or a list. */
-function useKeys(controller: Controller): void {
+/** Keys work wherever the focus is, except in a text field or a list. Returns whether the visitor has steered already. */
+function useKeys(controller: Controller): boolean {
+  const [learned, setLearned] = useState(false);
   useEffect(() => {
     const held = new Set<string>();
     const steer = () => {
@@ -126,6 +129,7 @@ function useKeys(controller: Controller): void {
       event.preventDefault();
       if (held.has(event.code)) return;
       held.add(event.code);
+      setLearned(true);
       steer();
     };
     const up = (event: KeyboardEvent) => {
@@ -147,6 +151,7 @@ function useKeys(controller: Controller): void {
       window.removeEventListener('blur', release);
     };
   }, [controller]);
+  return learned;
 }
 
 /** A round field for the thumb: up is more way, sideways is the rudder. Shown where there is no precise pointer. */

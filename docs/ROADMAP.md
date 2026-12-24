@@ -1,14 +1,14 @@
 # Roadmap
 
-**P0** is one feature: [Follow an import through a living city](../specs/001-follow-import-city/spec.md). Everything
-below starts after its release. "Requests" counts GitHub API calls.
+Released: [the city](../specs/001-follow-import-city/spec.md), [the boat](../specs/002-sail-the-harbour/spec.md) and
+[the detail](../specs/003-detail-the-harbour/spec.md). Everything below is open. "Requests" counts GitHub API calls.
 
 ## P1
 
 | Item | Value | Requests | Risk | Acceptance test |
 |---|---|---|---|---|
 | Drafting table | The same view as an architectural drawing; explains the plan and prints well | 0 | two looks drift apart | Toggle in any state: pose and selection unchanged, no new geometry |
-| Scheduled ferry | A queue gathers and thins; gives the harbour a clock | 0 | reads as real activity | Queue length follows the timetable from a seed; legend calls it simulation |
+| Ferry with a timetable | A queue gathers and thins; gives the harbour a clock. Today's ferry only passes by | 0 | reads as real activity | Queue length follows the timetable from a seed; legend calls it simulation |
 | One change | Paths of one commit lit, each opens its source | 1 per commit | the file list may be cut | Marked set equals the API list; partial lists are labelled |
 | Vertical tour | A short automatic pass for 9:16 video | 0 | fights with manual control | Any input stops it without a jump; same path every run |
 | No interface | Clean frames for recording | 0 | visitor gets stuck | Escape always restores the interface |

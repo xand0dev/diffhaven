@@ -1,15 +1,22 @@
 import { useState, type FormEvent } from 'react';
 import { parseRepoAddress, refLabel } from '../domain/repo-ref.ts';
 import type { LoadStage } from '../domain/types.ts';
+import { Atmosphere } from './Atmosphere.tsx';
 import { useApp, useController } from './context.ts';
 import { FailureMessage } from './Notices.tsx';
 
 /** First screen, loading and failed loading: one place, so that the harbour stays the same behind all three. */
 export function Landing() {
-  const { phase, target } = useApp();
+  const { phase, target, scene } = useApp();
   return (
     <main className="landing">
-      <p className="wordmark">Diffhaven</p>
+      <header className="landing__head">
+        <p className="wordmark">Diffhaven</p>
+        <a className="button button--quiet" href="https://github.com/xand0dev/diffhaven" target="_blank" rel="noreferrer">
+          Source code
+        </a>
+        {scene !== 'absent' && <Atmosphere />}
+      </header>
       {phase === 'landing' && (
         <>
           <h1>Walk through your code.</h1>
@@ -41,7 +48,6 @@ const PROBLEMS = {
 
 function AddressForm() {
   const controller = useController();
-  const { scene } = useApp();
   const [address, setAddress] = useState('');
   const [problem, setProblem] = useState<keyof typeof PROBLEMS | null>(null);
 
@@ -82,11 +88,6 @@ function AddressForm() {
         </p>
       )}
       <div className="address__demo">
-        {scene === 'ready' && (
-          <button type="button" className="button button--light" onClick={() => controller.sailDemo()}>
-            Take the boat
-          </button>
-        )}
         <button type="button" className="button button--text" onClick={() => controller.openDemo()}>
           Try the demo
         </button>

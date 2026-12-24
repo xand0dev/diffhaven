@@ -15,6 +15,8 @@ export interface StageEvents {
   onReady(): void;
   /** News from the helm, a few times a second at most. */
   onVoyage(report: VoyageReport): void;
+  /** The visitor took the boat that lies at anchor in the first frame. */
+  onBoard(): void;
 }
 
 export interface VoyageReport {
@@ -28,6 +30,10 @@ export interface VoyageReport {
   readonly remaining: number;
   /** The island whose pier is within reach. */
   readonly alongside: number | null;
+  /** Where the boat is, in whole metres, and where it points, in radians. For the chart. */
+  readonly x: number;
+  readonly z: number;
+  readonly heading: number;
 }
 
 /** Everything the application may ask of the scene. `done` fires on arrival and never after a newer command. */

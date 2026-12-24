@@ -6,9 +6,9 @@ export interface Quality {
   readonly crowd: number;
   /** Size of the mirrored scene as a share of the picture; zero uses rays over the plan. */
   readonly mirror: number;
-  /** Side of the picture of small waves. */
-  readonly ripples: number;
-  /** Side of the grid on which the wake spreads; zero leaves no wake. */
+  /** Side of the grid on which the wind sea is summed up; a power of two. */
+  readonly waves: number;
+  /** Side of the grid on which the wake spreads, a power of two; zero leaves no wake. */
   readonly wake: number;
   readonly glow: boolean;
   /** Samples per pixel at edges. */
@@ -17,10 +17,10 @@ export interface Quality {
 
 /** What is given up first: the mirror, then the crowd and the wake, then sharpness. The route and the selection never degrade. */
 export const LADDER: readonly Quality[] = [
-  { tier: 0, pixelRatio: 1, reflectionSteps: 0, crowd: 0.35, mirror: 0, ripples: 128, wake: 0, glow: false, samples: 0 },
-  { tier: 1, pixelRatio: 1.25, reflectionSteps: 9, crowd: 0.5, mirror: 0, ripples: 256, wake: 256, glow: true, samples: 2 },
-  { tier: 2, pixelRatio: 1.75, reflectionSteps: 16, crowd: 0.8, mirror: 0.4, ripples: 256, wake: 384, glow: true, samples: 2 },
-  { tier: 3, pixelRatio: 2, reflectionSteps: 26, crowd: 1, mirror: 0.5, ripples: 512, wake: 512, glow: true, samples: 4 },
+  { tier: 0, pixelRatio: 0.8, reflectionSteps: 0, crowd: 0.35, mirror: 0, waves: 64, wake: 0, glow: false, samples: 0 },
+  { tier: 1, pixelRatio: 1.25, reflectionSteps: 9, crowd: 0.5, mirror: 0, waves: 128, wake: 256, glow: true, samples: 2 },
+  { tier: 2, pixelRatio: 1.75, reflectionSteps: 16, crowd: 0.8, mirror: 0.4, waves: 256, wake: 256, glow: true, samples: 2 },
+  { tier: 3, pixelRatio: 2, reflectionSteps: 26, crowd: 1, mirror: 0.4, waves: 256, wake: 512, glow: true, samples: 4 },
 ];
 
 export const CROWD = 90;

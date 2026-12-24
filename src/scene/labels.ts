@@ -15,9 +15,12 @@ export class Labels {
   private readonly onPick: (parcel: number) => void;
   private readonly districts: Tag[] = [];
   private readonly signs = new Map<SignKind, Tag & { parcel: number }>();
+  private readonly onBoard: () => void;
+  private offer: Tag | null = null;
   private readonly projected = new Vector3();
 
-  constructor(host: HTMLElement, onPick: (parcel: number) => void) {
+  constructor(host: HTMLElement, onPick: (parcel: number) => void, onBoard: () => void) {
+    this.onBoard = onBoard;
     this.host = host;
     this.onPick = onPick;
   }
@@ -70,6 +73,24 @@ export class Labels {
     });
   }
 
+  /** An invitation that floats over the boat and rises and falls with it. */
+  boat(at: { readonly x: number; readonly y: number; readonly z: number } | null): void {
+    if (!at) {
+      this.offer?.element.remove();
+      this.offer = null;
+      return;
+    }
+    if (!this.offer) {
+      const element = document.createElement('button');
+      element.className = 'tag tag--boat';
+      element.textContent = 'Take the boat';
+      element.addEventListener('click', this.onBoard);
+      this.host.append(element);
+      this.offer = { element, anchor: new Vector3() };
+    }
+    this.offer.anchor.set(at.x, at.y + 2.3, at.z);
+  }
+
   update(camera: PerspectiveCamera, width: number, height: number, showDistricts: boolean): void {
     const taken = [...this.signs.values()].map(({ element, anchor }) => this.boxOf(element, anchor, camera, width, height));
     for (const { element, anchor } of this.districts) {
@@ -84,12 +105,14 @@ export class Labels {
       }
       this.place(element, anchor, camera, width, height, opacity);
     }
+    if (this.offer) this.place(this.offer.element, this.offer.anchor, camera, width, height, 1);
     for (const [kind, { element, anchor }] of this.signs) this.place(element, anchor, camera, width, height, 1, kind === 'target');
   }
 
   /** An estimate from the number of letters, because measuring text every frame would force a layout. */
   private boxOf(element: HTMLElement, anchor: Vector3, camera: PerspectiveCamera, width: number, height: number) {
     const p = this.projected.copy(anchor).project(camera);
+    if (element.classList.contains('tag--target')) hold(p, width < height);
     const district = element.classList.contains('tag--district');
     const letters = district ? (element.textContent?.length ?? 0) * 7.3 : (element.firstChild?.textContent?.length ?? 0) * 9.2;
     const tall = district ? 9 : 36;
@@ -98,6 +121,7 @@ export class Labels {
 
   clear(): void {
     for (const { element } of [...this.districts, ...this.signs.values()]) element.remove();
+    this.boat(null);
     this.districts.length = 0;
     this.signs.clear();
   }
@@ -105,7 +129,7 @@ export class Labels {
   private place(element: HTMLElement, anchor: Vector3, camera: PerspectiveCamera, width: number, height: number, opacity: number, held = false): void {
     const p = this.projected.copy(anchor).project(camera);
     // The target stays at the edge when it is out of the picture, and so points the way.
-    if (held) p.set(Math.max(-0.72, Math.min(0.72, p.x)), Math.max(-0.2, Math.min(0.66, p.y)), p.z);
+    if (held) hold(p, width < height);
     const ahead = p.z < 1 && Math.abs(p.x) < 0.94 && Math.abs(p.y) < 1.2;
     const shown = ahead && opacity > 0.02;
     element.style.visibility = shown ? 'visible' : 'hidden';
@@ -115,4 +139,9 @@ export class Labels {
     const y = ((1 - p.y) / 2) * height;
     element.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
   }
+}
+
+/** Keeps a point inside the picture and clear of the header; an upright screen has the search field there too. */
+function hold(p: Vector3, upright: boolean): void {
+  p.set(Math.max(-0.72, Math.min(0.72, p.x)), Math.max(-0.2, Math.min(upright ? 0.56 : 0.66, p.y)), p.z);
 }

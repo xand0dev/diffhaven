@@ -29,7 +29,8 @@ src/ui/Atmosphere.tsx        mood and sound
 
 ## Decisions
 
-**Water.** Four layers, each doing what it is good at.
+**Water.** Four layers, each doing what it is good at. Since [004](../004-real-water/plan.md) wind waves come from a
+spectrum and the wake from exact dispersion; the text below is the first version.
 
 1. *Swell*: a handful of long waves moves the vertices and the boat. One table feeds TypeScript and GLSL.
 2. *Ripples*: each frame a small target sums directional waves with true deep-water dispersion into slopes for two
@@ -56,6 +57,8 @@ sight is free. Bridges are open only in the middle span.
 destination replaces the entry, so one Back leaves the boat.
 
 ## Quality tiers
+
+The table is the state of 002. The current one is `LADDER` in `src/scene/quality.ts`.
 
 | Tier | Mirror | Ripples | Wake | Glow | Samples |
 |---|---|---|---|---|---|

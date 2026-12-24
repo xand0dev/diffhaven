@@ -39,6 +39,7 @@ export function Hud({ city }: { city: City }) {
           </p>
         </div>
         <Search city={city} />
+        {scene !== 'absent' && <Atmosphere />}
       </header>
 
       {voyage && <Helm voyage={voyage} />}
@@ -65,7 +66,6 @@ export function Hud({ city }: { city: City }) {
           <button type="button" className="button button--quiet" aria-expanded={legend} onClick={() => setLegend(!legend)}>
             Legend
           </button>
-          {scene !== 'absent' && <Atmosphere />}
           {legend && <Legend city={city} onClose={() => setLegend(false)} />}
         </footer>
       )}

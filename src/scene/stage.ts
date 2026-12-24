@@ -53,7 +53,7 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
   const camera = new PerspectiveCamera(40, 1, 0.4, 5200);
   const rig = new CameraRig(camera);
   const governor = new QualityGovernor(compact, isSoftware(renderer));
-  const labels = new Labels(labelHost, (parcel) => events.onPick(parcel));
+  const labels = new Labels(labelHost, (parcel) => events.onPick(parcel), () => events.onBoard());
   const people: PeopleBuffer = createPeople(CROWD + 1);
   const clock = new FixedClock();
   const selection: SelectionState = { selected: null, hovered: null, invited: null, seam: 0 };
@@ -76,6 +76,8 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
   let frames = 0;
   let ready = false;
   let showDistricts = false;
+  /** The boat at anchor waits for somebody to step aboard. */
+  let offered = false;
   let size = { width: 1, height: 1 };
   let calls = 0;
   let triangles = 0;
@@ -117,6 +119,13 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
       });
     }
     placeBoat(city);
+    if (aboard) {
+      const target = selection.selected === null ? undefined : city.layout.parcels[selection.selected];
+      const there = target !== undefined && voyage.status === 'arrived';
+      rig.sight(there ? Math.atan2(target.x - boat.x, target.z - boat.z) : null, still);
+      // At the pier the name on the wall takes over.
+      labels.sign('target', there ? null : (target ?? null));
+    }
     rig.update(delta, aspect(), size.width, size.height);
     city.residents.write(people);
     people.count = Math.max(1, Math.round(people.count * governor.quality.crowd));
@@ -138,6 +147,7 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
     if (aboard) report(voyage, delta);
     calls = renderer.info.render.calls;
     triangles = renderer.info.render.triangles;
+    if (offered) labels.boat(boat);
     labels.update(camera, size.width, size.height, showDistricts);
     frames++;
     if (!ready) {
@@ -173,14 +183,24 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
       course: voyage.status,
       remaining: Math.round(voyage.remaining / 10) * 10,
       alongside: voyage.alongside,
+      x: Math.round(voyage.boat.x),
+      z: Math.round(voyage.boat.z),
+      heading: Math.round(voyage.boat.heading * 20) / 20,
     };
     if (lastReport && (Object.keys(news) as (keyof VoyageReport)[]).every((key) => news[key] === lastReport?.[key])) return;
     lastReport = news;
     events.onVoyage(news);
   }
 
+  /** Takes the invitation away at once: a slow frame must not leave it beside the button of the next screen. */
+  const withdraw = () => {
+    offered = false;
+    labels.boat(null);
+  };
+
   const goAshore = () => {
     aboard = false;
+    withdraw();
     lastReport = null;
     city?.voyage.drop();
   };
@@ -281,6 +301,7 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
       if (!city) return;
       endJourney();
       goAshore();
+      offered = true;
       const anchor = landingAnchor(city.layout, aspect());
       city.voyage.anchor(anchor.x, anchor.z, anchor.heading);
       this.clearThread();
@@ -362,12 +383,12 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
         if (target) voyage.setCourse(target);
         else voyage.drop();
         if (still && target) voyage.hurry();
-        labels.sign('target', target ?? null);
       };
       if (aboard) return board();
       if (start) voyage.moorAt(start);
       else voyage.home();
       aboard = true;
+      withdraw();
       placeBoat(city);
       const embark = () => {
         board();

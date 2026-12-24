@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Mesh, OrthographicCamera, Scene, ShaderMaterial, type IUniform, type WebGLRenderer, type WebGLRenderTarget } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, OrthographicCamera, Scene, ShaderMaterial, type GLSLVersion, type IUniform, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 
 const VERTEX = /* glsl */ `
   varying vec2 vUv;
@@ -15,9 +15,9 @@ export class ScreenPass {
   private readonly camera = new OrthographicCamera();
   private readonly geometry = new BufferGeometry();
 
-  constructor(fragmentShader: string, uniforms: Record<string, IUniform>, defines: Record<string, string | number> = {}) {
+  constructor(fragmentShader: string, uniforms: Record<string, IUniform>, defines: Record<string, string | number> = {}, glslVersion: GLSLVersion | null = null) {
     this.geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-    this.material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false });
+    this.material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader, uniforms, defines, glslVersion, depthTest: false, depthWrite: false });
     const mesh = new Mesh(this.geometry, this.material);
     mesh.frustumCulled = false;
     this.scene.add(mesh);

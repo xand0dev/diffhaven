@@ -180,7 +180,7 @@ describe('Controller', () => {
     expect(visits.current().hash).toContain('file=src%2Ffar%2Fb.ts&sail=1');
     expect(stage.voyages.at(-1)).toEqual([parcel('src/a.ts'), parcel('src/far/b.ts')]);
 
-    const report = { knots: 0, power: 0, autopilot: true, course: 'arrived', remaining: 0, alongside: null } as const;
+    const report = { knots: 0, power: 0, autopilot: true, course: 'arrived', remaining: 0, alongside: null, x: 0, z: 0, heading: 0 } as const;
     app.reportVoyage(report);
     app.moor();
     expect(app.store.get().voyage).not.toBeNull();
@@ -199,7 +199,7 @@ describe('Controller', () => {
     await settle();
     const { layout } = app.store.get().city ?? expect.fail();
     const island = layout.parcels[layout.parcelByPath.get('lib/c.ts') ?? -1]?.island ?? expect.fail();
-    app.reportVoyage({ knots: 0, power: 0, autopilot: false, course: 'none', remaining: 0, alongside: island });
+    app.reportVoyage({ knots: 0, power: 0, autopilot: false, course: 'none', remaining: 0, alongside: island, x: 0, z: 0, heading: 0 });
     app.moor();
     expect(app.store.get().group).toMatchObject({ ashore: true, paths: expect.arrayContaining(['lib/c.ts']) as string[] });
     app.goAshore('lib/c.ts');

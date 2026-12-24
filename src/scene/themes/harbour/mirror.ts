@@ -1,5 +1,5 @@
 import {
-  HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane, Vector3, Vector4, WebGLRenderTarget,
+  DepthTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, PerspectiveCamera, Plane, Vector3, Vector4, WebGLRenderTarget,
   type Object3D, type Scene, type Texture, type WebGLRenderer,
 } from 'three';
 
@@ -8,11 +8,12 @@ const OVERSCAN = 1.16;
 
 /** Draws the scene as the water sees it: from below the surface, clipped at the water line. */
 export class Mirror {
-  /** From world space to the clip space of the mirrored picture. */
+  /** From world space to the clip space of the mirrored picture, and back. */
   readonly matrix = new Matrix4();
+  readonly inverse = new Matrix4();
   private readonly camera = new PerspectiveCamera();
   private readonly target = new WebGLRenderTarget(2, 2, {
-    type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true,
+    type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, depthTexture: new DepthTexture(2, 2),
   });
   private readonly eye = new Vector3();
   private readonly look = new Vector3();
@@ -22,6 +23,11 @@ export class Mirror {
 
   get texture(): Texture {
     return this.target.texture;
+  }
+
+  /** How far things are, so that the water knows where a mirrored ray ends. */
+  get depth(): Texture | null {
+    return this.target.depthTexture;
   }
 
   resize(width: number, height: number): void {
@@ -39,8 +45,9 @@ export class Mirror {
     camera.lookAt(eye.x + look.x, camera.position.y - look.y, eye.z + look.z);
     camera.updateMatrixWorld();
     camera.projectionMatrix.makeScale(1 / OVERSCAN, 1 / OVERSCAN, 1).multiply(from.projectionMatrix);
-    this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.cutBelow(level - 0.06);
+    this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.inverse.copy(this.matrix).invert();
 
     const seen = hidden.map((object) => object.visible);
     for (const object of hidden) object.visible = false;

@@ -1,4 +1,4 @@
-import type { DataTexture, IUniform, Texture, Vector3, Vector4 } from 'three';
+import type { DataTexture, IUniform, Matrix4, Texture, Vector3, Vector4 } from 'three';
 import { MOOD } from './moods.ts';
 import { ink } from './palette.ts';
 
@@ -16,6 +16,13 @@ export interface SharedUniforms {
   uBoat: IUniform<Vector4>;
   /** Where its headlight points. */
   uBeam: IUniform<Vector3>;
+  /** From the frame of the boat to the world and back, and whether there is a boat. */
+  uAfloat: IUniform<Matrix4>;
+  uAboard: IUniform<Matrix4>;
+  uAboardOn: IUniform<number>;
+  /** What is seen around the boat, and whether anybody has looked. */
+  uAround: IUniform<Texture | null>;
+  uAroundOn: IUniform<number>;
 }
 
 /** Air, sky and light. One light for everything, so nothing looks pasted in. */
@@ -82,9 +89,9 @@ export const AIR = /* glsl */ `
     return light + uLight * max(dot(normal, uKey), 0.0);
   }
 
-  /** Lamps and windows light the streets around them, and less the higher one looks. */
+  /** Lamps and windows light the streets around them, and less the higher one looks. From above they add up to the glow of a city. */
   vec3 streetLight(vec3 world) {
-    return ${ink('lamp')} * 0.05 * uLamps * exp(-max(world.y - 1.4, 0.0) * 0.13);
+    return (1.0 + 2.4 * smoothstep(35.0, 130.0, cameraPosition.y)) * ${ink('lamp')} * 0.05 * uLamps * exp(-max(world.y - 1.4, 0.0) * 0.13);
   }
 
   /** What the boat throws on things around it: a warm lantern and a headlight. */
@@ -98,6 +105,27 @@ export const AIR = /* glsl */ `
     float cone = smoothstep(0.9, 0.995, dot(dir, uBeam));
     vec3 head = ${ink('lamp')} * cone * 2.6 / (1.0 + far * far * 0.0035);
     return (lantern + head) * facing * uBoat.w;
+  }
+
+  /** Tilts a normal by the relief of a surface. The height is in metres and must be known for the whole pixel block. */
+  vec3 embossed(vec3 normal, vec3 world, float height) {
+    vec3 dx = dFdx(world);
+    vec3 dy = dFdy(world);
+    vec3 across = cross(dy, normal);
+    vec3 along = cross(normal, dx);
+    float area = dot(dx, across);
+    vec3 slope = sign(area) * (dFdx(height) * across + dFdy(height) * along);
+    return normalize(abs(area) * normal - slope);
+  }
+
+  /** Dark joints between stones laid in running bond. Returns the depth of the joint and a number for the stone. */
+  vec2 masonry(vec2 at, vec2 stone, float joint, float pixel) {
+    vec2 grid = at / stone;
+    grid.x += mod(floor(grid.y), 2.0) * 0.5;
+    vec2 edge = (0.5 - abs(fract(grid) - 0.5)) * stone;
+    float gap = 1.0 - smoothstep(joint * 0.5, joint * 0.5 + 0.012 + pixel, min(edge.x, edge.y));
+    float seen = smoothstep(stone.y * 0.7, stone.y * 0.18, pixel);
+    return vec2(gap * seen, mix(0.5, hash1(floor(grid) + 0.5), seen));
   }
 
   /** Materials write linear light; \`picture.ts\` develops it. */

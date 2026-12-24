@@ -63,7 +63,9 @@ export function createSky(shared: SharedUniforms): Layer {
           color += uLight * uMoon * (exp(-apart * 26.0) * 0.55 + exp(-apart * 6.0) * 0.16);
         }
         // Morning gathers low on the bright side.
-        color += uHorizon * (1.0 - uMoon) * exp(-apart * 5.0) * 0.32 * (1.0 - uRain);
+        float sun = (1.0 - uMoon) * (1.0 - uRain);
+        color += uHorizon * sun * (exp(-apart * 5.0) * 0.32 + exp(-apart * 22.0) * 0.6);
+        color += uLight * sun * smoothstep(0.021, 0.018, apart) * 14.0;
         gl_FragColor = graded(color);
       }
     `,

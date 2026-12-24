@@ -2,7 +2,7 @@ import type { SourceErrorKind } from '../domain/errors.ts';
 import type { Mood, VoyageReport } from '../scene/port.ts';
 import type { CityLayout, LoadStage, RefusalReason, RepoRef, Snapshot, SourceDocument } from '../domain/types.ts';
 
-export type { Mood } from '../scene/port.ts';
+export type { Mood, VoyageReport } from '../scene/port.ts';
 
 export interface City {
   readonly snapshot: Snapshot;

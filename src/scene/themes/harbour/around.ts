@@ -1,0 +1,60 @@
+import { CubeTexture, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, PerspectiveCamera, WebGLCubeRenderTarget, type Object3D, type Scene, type WebGLRenderer } from 'three';
+
+const SIDE = 192;
+/** Where each face of a cube looks and which way is up there. The face that looks down is never drawn: water is there. */
+const FACES = [
+  { look: [1, 0, 0], up: [0, 1, 0], face: 0 },
+  { look: [0, 0, 1], up: [0, 1, 0], face: 4 },
+  { look: [0, 1, 0], up: [0, 0, -1], face: 2 },
+  { look: [-1, 0, 0], up: [0, 1, 0], face: 1 },
+  { look: [0, 0, -1], up: [0, 1, 0], face: 5 },
+] as const;
+
+/** The harbour as the boat sees it, for varnish and chrome. One side of the cube is drawn anew every frame. */
+export class Around {
+  private readonly target = new WebGLCubeRenderTarget(SIDE, {
+    type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true,
+  });
+  private readonly cameras = FACES.map(({ look, up }) => {
+    const camera = new PerspectiveCamera(-90, 1, 1.5, 5000);
+    camera.up.set(up[0], up[1], up[2]);
+    camera.lookAt(look[0], look[1], look[2]);
+    return camera;
+  });
+  private next = 0;
+  private complete = false;
+
+  get texture(): CubeTexture {
+    return this.target.texture;
+  }
+
+  /** Pixels per radian in the middle of a side. */
+  static readonly PIXELS = SIDE / 2;
+
+  draw(renderer: WebGLRenderer, scene: Scene, x: number, y: number, z: number, hidden: readonly Object3D[]): void {
+    const seen = hidden.map((object) => object.visible);
+    for (const object of hidden) object.visible = false;
+    for (let i = 0; i < (this.complete ? 1 : FACES.length); i++) {
+      const camera = this.cameras[this.next];
+      const face = FACES[this.next]?.face ?? 0;
+      this.next = (this.next + 1) % FACES.length;
+      if (!camera) continue;
+      camera.position.set(x, y, z);
+      camera.updateMatrixWorld();
+      renderer.setRenderTarget(this.target, face);
+      renderer.clear();
+      renderer.render(scene, camera);
+    }
+    this.complete = true;
+    hidden.forEach((object, i) => (object.visible = seen[i] ?? true));
+  }
+
+  /** After a leap to another place every side is out of date. */
+  forget(): void {
+    this.complete = false;
+  }
+
+  dispose(): void {
+    this.target.dispose();
+  }
+}
