@@ -51,8 +51,8 @@ You may import from `harbour/` only what has no look of its own (`mold.ts`, `pro
    boat, sail to a file, moor, read.
 3. `night`, `dawn` and `rain` differ. `#FFB15B` marks only habitation and the chosen way.
 4. The boat floats on the drawn water in every mood. No door, name or berth is covered.
-5. At most 220 draw calls and a median frame under 16.7 ms at 1440×900. Opening the demo
-   twice does not raise `diffhaven.probe().geometries`.
+5. At most 220 draw calls and a median frame under 16.7 ms at 1440×900. Returning to
+   the demo from another city, again and again, does not raise `diffhaven.probe().geometries`.
 6. The initial JavaScript does not grow: the theme lives in the scene chunk.
 7. Frames of the landing, a street, the helm and a journey at 1440×900 and 390×844 are attached to the pull request.
 
