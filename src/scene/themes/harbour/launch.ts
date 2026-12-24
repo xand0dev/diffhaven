@@ -1,4 +1,4 @@
-import { DoubleSide, Euler, Group, Matrix4, Mesh, ShaderMaterial, Vector3, type BufferGeometry } from 'three';
+import { CanvasTexture, DoubleSide, Euler, Group, Matrix4, Mesh, ShaderMaterial, Vector3, type BufferGeometry } from 'three';
 import type { BoatView } from '../types.ts';
 import { createCone } from './beam.ts';
 import type { Layer } from './layer.ts';
@@ -6,7 +6,7 @@ import { Mold } from './mold.ts';
 import { ink } from './palette.ts';
 import { AIR, type SharedUniforms } from './shading.ts';
 
-const PART = { hull: 0, teak: 1, wood: 2, leather: 3, chrome: 4, lamp: 5, glass: 6, coat: 7, skin: 8, cloth: 9 } as const;
+const PART = { hull: 0, teak: 1, wood: 2, leather: 3, chrome: 4, lamp: 5, glass: 6, coat: 7, skin: 8, cloth: 9, boot: 10, trousers: 11, knit: 12 } as const;
 type Point = [number, number, number];
 
 const LANTERN = new Vector3(0.86, 1.86, -3.05);
@@ -23,10 +23,11 @@ export function createLaunch(shared: SharedUniforms): Launch {
   const geometry = hull();
   const wheel = helm();
   const wheelTurn = { value: 0 };
+  const lettering = drawLettering('Diffhaven');
   const make = (turn: { value: number }, glass = false) =>
     new ShaderMaterial({
       side: DoubleSide, transparent: glass, depthWrite: !glass,
-      uniforms: { ...shared, uTurn: turn, uGlass: { value: glass } }, vertexShader: VERTEX, fragmentShader: FRAGMENT,
+      uniforms: { ...shared, uTurn: turn, uGlass: { value: glass }, uLettering: { value: lettering } }, vertexShader: VERTEX, fragmentShader: FRAGMENT,
     });
   const [material, wheelMaterial, glassMaterial] = [make({ value: 0 }), make(wheelTurn), make({ value: 0 }, true)];
   const screen = new Mesh(geometry, glassMaterial);
@@ -64,9 +65,25 @@ export function createLaunch(shared: SharedUniforms): Launch {
     },
     dispose() {
       root.removeFromParent();
-      for (const resource of [geometry, wheel, material, wheelMaterial, glassMaterial, beam.geometry, beam.material]) resource.dispose();
+      for (const resource of [lettering, geometry, wheel, material, wheelMaterial, glassMaterial, beam.geometry, beam.material]) resource.dispose();
     },
   };
+}
+
+/** The name on the stern, in gold leaf. */
+function drawLettering(name: string): CanvasTexture<OffscreenCanvas> {
+  const canvas = new OffscreenCanvas(512, 128);
+  const pen = canvas.getContext('2d');
+  if (pen) {
+    pen.fillStyle = '#fff';
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    pen.font = '500 92px "Familjen Grotesk Variable", Georgia, serif';
+    pen.fillText(name, 256, 66, 490);
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.anisotropy = 8;
+  return texture;
 }
 
 const LENGTH: readonly [number, number] = [-3.5, 3.75];
@@ -166,34 +183,51 @@ function hull(): BufferGeometry {
   rod(mold, [LANTERN.x, 0.8, LANTERN.z], [LANTERN.x, LANTERN.y - 0.08, LANTERN.z], 0.02);
   ball(mold, LANTERN.toArray(), 0.092, PART.lamp);
   ball(mold, [LANTERN.x, LANTERN.y + 0.1, LANTERN.z], 0.05, PART.chrome);
+  // A pennant on its staff.
+  rod(mold, [-0.86, 0.8, -3.15], [-0.86, 1.95, -3.4], 0.014);
+  mold.skin(Array.from({ length: 11 }, (_, i) => [0, 1].map((k): Point => [-0.86, 1.92 - k * 0.3 * (1 - i / 11) - i * 0.012, -3.42 - i * 0.07])), PART.cloth);
   person(mold);
   return mold.build();
 }
 
-/** Someone in a long coat and a cap, standing at the wheel with both hands on it. */
+/** Someone in a pea coat and a knitted cap, at the wheel with both hands, a scarf loose in the wind. */
 function person(mold: Mold): void {
   const [x, z] = [-0.38, 0.42];
-  const tube = (rows: readonly (readonly [y: number, width: number, depth: number, lean: number])[], part: number) =>
+  const tube = (rows: readonly (readonly [y: number, width: number, depth: number, lean: number, aside?: number])[], part: number, sides = 16) =>
     mold.skin(
-      rows.map(([y, w, d, lean]) =>
-        Array.from({ length: 13 }, (_, i): Point => {
-          const a = (-i / 12) * 2 * Math.PI;
-          return [x + Math.sin(a) * w, y, z + lean + Math.cos(a) * d];
+      rows.map(([y, w, d, lean, aside = 0]) =>
+        Array.from({ length: sides + 1 }, (_, i): Point => {
+          const a = (-i / sides) * 2 * Math.PI;
+          return [x + aside + Math.sin(a) * w, y, z + lean + Math.cos(a) * d];
         }),
       ),
       part,
     );
-  tube([[0.14, 0.17, 0.13, 0], [0.55, 0.19, 0.14, 0], [0.95, 0.21, 0.15, 0], [1.25, 0.205, 0.14, 0.02], [1.5, 0.225, 0.13, 0.04], [1.6, 0.1, 0.09, 0.05]], PART.coat);
-  tube([[1.58, 0.06, 0.065, 0.06], [1.66, 0.085, 0.1, 0.07], [1.76, 0.092, 0.11, 0.075], [1.82, 0.088, 0.1, 0.07]], PART.skin);
-  tube([[1.79, 0.105, 0.125, 0.07], [1.86, 0.112, 0.13, 0.06], [1.92, 0.07, 0.09, 0.05], [1.93, 0.005, 0.005, 0.05]], PART.coat);
-  mold.quad([x - 0.08, 1.8, z + 0.18], [x + 0.08, 1.8, z + 0.18], [x + 0.07, 1.785, z + 0.27], [x - 0.07, 1.785, z + 0.27], [0, 1, 0], PART.coat);
   for (const side of [-1, 1]) {
-    const [shoulder, elbow, hand]: Point[] = [[x + side * 0.2, 1.47, z + 0.04], [x + side * 0.27, 1.18, z + 0.18], [x + side * 0.15, 1.12, z + 0.46]];
-    if (!shoulder || !elbow || !hand) continue;
-    rod(mold, shoulder, elbow, 0.055, PART.coat);
-    rod(mold, elbow, hand, 0.045, PART.coat);
-    ball(mold, hand, 0.045, PART.skin);
+    tube([[0.14, 0.055, 0.12, 0.05, side * 0.13], [0.2, 0.058, 0.1, 0.03, side * 0.13], [0.27, 0.055, 0.06, 0, side * 0.125], [0.42, 0.068, 0.072, 0, side * 0.12]], PART.boot, 10);
+    tube([[0.4, 0.07, 0.074, 0, side * 0.12], [0.62, 0.074, 0.084, 0.015, side * 0.11], [0.92, 0.09, 0.105, 0, side * 0.09]], PART.trousers, 10);
   }
+  // The coat: a loose hem, a belt, broad shoulders.
+  tube([[0.72, 0.19, 0.15, -0.005], [0.78, 0.215, 0.165, -0.005], [1.0, 0.185, 0.138, 0], [1.04, 0.18, 0.134, 0], [1.2, 0.2, 0.145, 0.01], [1.38, 0.228, 0.145, 0.02], [1.47, 0.222, 0.128, 0.03], [1.53, 0.15, 0.105, 0.04], [1.56, 0.09, 0.09, 0.045]], PART.coat, 20);
+  tube([[1.0, 0.19, 0.143, 0], [1.05, 0.187, 0.141, 0]], PART.boot);
+  // Collar turned up, scarf, head, hair, cap with a rolled brim.
+  tube([[1.5, 0.125, 0.11, 0.035], [1.61, 0.115, 0.112, 0.03], [1.605, 0.1, 0.098, 0.035]], PART.coat);
+  tube([[1.525, 0.1, 0.1, 0.05], [1.555, 0.125, 0.13, 0.055], [1.595, 0.12, 0.125, 0.06], [1.62, 0.085, 0.09, 0.06]], PART.cloth);
+  tube([[1.58, 0.055, 0.06, 0.06], [1.645, 0.07, 0.088, 0.075], [1.69, 0.08, 0.1, 0.078], [1.75, 0.084, 0.104, 0.074], [1.82, 0.08, 0.1, 0.068]], PART.skin);
+  tube([[1.62, 0.062, 0.05, 0.005], [1.68, 0.088, 0.075, 0.02], [1.77, 0.093, 0.09, 0.04]], PART.boot);
+  tube([[1.755, 0.099, 0.118, 0.064], [1.765, 0.106, 0.126, 0.064], [1.815, 0.106, 0.126, 0.062], [1.825, 0.096, 0.115, 0.06], [1.89, 0.082, 0.1, 0.052], [1.935, 0.05, 0.062, 0.045], [1.95, 0.004, 0.004, 0.042]], PART.knit, 22);
+  for (const side of [-1, 1]) {
+    const [shoulder, elbow, hand]: Point[] = [[x + side * 0.205, 1.45, z + 0.03], [x + side * 0.285, 1.17, z + 0.15], [x + side * 0.15, 1.12, z + 0.44]];
+    if (!shoulder || !elbow || !hand) continue;
+    rod(mold, shoulder, elbow, 0.062, PART.coat);
+    rod(mold, elbow, hand, 0.05, PART.coat);
+    ball(mold, shoulder, 0.068, PART.coat);
+    ball(mold, elbow, 0.058, PART.coat);
+    ball(mold, hand, 0.05, PART.boot);
+  }
+  // The end of the scarf flies behind; the vertex shader moves it, more towards its tip.
+  const tail = Array.from({ length: 9 }, (_, i) => [0, 1].map((k): Point => [x - 0.05 + k * 0.025, 1.6 - k * 0.11 - i * 0.012, z - 0.06 - i * 0.075]));
+  mold.skin(tail, PART.cloth);
 }
 
 /** The wheel, around its own axis, which points at the person. */
@@ -234,6 +268,7 @@ function ball(mold: Mold, [x, y, z]: Point, r: number, part: number): void {
 
 const VERTEX = /* glsl */ `
   uniform float uTurn;
+  uniform float uTime;
   attribute float aPart;
   varying vec3 vWorld;
   varying vec3 vNormalW;
@@ -242,6 +277,13 @@ const VERTEX = /* glsl */ `
   void main() {
     vec3 p = position;
     vec3 n = normal;
+    if (aPart > 8.5 && aPart < 9.5) {
+      float loose = clamp(p.z < -2.0 ? (-3.42 - p.z) / 0.7 : (0.34 - p.z) / 0.6, 0.0, 1.0);
+      float wave = uTime * 7.5 + p.z * 9.0;
+      p.x += sin(wave) * 0.09 * loose;
+      p.y += sin(wave * 0.6) * 0.03 * loose;
+      n = normalize(n + vec3(0.0, 0.0, cos(wave) * 0.7 * loose));
+    }
     if (uTurn != 0.0) {
       float c = cos(uTurn);
       float s = sin(uTurn);
@@ -259,6 +301,7 @@ const VERTEX = /* glsl */ `
 const FRAGMENT = /* glsl */ `
   ${AIR}
   uniform bool uGlass;
+  uniform sampler2D uLettering;
   varying vec3 vWorld;
   varying vec3 vNormalW;
   varying vec3 vLocal;
@@ -289,6 +332,16 @@ const FRAGMENT = /* glsl */ `
     } else if (part == 2) {
       color = mix(vec3(0.085, 0.026, 0.012), vec3(0.16, 0.055, 0.025), noise2(vec2(vLocal.x * 22.0 + vLocal.y * 38.0, vLocal.z * 2.4 + vLocal.x * 3.0)));
       gloss = 0.7;
+      if (vLocal.z < -3.45) {
+        // The transom: broad planks, a band of paint at the water, the name in gold leaf.
+        float seam = smoothstep(0.02, 0.05, abs(fract(vLocal.y * 5.0) - 0.5) * 2.0);
+        color *= mix(0.45, 1.0, seam);
+        color = vLocal.y < -0.02 ? vec3(0.02, 0.03, 0.034) : vLocal.y < 0.06 ? ${ink('paper')} * 0.72 : color;
+        vec2 at = vec2(-vLocal.x / 1.36, (vLocal.y - 0.42) / 0.34) + 0.5;
+        float leaf = all(lessThan(abs(at - 0.5), vec2(0.5))) ? texture2D(uLettering, at).a : 0.0;
+        color = mix(color, vec3(0.78, 0.5, 0.18), leaf);
+        gloss = mix(gloss, 1.8, leaf);
+      }
     } else if (part == 3) {
       color = vec3(0.42, 0.37, 0.31) * mix(0.7, 1.0, smoothstep(0.04, 0.16, abs(fract(vLocal.x * 4.0) - 0.5)));
       gloss = 0.12;
@@ -299,9 +352,21 @@ const FRAGMENT = /* glsl */ `
       color = shine * 1.2 + uAbove * 0.12;
       gloss = 0.0;
     } else if (part == 7) {
-      color = ${ink('coat')} * 0.9;
+      // Heavy wool with a row of buttons nobody sees from behind.
+      float weave = noise2(vec2(vLocal.x + vLocal.z, vLocal.y) * 160.0);
+      color = vec3(0.034, 0.052, 0.074) * (0.75 + 0.5 * weave);
     } else if (part == 8) {
       color = vec3(0.36, 0.22, 0.15);
+    } else if (part == 9) {
+      color = mix(vec3(0.36, 0.05, 0.035), vec3(0.5, 0.45, 0.38), step(0.72, fract(vLocal.z * 4.0)));
+    } else if (part == 10) {
+      color = vec3(0.045, 0.026, 0.018);
+      gloss = 0.25;
+    } else if (part == 11) {
+      color = vec3(0.075, 0.068, 0.056);
+    } else if (part == 12) {
+      float ribs = 0.6 + 0.4 * abs(sin(atan(vLocal.x + 0.38, vLocal.z - 0.48) * 26.0));
+      color = vec3(0.055, 0.12, 0.13) * ribs;
     }
     color *= part == 6 ? vec3(1.0) : light;
     color += shine * gloss * (0.045 + 0.7 * grazing) + ${ink('amber')} * spark * gloss * 1.4 * uBoat.w;

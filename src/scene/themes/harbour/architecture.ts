@@ -21,6 +21,13 @@ function portal(mold: Mold, front: number, head = 3.1): void {
   mold.quad([-DOOR, { up: 0 }, front], [DOOR, { up: 0 }, front], [DOOR, { up: head }, front], [-DOOR, { up: head }, front], [0, 0, 1], PART.portal);
 }
 
+const SIGN = [3.3, 3.86] as const;
+
+/** A board for the name of the file. Only its front is lettered. */
+function sign(mold: Mold, half: number, front: number): void {
+  mold.quad([-half, { up: SIGN[0] }, front], [half, { up: SIGN[0] }, front], [half, { up: SIGN[1] }, front], [-half, { up: SIGN[1] }, front], [0, 0, 1], PART.sign);
+}
+
 const F = 0.485;
 
 /** Source files, first design: slim and vertical, ribs from the canopy to a calm parapet. */
@@ -54,16 +61,16 @@ function steppedTower(): BufferGeometry {
   mold.box([-0.48, 0.23], [{ down: 0.35 }, { down: 0 }], [-0.47, 0.33], PART.metal, PART.roof);
   for (const x of [-F, F - 0.07]) mold.box([x, x + 0.07], [{ up: 3.9 }, step], [0.4, F], PART.concrete);
   mold.box([-F, -0.415], [step, { down: 0.35 }], [0.24, 0.32], PART.concrete);
-  mold.box([-F, F], [{ up: 0 }, step], [-F, -0.43], PART.concrete);
+  mold.box([-F, F], [{ up: 0 }, step], [-F, -0.43], PART.wall, PART.roof);
   return mold.build();
 }
 
-/** Two plain piers and a canopy leave a sheltered entrance between them. */
+/** Slim columns carry a canopy with the name of the file. Behind them the ground floor is all glass. */
 function plinth(mold: Mold): void {
-  mold.box([-F, -DOOR - 0.03], [{ up: 0 }, { up: 3.5 }], [0.3, F], PART.concrete);
-  mold.box([DOOR + 0.03, F], [{ up: 0 }, { up: 3.5 }], [0.3, F], PART.concrete);
-  mold.box([-0.5, 0.5], [{ up: 3.5 }, { up: 3.85 }], [0.3, 0.5], PART.metal);
-  mold.soffit([-0.5, 0.5], { up: 3.5 }, [0.3, 0.5], PART.light);
+  for (const x of [-F, -DOOR - 0.045, DOOR + 0.015, F - 0.03]) mold.box([x, x + 0.03], [{ up: 0 }, { up: SIGN[0] }], [0.44, F], PART.concrete);
+  mold.box([-0.5, 0.5], [{ up: SIGN[0] }, { up: SIGN[1] + 0.06 }], [0.3, 0.5], PART.metal);
+  mold.soffit([-0.5, 0.5], { up: SIGN[0] }, [0.3, 0.5], PART.light);
+  sign(mold, 0.5, 0.503);
   portal(mold, 0.446);
 }
 
@@ -85,6 +92,7 @@ function library(): BufferGeometry {
   mold.box([-0.33, 0.33], [{ down: 0.35 }, { down: 0 }], [-0.47, 0.26], PART.metal, PART.roof);
   mold.soffit([-0.5, 0.5], 0.4, [0.4, 0.5], PART.concrete);
   portal(mold, 0.485, 2.9);
+  sign(mold, 0.3, 0.502);
   mold.box([-0.2, -DOOR], [{ up: 0 }, { up: 3.1 }], [0.44, 0.5], PART.concrete);
   mold.box([DOOR, 0.2], [{ up: 0 }, { up: 3.1 }], [0.44, 0.5], PART.concrete);
   return mold.build();
@@ -109,6 +117,7 @@ function workshop(): BufferGeometry {
     mold.box([x, x + 0.04], [{ up: 0 }, { down: 1.9 }], [0.46, 0.5], PART.metal);
   }
   portal(mold, 0.475, 3);
+  sign(mold, 0.3, 0.503);
   return mold.build();
 }
 
@@ -125,17 +134,19 @@ function warehouse(): BufferGeometry {
   mold.box([-0.36, -DOOR - 0.01], [{ up: 0 }, { up: 2.9 }], [0.46, 0.49], PART.metal);
   mold.box([DOOR + 0.01, 0.36], [{ up: 0 }, { up: 2.9 }], [0.46, 0.49], PART.metal);
   portal(mold, 0.465, 2.7);
+  sign(mold, 0.3, 0.495);
   return mold.build();
 }
 
 /** Several files under one address: a cluster of blocks on a shared podium. */
 function group(): BufferGeometry {
   const mold = new Mold();
-  mold.box([-0.5, 0.5], [{ up: 0 }, { up: 3.6 }], [-0.5, 0.5], PART.concrete, PART.roof);
-  mold.box([-0.46, -0.06], [{ up: 3.6 }, { down: 0 }], [-0.44, 0.02], PART.wall, PART.roof);
-  mold.box([0, 0.46], [{ up: 3.6 }, 0.78], [-0.46, -0.04], PART.wall, PART.roof);
-  mold.box([-0.44, -0.08], [{ up: 3.6 }, 0.6], [0.08, 0.44], PART.wall, PART.roof);
-  mold.box([0.04, 0.44], [{ up: 3.6 }, 0.7], [0.04, 0.42], PART.wall, PART.roof);
+  mold.box([-0.5, 0.5], [{ up: 0 }, { up: 3.9 }], [-0.5, 0.5], PART.wall, PART.roof);
+  mold.box([-0.46, -0.06], [{ up: 3.9 }, { down: 0 }], [-0.44, 0.02], PART.wall, PART.roof);
+  mold.box([0, 0.46], [{ up: 3.9 }, 0.78], [-0.46, -0.04], PART.wall, PART.roof);
+  mold.box([-0.44, -0.08], [{ up: 3.9 }, 0.6], [0.08, 0.44], PART.wall, PART.roof);
+  mold.box([0.04, 0.44], [{ up: 3.9 }, 0.7], [0.04, 0.42], PART.wall, PART.roof);
   portal(mold, 0.505, 2.8);
+  sign(mold, 0.3, 0.508);
   return mold.build();
 }

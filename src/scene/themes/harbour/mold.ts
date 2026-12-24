@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 
 /** Surfaces a building or an object can be made of. The number travels to the shader with every vertex. */
-export const PART = { wall: 0, concrete: 1, metal: 2, portal: 3, roof: 4, light: 5, glass: 6, dark: 7 } as const;
+export const PART = { wall: 0, concrete: 1, metal: 2, portal: 3, roof: 4, light: 5, glass: 6, dark: 7, sign: 8 } as const;
 export type Part = number;
 
 /** How a height is read: a share of the building, metres from the ground, or metres from the roof. */

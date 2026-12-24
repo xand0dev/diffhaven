@@ -163,6 +163,7 @@ export function createCourse(shelter: Rect, room: (x: number, z: number) => numb
 function lanternPlaces(course: Route, room: (x: number, z: number) => number): { x: number; z: number; at: number }[] {
   const places: { x: number; z: number; at: number }[] = [];
   const count = Math.max(1, Math.floor((course.length - 14) / PAIR));
+  const end = pointAlong(course, course.length, { x: 0, y: 0, z: 0 });
   for (let i = 0; i < count; i++) {
     const at = 12 + i * PAIR;
     const [a, b] = [pointAlong(course, at - 1.5, { x: 0, y: 0, z: 0 }), pointAlong(course, at + 1.5, { x: 0, y: 0, z: 0 })];
@@ -170,7 +171,8 @@ function lanternPlaces(course: Route, room: (x: number, z: number) => number): {
     const [nx, nz] = [(b.z - a.z) / length, -(b.x - a.x) / length];
     for (const side of [-1, 1]) {
       const [x, z] = [(a.x + b.x) / 2 + nx * side * HALF_LANE, (a.z + b.z) / 2 + nz * side * HALF_LANE];
-      if (room(x, z) > 0.7) places.push({ x, z, at });
+      // None where the boat will lie.
+      if (room(x, z) > 0.7 && Math.hypot(x - end.x, z - end.z) > 6.5) places.push({ x, z, at });
     }
   }
   return places;

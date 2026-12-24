@@ -40,6 +40,8 @@ interface Gaze {
   /** Seconds since the hand last turned the view. */
   idle: number;
   speed: number;
+  /** Bearing of the building the boat has come for, once it lies at the pier. */
+  sight: number | null;
 }
 
 /** One camera, one pose. Flights and following write the same pose that a drag of the hand changes. */
@@ -116,7 +118,18 @@ export class CameraRig {
   /** Stays behind the boat until something else is asked of the camera. */
   chase(boat: Readonly<BoatView>): void {
     this.paused = null;
-    this.motion = { kind: 'chase', boat, gaze: { ...CHASE, course: boat.heading, idle: 9, speed: boat.speed } };
+    this.motion = { kind: 'chase', boat, gaze: { ...CHASE, course: boat.heading, idle: 9, speed: boat.speed, sight: null } };
+  }
+
+  /** At the pier the view turns from the way to its end, unless the visitor looks elsewhere. `cut` skips the turn. */
+  sight(bearing: number | null, cut: boolean): void {
+    if (this.motion.kind !== 'chase' || (this.motion.gaze.sight === null) === (bearing === null)) return;
+    const { gaze, boat } = this.motion;
+    gaze.sight = bearing;
+    if (cut && bearing !== null) {
+      gaze.course = boat.heading;
+      gaze.yaw = wrap(bearing - gaze.course);
+    }
   }
 
   /** Stops the autopilot where it is. The journey can be resumed from the new viewpoint. */
@@ -240,12 +253,14 @@ export class CameraRig {
   private advanceChase({ boat, gaze }: Extract<Motion, { kind: 'chase' }>, delta: number): void {
     gaze.idle += delta;
     gaze.speed += (boat.speed - gaze.speed) * (1 - Math.exp(-delta * 1.6));
-    gaze.course += Math.atan2(Math.sin(boat.heading - gaze.course), Math.cos(boat.heading - gaze.course)) * (1 - Math.exp(-delta * 1.9));
+    gaze.course += wrap(boat.heading - gaze.course) * (1 - Math.exp(-delta * 1.9));
     // Under way the view returns behind the boat; at rest it stays where the visitor left it.
     if (gaze.idle > 2.4 && Math.abs(boat.speed) > 1.5) {
       const ease = 1 - Math.exp(-delta * 1.3);
       gaze.yaw += (Math.round(gaze.yaw / (2 * Math.PI)) * 2 * Math.PI - gaze.yaw) * ease;
       gaze.pitch += (CHASE.pitch - gaze.pitch) * ease;
+    } else if (gaze.idle > 2.4 && gaze.sight !== null) {
+      gaze.yaw += wrap(gaze.sight - gaze.course - gaze.yaw) * (1 - Math.exp(-delta * 1.1));
     }
     const pose = chasePose(boat, this.camera.aspect < 0.8 ? { ...gaze, distance: gaze.distance * 1.22 } : gaze);
     this.current = this.freeSight(pose);
@@ -361,6 +376,8 @@ export function chasePose(boat: Readonly<BoatView>, gaze: Pick<Gaze, 'course' | 
 
 /** Flights rise before they travel and land after they have arrived above the place. */
 const arc = (t: number): number => Math.sin(Math.PI * t) ** 1.2;
+/** The same angle between -π and π. */
+const wrap = (angle: number): number => Math.atan2(Math.sin(angle), Math.cos(angle));
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 const smoother = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 const mixPoint = (a: Vec3, b: Vec3, t: number): Vec3 => ({

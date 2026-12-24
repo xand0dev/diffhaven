@@ -4,6 +4,7 @@ import type { CityTheme } from '../types.ts';
 import { createBuildings } from './buildings.ts';
 import { createCourse } from './course.ts';
 import { createDressing } from './dressing.ts';
+import { createFjord } from './fjord.ts';
 import { createGround } from './ground.ts';
 import { Heaven } from './heaven.ts';
 import { placeLamps } from './lamps.ts';
@@ -18,6 +19,7 @@ import type { SharedUniforms } from './shading.ts';
 import { createSky } from './sky.ts';
 import { createSpray } from './spray.ts';
 import { createThread } from './thread.ts';
+import { createTraffic } from './traffic.ts';
 import { Wake } from './wake.ts';
 import { createWater } from './water.ts';
 
@@ -65,8 +67,10 @@ export const harbour: CityTheme = {
     const course = createCourse(bounds, (x, z) => waterway.clear(x, z), shared, pixels);
     const rain = createRain(shared);
     const spray = createSpray(shared, pixels);
+    const traffic = createTraffic(layout, shared);
+    const dressing = createDressing(layout, marks, lamps, shared, pixels);
     const layers = [
-      sky, water, createGround(layout, shared), buildings, ...createDressing(layout, marks, lamps, shared, pixels), people, thread, launch, course, spray, rain,
+      sky, water, createFjord(layout, shared), traffic, createGround(layout, shared), buildings, ...dressing.layers, people, thread, launch, course, spray, rain,
     ];
     for (const { object } of layers) root.add(object);
 
@@ -105,6 +109,8 @@ export const harbour: CityTheme = {
         pixels.value = pixelsPerRadian;
         sinceLast = delta;
         buildings.update(delta, time);
+        traffic.update(time);
+        dressing.update(eye);
         course.update(delta);
         spray.update(delta, boat);
       },
@@ -117,7 +123,7 @@ export const harbour: CityTheme = {
           mirror.resize(width * quality.mirror, height * quality.mirror);
           const seen = pixels.value;
           pixels.value = seen * quality.mirror;
-          mirror.draw(renderer, scene, camera, 0, [water.object, rain.object]);
+          mirror.draw(renderer, scene, camera, 0, [water.object, rain.object, ...dressing.small]);
           pixels.value = seen;
         }
         water.prepare(camera.position, {
