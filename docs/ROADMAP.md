@@ -1,0 +1,28 @@
+# Roadmap
+
+**P0** is one feature: [Follow an import through a living city](../specs/001-follow-import-city/spec.md). Everything
+below starts after its release. "Requests" counts GitHub API calls.
+
+## P1
+
+| Item | Value | Requests | Risk | Acceptance test |
+|---|---|---|---|---|
+| Drafting table | The same view as an architectural drawing; explains the plan and prints well | 0 | two looks drift apart | Toggle in any state: pose and selection unchanged, no new geometry |
+| Scheduled ferry | A queue gathers and thins; gives the harbour a clock | 0 | reads as real activity | Queue length follows the timetable from a seed; legend calls it simulation |
+| One change | Paths of one commit lit, each opens its source | 1 per commit | the file list may be cut | Marked set equals the API list; partial lists are labelled |
+| Vertical tour | A short automatic pass for 9:16 video | 0 | fights with manual control | Any input stops it without a jump; same path every run |
+| No interface | Clean frames for recording | 0 | visitor gets stuck | Escape always restores the interface |
+| README badge | A link into the project's own city | 0 | looks like an award | Static image with the address, no metrics |
+| Open a grouped building | Its files get their own plots | 0 | plots move | Other plots keep their positions |
+
+## P2
+
+| Item | Value | Requests | Risk | Acceptance test |
+|---|---|---|---|---|
+| Snapshot scrubbing | Watch a project grow | 2 per snapshot, on demand | unstable plots, quota | Unchanged paths keep plots across two snapshots |
+| Compare two commits | See what a branch touches | 1–2 | renames | Added, removed and changed match the compare answer |
+| More languages | Routes beyond JavaScript | 1 per opened file | invented relations | Fixture projects resolve with zero false links; doubtful ones stay unresolved |
+| Authors on request | Who to ask about a file | 1 per file | mistaken for activity | Shown only after a click, with the range it covers |
+| More transport | Trams for very long routes | 0 | decoration | Shorter median journey on a 1,200-building city |
+
+Not planned: accounts, private repositories, OAuth, multiplayer, a paid backend.

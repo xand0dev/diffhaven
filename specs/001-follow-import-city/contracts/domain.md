@@ -1,0 +1,68 @@
+# Contract: domain types
+
+Owner: the coordinator. Everything outside `src/domain` consumes these types and does not redefine them.
+
+```ts
+type RepoRef =
+  | { kind: 'demo'; version: 'v1' }
+  | { kind: 'github'; owner: string; name: string };
+
+type SnapshotId =
+  | { kind: 'demo'; version: 'v1' }
+  | { kind: 'github'; commitSha: string; treeSha: string };
+
+type FileMode = 'regular' | 'executable' | 'symlink' | 'submodule';
+
+interface FileRecord { path: string; blobSha: string | null; mode: FileMode; sizeBytes: number }
+
+interface Snapshot {
+  ref: RepoRef;
+  id: SnapshotId;
+  files: readonly FileRecord[];          // sorted by path, unique
+  folders: readonly FolderRecord[];      // for loading partial trees
+  complete: boolean;
+  pending: readonly string[];            // folders that may be incomplete; '' is the root listing
+  lastCommit: { title: string; paths: readonly string[]; partial: boolean } | null;
+  suggestedPath: string | null;          // an invitation, never a fact
+}
+
+interface SnapshotSource {
+  load(target: SnapshotTarget, signal: AbortSignal, onStage: (s: LoadStage) => void): Promise<Snapshot>;
+  readFile(snapshot: Snapshot, file: FileRecord, signal: AbortSignal): Promise<FileContent>;
+  loadFolder(snapshot: Snapshot, folder: string, signal: AbortSignal): Promise<Snapshot>;
+}
+
+type FileContent =
+  | { kind: 'text'; text: string }
+  | { kind: 'refused'; reason: 'too-large' | 'binary' | 'lfs' | 'symlink' | 'submodule' | 'encoding' };
+
+interface CityLayout {
+  hash: string;
+  islands: readonly Island[];
+  parcels: readonly Parcel[];            // index === instance id
+  parcelByPath: ReadonlyMap<string, number>;
+  graph: StreetGraph;
+  bridges: readonly Bridge[];
+  piers: readonly Pier[];
+  bounds: Rect;
+}
+
+interface ImportEdge {
+  id: string;
+  specifier: string;
+  names: readonly string[];              // imported names as exported by the target
+  kind: 'import' | 'reexport';
+  range: { line: number; column: number; endLine: number; endColumn: number }; // 1-based lines, 0-based columns
+  resolution:
+    | { status: 'resolved'; path: string }
+    | { status: 'ambiguous'; candidates: readonly string[] }
+    | { status: 'unresolved'; reason: 'not-found' | 'outside-repository' | 'partial-tree' };
+}
+```
+
+`SourceDocument.external` lists the specifiers of packages and aliases as plain text; they are not `ImportEdge`s.
+
+Errors cross module borders only as `SourceError` with `kind`: `not-found`, `empty`, `rate-limited` (with `resetAt`),
+`refused`, `network`, `snapshot-gone`, `malformed`. An aborted read rejects with the platform `AbortError`.
+
+World units are metres. `x` and `z` lie on the ground, `y` is up, water is `y = 0`.

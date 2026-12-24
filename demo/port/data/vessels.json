@@ -1,0 +1,5 @@
+{
+  "Alma": { "seats": 48, "speedKnots": 11, "draught": 2.1, "punctuality": 0.96 },
+  "Tern": { "seats": 32, "speedKnots": 14, "draught": 1.6, "punctuality": 0.91 },
+  "Halden": { "seats": 120, "speedKnots": 9, "draught": 3.4, "punctuality": 0.82 }
+}

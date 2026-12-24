@@ -1,0 +1,12 @@
+{
+  "sailings": [
+    { "line": "1", "vessel": "Alma", "from": "North Quay", "to": "Skerry", "departs": "05:40" },
+    { "line": "1", "vessel": "Alma", "from": "Skerry", "to": "North Quay", "departs": "06:10" },
+    { "line": "2", "vessel": "Tern", "from": "North Quay", "to": "Outer Mole", "departs": "06:05" },
+    { "line": "2", "vessel": "Tern", "from": "Outer Mole", "to": "North Quay", "departs": "06:45" },
+    { "line": "1", "vessel": "Alma", "from": "North Quay", "to": "Skerry", "departs": "06:50" },
+    { "line": "3", "vessel": "Halden", "from": "Customs Pier", "to": "Skerry", "departs": "07:15" },
+    { "line": "3", "vessel": "Halden", "from": "Skerry", "to": "Customs Pier", "departs": "08:00" },
+    { "line": "2", "vessel": "Tern", "from": "North Quay", "to": "Outer Mole", "departs": "08:20" }
+  ]
+}
