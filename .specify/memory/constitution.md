@@ -15,8 +15,9 @@ that contains a number.
 
 ### II. One Authored Place
 
-Every frame MUST read as the same northern harbour before sunrise. Saturated amber is reserved for
-habitation and for the chosen path; no other hue competes with it. One motif, the lit line, MUST carry the
+Every frame MUST read as the same northern harbour, whatever its hour or weather. Saturated amber is reserved
+for habitation and for the chosen path; no other hue competes with it. Moods change the sky, the air and the
+water, never the meaning of a light. Moonlight and northern light stay cool. One motif, the lit line, MUST carry the
 journey from the address field to the window, the line of code and the bridge. Colour, light and fog live in
 one theme module. Decoration that explains nothing and hides something is removed.
 
@@ -48,7 +49,8 @@ visual check at 390 and 1440 px wide.
 A cold public repository MUST need at most three API requests before geometry and one more for each file
 opened. No request is ever made per building. Immutable objects MUST be cached by SHA, concurrent reads
 deduplicated, stale reads aborted, and rate limits reported without automatic retry loops. Buildings are
-instanced, windows are shaded rather than modelled, the pixel ratio is capped, hidden tabs stop rendering,
+instanced, windows are shaded rather than modelled, a second scene pass (mirror) and light passes (glow) are
+allowed only where the quality governor can give them up, the pixel ratio is capped, hidden tabs stop rendering,
 and every GPU resource has an owner that disposes it.
 
 *Verified by*: request-count assertions with a fake transport; draw-call and frame-time readings recorded
@@ -101,4 +103,4 @@ redefined, MINOR when one is added or widened, PATCH for wording. Every plan con
 repeated after design. An exception is recorded in the plan's complexity table with the simpler alternative
 that was rejected.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-24
+**Version**: 1.1.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-24
