@@ -96,7 +96,7 @@ stateDiagram-v2
 
 ### City plan
 
-1. **Districts**: root files form the wharf; top-level folders form islands. A folder with more than 60 % of files is opened
+1. **Districts**: root files form the wharf; top-level folders form islands. A folder with more than half of the files is opened
    one level. Beyond 24 islands the smallest share an outer island.
 2. **Budget**: when files exceed the budget, the smallest files of the largest folders are grouped, one group per folder.
 3. **Quarters**: each folder forms blocks of at most 10 plots, two rows back to back around a courtyard.

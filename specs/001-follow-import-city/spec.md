@@ -267,7 +267,7 @@ Answered from the author's brief; items marked *assumed* are reversible decision
 - Q: What do Back and Escape do during a flight? → A: Both return to the departure file. A drag hands over the camera and
   leaves `Continue` and `Back` on screen. *(assumed)*
 - Q: When is the history entry for the target created? → A: At departure, so Back during a flight means "return". *(assumed)*
-- Q: What is a "dominant folder"? → A: One holding more than 60 % of files and at least two subfolders; it is opened one
+- Q: What is a "dominant folder"? → A: One holding more than half of the files and at least two subfolders; it is opened one
   level, at most twice. *(assumed)*
 - Q: How are two files with the same stem resolved, such as `ferry.ts` and `ferry.js`? → A: Exact path, then file with a
   known extension, then folder index. Several matches within one step are ambiguous and offered as a choice. A written `.js` that does not exist may stand for the `.ts` beside it, as TypeScript itself allows. *(assumed)*

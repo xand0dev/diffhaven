@@ -1,0 +1,23 @@
+.board {
+  display: grid;
+  gap: 2px;
+  padding: 12px;
+  background: #14191d;
+  color: #f1eee6;
+  font: 500 20px/1.4 ui-monospace, monospace;
+}
+
+.board__row {
+  white-space: pre;
+  border-bottom: 1px solid #263440;
+}
+
+.board__row--next {
+  color: #ffb15b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board__flap {
+    animation: none;
+  }
+}

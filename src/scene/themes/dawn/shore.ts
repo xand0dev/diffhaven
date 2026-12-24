@@ -1,0 +1,69 @@
+import { InstancedBufferAttribute, InstancedMesh, Matrix4, ShaderMaterial } from 'three';
+import { createRandom } from '../../../domain/random.ts';
+import type { CityLayout } from '../../../domain/types.ts';
+import { layer, type Layer } from './layer.ts';
+import { Mold, PART } from './mold.ts';
+import { ink } from './palette.ts';
+import { AIR, type SharedUniforms } from './shading.ts';
+
+const COUNT = 330;
+
+/** The opposite bank, half lost in haze. Scenery only: it stands for no file. */
+export function createFarShore(layout: CityLayout, shared: SharedUniforms): Layer {
+  const random = createRandom(layout.seed ^ 0x0ff5);
+  const { bounds } = layout;
+  const reach = Math.hypot(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) / 2;
+  const centre = { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 };
+  const geometry = new Mold().box([-0.5, 0.5], [0, 1], [-0.5, 0.5], PART.wall).build();
+  const material = new ShaderMaterial({
+    uniforms: shared,
+    vertexShader: /* glsl */ `
+      attribute float aSeed;
+      varying vec3 vWorld;
+      varying vec3 vNormalW;
+      varying float vSeed;
+      void main() {
+        vWorld = (instanceMatrix * vec4(position, 1.0)).xyz;
+        vNormalW = normalize(mat3(instanceMatrix) * normal);
+        vSeed = aSeed;
+        gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      ${AIR}
+      varying vec3 vWorld;
+      varying vec3 vNormalW;
+      varying float vSeed;
+      void main() {
+        vec3 color = ${ink('blue')} * 0.55 * (0.7 + 0.3 * vNormalW.y);
+        vec2 cell = vec2(floor((vWorld.x + vWorld.z) / 2.2), floor(vWorld.y / 3.4));
+        float lit = step(0.955, hash1(cell + vSeed * 77.0)) * step(4.0, vWorld.y);
+        vec3 seen = throughAir(color, vWorld);
+        gl_FragColor = graded(seen + ${ink('amber')} * lit * 0.13);
+      }
+    `,
+  });
+  const mesh = new InstancedMesh(geometry, material, COUNT);
+  const seeds = new Float32Array(COUNT);
+  const matrix = new Matrix4();
+  const scaling = new Matrix4();
+  for (let i = 0; i < COUNT; i++) {
+    // Three headlands with gaps of open horizon between them.
+    const bank = [-0.62, -0.1, 0.52][i % 3] ?? 0;
+    const spread = (random() + random() + random()) / 3 - 0.5;
+    const angle = -Math.PI / 2 + (bank + spread * 0.62) * 1.9;
+    const distance = reach * (2 + random() * 0.8) + 190;
+    const peak = Math.exp(-((spread * 5) ** 2));
+    const height = 5 + random() * 12 + peak * random() ** 2.4 * 74;
+    const width = 9 + random() * 20;
+    seeds[i] = random();
+    matrix
+      .makeRotationY(-angle + random() * 0.5)
+      .multiply(scaling.makeScale(width, height, width))
+      .setPosition(centre.x + Math.cos(angle) * distance, -0.5, centre.z + Math.sin(angle) * distance);
+    mesh.setMatrixAt(i, matrix);
+  }
+  geometry.setAttribute('aSeed', new InstancedBufferAttribute(seeds, 1));
+  mesh.frustumCulled = false;
+  return layer(mesh, geometry, material);
+}

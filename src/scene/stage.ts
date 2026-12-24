@@ -1,0 +1,320 @@
+import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import type { CityLayout } from '../domain/types.ts';
+import { Clearance } from '../layout/clearance.ts';
+import { QUAY_Y } from '../layout/metrics.ts';
+import { headingAlong, pointAlong, routeBetween, type Route } from '../layout/route.ts';
+import { FixedClock } from '../simulation/clock.ts';
+import { Courier } from '../simulation/courier.ts';
+import { createPeople, PERSON, type PeopleBuffer } from '../simulation/people.ts';
+import { Residents } from '../simulation/residents.ts';
+import { CameraRig } from './camera.ts';
+import { listen } from './input.ts';
+import { Labels } from './labels.ts';
+import type { Stage, StageEvents } from './port.ts';
+import { CROWD, QualityGovernor } from './quality.ts';
+import { themeNamed } from './themes/index.ts';
+import type { SelectionState, ThemeInstance } from './themes/types.ts';
+import { cityPose, invitationPose, landingPose, routePose, thresholdPose } from './viewpoints.ts';
+
+interface City {
+  readonly layout: CityLayout;
+  readonly clearance: Clearance;
+  readonly theme: ThemeInstance;
+  readonly residents: Residents;
+}
+
+export interface StageOptions {
+  readonly canvas: HTMLCanvasElement;
+  readonly labels: HTMLElement;
+  readonly theme: string | null;
+  readonly compact: boolean;
+  readonly reducedMotion: boolean;
+  readonly events: StageEvents;
+}
+
+/** Owns the renderer, the frame loop and everything that must be released. Knows nothing about files or history. */
+export function createStage({ canvas, labels: labelHost, theme, compact, reducedMotion, events }: StageOptions): Stage {
+  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
+  renderer.info.autoReset = true;
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(40, 1, 0.4, 5200);
+  const rig = new CameraRig(camera);
+  const governor = new QualityGovernor(compact);
+  const labels = new Labels(labelHost, (parcel) => events.onPick(parcel));
+  const people: PeopleBuffer = createPeople(CROWD + 1);
+  const clock = new FixedClock();
+  const selection: SelectionState = { selected: null, hovered: null, invited: null, seam: 0 };
+  const ray = new Vector3();
+  const point = { x: 0, y: 0, z: 0 };
+
+  let city: City | null = null;
+  let courier: Courier | null = null;
+  let thread: { route: Route; lit: number } | null = null;
+  let still = reducedMotion;
+  let time = 0;
+  let previous = 0;
+  let request = 0;
+  let frames = 0;
+  let ready = false;
+  let showDistricts = false;
+  let size = { width: 1, height: 1 };
+  let calls = 0;
+  let triangles = 0;
+
+  const aspect = () => size.width / size.height;
+
+  function resize(): void {
+    const width = Math.max(1, canvas.clientWidth);
+    const height = Math.max(1, canvas.clientHeight);
+    size = { width, height };
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, governor.quality.pixelRatio));
+    renderer.setSize(width, height, false);
+  }
+
+  function select(change: Partial<SelectionState>): void {
+    Object.assign(selection, change);
+    if (!city) return;
+    city.theme.setSelection(selection);
+    const { parcels } = city.layout;
+    labels.sign('invited', selection.invited === null ? null : (parcels[selection.invited] ?? null));
+    const hovered = selection.hovered === selection.invited || selection.hovered === selection.selected ? null : selection.hovered;
+    labels.sign('hovered', hovered === null ? null : (parcels[hovered] ?? null));
+  }
+
+  function draw(now: number): void {
+    request = requestAnimationFrame(draw);
+    const delta = previous === 0 ? 1 / 60 : Math.min(0.25, (now - previous) / 1000);
+    previous = now;
+    if (!city) return;
+    if (!still) time += delta;
+
+    rig.update(delta, aspect(), size.width, size.height);
+    if (!still) clock.advance(delta, (step) => city?.residents.step(step));
+    city.residents.write(people);
+    people.count = Math.max(1, Math.round(people.count * governor.quality.crowd));
+    if (courier) placeCourier(courier);
+    if (thread && courier) {
+      thread.lit = courier.distance;
+      city.theme.setThread(thread);
+    }
+    city.theme.setPeople(people);
+    city.theme.update({
+      time,
+      delta,
+      eye: camera.position,
+      pixelsPerRadian: (size.height * renderer.getPixelRatio()) / ((camera.fov * Math.PI) / 180),
+    });
+    renderer.render(scene, camera);
+    calls = renderer.info.render.calls;
+    triangles = renderer.info.render.triangles;
+    labels.update(camera, size.width, size.height, showDistricts);
+    frames++;
+    if (!ready) {
+      ready = true;
+      events.onReady();
+    }
+    if (governor.sample(delta)) {
+      city.theme.setQuality(governor.quality);
+      resize();
+    }
+  }
+
+  /** The courier is the last person in the buffer and the only one with a lantern of rank two. */
+  function placeCourier(who: Courier): void {
+    const base = people.count * PERSON.stride;
+    pointAlong(who.route, who.distance, point);
+    people.data[base + PERSON.x] = point.x;
+    people.data[base + PERSON.y] = point.y;
+    people.data[base + PERSON.z] = point.z;
+    people.data[base + PERSON.heading] = headingAlong(who.route, who.distance);
+    people.data[base + PERSON.phase] = who.distance * 1.15;
+    people.data[base + PERSON.gait] = who.arrived ? 0 : 1.15;
+    people.data[base + PERSON.presence] = 1;
+    people.data[base + PERSON.light] = 2;
+    people.count++;
+  }
+
+  const start = () => {
+    if (request === 0 && !document.hidden) {
+      previous = 0;
+      request = requestAnimationFrame(draw);
+    }
+  };
+  const halt = () => {
+    cancelAnimationFrame(request);
+    request = 0;
+  };
+
+  const listeners = new AbortController();
+  document.addEventListener('visibilitychange', () => (document.hidden ? halt() : start()), { signal: listeners.signal });
+  canvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault();
+    halt();
+    events.onLost();
+  }, { signal: listeners.signal });
+  const observer = new ResizeObserver(resize);
+  observer.observe(canvas);
+
+  const pickAt = (x: number, y: number): number | null => {
+    if (!city) return null;
+    const box = canvas.getBoundingClientRect();
+    ray.set(((x - box.left) / box.width) * 2 - 1, 1 - ((y - box.top) / box.height) * 2, 0.5).unproject(camera).sub(camera.position);
+    return city.clearance.pick(camera.position, ray);
+  };
+  const unlisten = listen(canvas, rig, {
+    onTap: (x, y) => {
+      const parcel = pickAt(x, y);
+      if (parcel !== null) events.onPick(parcel);
+    },
+    onHover: (x, y) => {
+      const parcel = pickAt(x, y);
+      canvas.style.cursor = parcel === null ? 'grab' : 'pointer';
+      if (parcel !== selection.hovered) select({ hovered: parcel });
+    },
+    onLeave: () => selection.hovered !== null && select({ hovered: null }),
+    onGrab: () => {
+      if (rig.release()) events.onTakeover();
+    },
+  });
+
+  const dropCity = () => {
+    if (!city) return;
+    city.theme.dispose();
+    labels.clear();
+    city = null;
+    courier = null;
+    thread = null;
+  };
+
+  const endJourney = () => {
+    courier = null;
+    labels.sign('target', null);
+  };
+
+  resize();
+  start();
+
+  return {
+    loadCity(layout, marks) {
+      dropCity();
+      const clearance = new Clearance(layout);
+      const instance = themeNamed(theme).create({ layout, marks, quality: governor.quality });
+      scene.add(instance.root);
+      city = { layout, clearance, theme: instance, residents: new Residents(layout, clearance, CROWD) };
+      rig.setCity(layout, clearance);
+      labels.setCity(layout);
+      Object.assign(selection, { selected: null, hovered: null, invited: null, seam: 0 });
+      instance.setSelection(selection);
+    },
+
+    landing(cut) {
+      if (!city) return;
+      endJourney();
+      this.clearThread();
+      showDistricts = false;
+      select({ selected: null, hovered: null, invited: null, seam: 0 });
+      const pose = landingPose(city.layout, aspect());
+      if (cut || still) rig.cut(pose);
+      else rig.fly(pose);
+    },
+
+    overview(invited, pose, cut) {
+      if (!city) return;
+      endJourney();
+      showDistricts = true;
+      select({ selected: null, invited, seam: 0 });
+      const parcel = invited === null ? undefined : city.layout.parcels[invited];
+      const view = pose ?? (parcel ? invitationPose(parcel) : cityPose(city.layout, aspect()));
+      if (cut || still) rig.cut(view);
+      else rig.fly(view, undefined, 1.15);
+    },
+
+    approach(index, pose, cut, done) {
+      const parcel = city?.layout.parcels[index];
+      if (!parcel) return done();
+      endJourney();
+      showDistricts = false;
+      select({ selected: index, invited: null, hovered: null, seam: 0 });
+      const arrive = () => {
+        select({ seam: 1 });
+        done();
+      };
+      const view = pose ?? thresholdPose(parcel);
+      if (cut || still) {
+        rig.cut(view);
+        arrive();
+      } else {
+        rig.fly(view, arrive);
+      }
+    },
+
+    transit(from, to, done) {
+      if (!city) return false;
+      const target = city.layout.parcels[to];
+      const route = routeBetween(city.layout, city.clearance, from, to);
+      if (!route || !target || route.length < 1) return false;
+      endJourney();
+      showDistricts = false;
+      courier = new Courier(route);
+      thread = { route, lit: 0 };
+      select({ selected: to, invited: null, hovered: null, seam: 0 });
+      labels.sign('target', target);
+      rig.follow(courier, thresholdPose(target), () => {
+        endJourney();
+        select({ seam: 1 });
+        done();
+      });
+      return true;
+    },
+
+    resume: () => rig.resume(),
+
+    showRoute() {
+      if (!thread || !city) return false;
+      thread.lit = thread.route.length;
+      city.theme.setThread(thread);
+      showDistricts = true;
+      const view = routePose(thread.route, aspect());
+      if (still) rig.cut(view);
+      else rig.fly(view);
+      return true;
+    },
+
+    clearThread() {
+      thread = null;
+      city?.theme.setThread(null);
+    },
+
+    pose: () => rig.settledPose,
+    setInsets: (right, bottom) => rig.setInsets(right, bottom),
+    setReducedMotion: (reduced) => (still = reduced),
+
+    seamOnScreen() {
+      const parcel = selection.selected === null ? undefined : city?.layout.parcels[selection.selected];
+      if (!parcel) return null;
+      const p = ray.set(parcel.door.x, QUAY_Y + 2, parcel.door.z).project(camera);
+      if (p.z > 1) return null;
+      return { x: ((p.x + 1) / 2) * size.width, y: ((1 - p.y) / 2) * size.height };
+    },
+
+    probe: () => ({
+      pose: rig.pose,
+      drawCalls: calls,
+      triangles,
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+      tier: governor.quality.tier,
+      pixelRatio: renderer.getPixelRatio(),
+      frames,
+    }),
+
+    dispose() {
+      halt();
+      unlisten();
+      listeners.abort();
+      observer.disconnect();
+      dropCity();
+      renderer.dispose();
+    },
+  };
+}

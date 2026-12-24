@@ -1,0 +1,7 @@
+{
+  "name": "port",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Dispatch, timetable and signals of a small harbour"
+}
