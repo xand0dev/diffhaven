@@ -1,4 +1,4 @@
-import { back, expect, follow, line, openDemo, openDispatch, panel, test, viewpoint } from './support.ts';
+import { back, expect, follow, line, openDemo, openDispatch, panel, probe, test, viewpoint } from './support.ts';
 
 test.beforeEach(({ page }) => page.route('https://api.github.com/**', (route) => route.abort()));
 
@@ -26,8 +26,8 @@ test('walks from the harbour along an import and back, without the API', async (
   await expect(rule).toBeVisible();
   await expect.poll(() => rule.evaluate((element) => element.getAnimations().length)).toBe(0);
   const [ruleBox, panelBox] = [await rule.boundingBox(), await panel(page).boundingBox()];
-  expect(ruleBox?.height).toBeGreaterThan(500);
-  expect((panelBox?.x ?? 0) / 1440).toBeGreaterThan(0.3);
+  expect(ruleBox?.height).toBeGreaterThan(400);
+  expect((panelBox?.x ?? 0) / (page.viewportSize()?.width ?? 1)).toBeGreaterThan(0.3);
 
   const before = await viewpoint(page);
   await follow(page, 'src/transit/ferry.ts').click();
@@ -53,12 +53,23 @@ test('walks from the harbour along an import and back, without the API', async (
   expect(requests).toBe(0);
 });
 
-test('stays within its drawing budget', async ({ page }) => {
+test('stays within its drawing budget and rests while hidden', async ({ page }) => {
   await openDemo(page);
   await page.waitForTimeout(2500);
-  const probe = await page.evaluate(() => (window as unknown as { diffhaven: { probe(): { drawCalls: number; triangles: number } } }).diffhaven.probe());
-  expect(probe.drawCalls).toBeGreaterThan(5);
-  expect(probe.drawCalls).toBeLessThanOrEqual(60);
+  const before = await probe(page);
+  expect(before.drawCalls).toBeGreaterThan(5);
+  expect(before.drawCalls).toBeLessThanOrEqual(60);
+  const hide = (hidden: boolean) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  await hide(true);
+  const { frames } = await probe(page);
+  await page.waitForTimeout(600);
+  expect((await probe(page)).frames).toBe(frames);
+  await hide(false);
+  await expect.poll(async () => (await probe(page)).frames).toBeGreaterThan(frames);
 });
 
 test('labels the demo and offers no GitHub link for it', async ({ page }) => {

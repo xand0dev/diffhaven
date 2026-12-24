@@ -28,9 +28,10 @@ export class QualityGovernor {
   private total = 0;
   private smoothWindows = 0;
 
-  constructor(compact: boolean) {
+  /** `software` means that the processor draws in place of a graphics card, so the climb begins at the bottom. */
+  constructor(compact: boolean, software = false) {
     this.ceiling = compact ? 2 : 3;
-    this.tier = this.ceiling;
+    this.tier = software ? 0 : this.ceiling;
   }
 
   get quality(): Quality {

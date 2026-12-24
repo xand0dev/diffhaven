@@ -63,10 +63,6 @@ export class CameraRig {
     return this.motion.kind === 'free' ? this.wanted : this.motion.to;
   }
 
-  get travelling(): boolean {
-    return this.motion.kind !== 'free';
-  }
-
   setInsets(right: number, bottom: number): void {
     this.insets = { right, bottom };
   }

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { COMMIT, expect, follow, line, panel, serveRepository, test } from './support.ts';
+import { COMMIT, expect, follow, line, panel, probe, serveRepository, test } from './support.ts';
 
 const files = {
   'src/index.ts': "import { tide } from './sea/tide';\nimport lodash from 'lodash';\nimport { gone } from './gone';\n\ntide();\n",
@@ -43,6 +43,23 @@ test('opens a repository with three requests, pins it and links to the same comm
   await page.goBack();
   await expect(line(page, 1)).toHaveAttribute('data-selected', 'true');
   expect(asked).toHaveLength(5);
+});
+
+test('releases one city before it draws the next', async ({ page }) => {
+  await serveRepository(page, { files });
+  await page.goto('./?probe#/demo/v1');
+  const search = page.getByRole('combobox', { name: 'Find a file' });
+  const settled = async (name: string) => {
+    await expect(page.locator('.hud__project')).toHaveText(name);
+    await expect(search).toBeVisible();
+    await page.waitForTimeout(1500);
+    return (await probe(page)).geometries;
+  };
+  const first = await settled('Demo port');
+  await page.goto(`./?probe#/repo/some/project/${COMMIT}`);
+  await settled('some/project');
+  await page.goto('./?probe#/demo/v1');
+  expect(await settled('Demo port')).toBe(first);
 });
 
 test('opens a path with any characters from its link', async ({ page }) => {

@@ -32,6 +32,12 @@ export interface StageOptions {
   readonly events: StageEvents;
 }
 
+function isSoftware(renderer: WebGLRenderer): boolean {
+  const context = renderer.getContext();
+  const info = context.getExtension('WEBGL_debug_renderer_info');
+  return info !== null && /swiftshader|llvmpipe|softpipe|basic render/i.test(String(context.getParameter(info.UNMASKED_RENDERER_WEBGL)));
+}
+
 /** Owns the renderer, the frame loop and everything that must be released. Knows nothing about files or history. */
 export function createStage({ canvas, labels: labelHost, theme, compact, reducedMotion, events }: StageOptions): Stage {
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
@@ -39,7 +45,7 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
   const scene = new Scene();
   const camera = new PerspectiveCamera(40, 1, 0.4, 5200);
   const rig = new CameraRig(camera);
-  const governor = new QualityGovernor(compact);
+  const governor = new QualityGovernor(compact, isSoftware(renderer));
   const labels = new Labels(labelHost, (parcel) => events.onPick(parcel));
   const people: PeopleBuffer = createPeople(CROWD + 1);
   const clock = new FixedClock();

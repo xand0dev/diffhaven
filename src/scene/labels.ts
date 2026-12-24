@@ -84,7 +84,7 @@ export class Labels {
       }
       this.place(element, anchor, camera, width, height, opacity);
     }
-    for (const { element, anchor } of this.signs.values()) this.place(element, anchor, camera, width, height, 1);
+    for (const [kind, { element, anchor }] of this.signs) this.place(element, anchor, camera, width, height, 1, kind === 'target');
   }
 
   /** An estimate from the number of letters, because measuring text every frame would force a layout. */
@@ -102,8 +102,10 @@ export class Labels {
     this.signs.clear();
   }
 
-  private place(element: HTMLElement, anchor: Vector3, camera: PerspectiveCamera, width: number, height: number, opacity: number): void {
+  private place(element: HTMLElement, anchor: Vector3, camera: PerspectiveCamera, width: number, height: number, opacity: number, held = false): void {
     const p = this.projected.copy(anchor).project(camera);
+    // The target stays at the edge when it is out of the picture, and so points the way.
+    if (held) p.set(Math.max(-0.72, Math.min(0.72, p.x)), Math.max(-0.2, Math.min(0.66, p.y)), p.z);
     const ahead = p.z < 1 && Math.abs(p.x) < 0.94 && Math.abs(p.y) < 1.2;
     const shown = ahead && opacity > 0.02;
     element.style.visibility = shown ? 'visible' : 'hidden';

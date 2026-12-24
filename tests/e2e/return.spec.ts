@@ -4,9 +4,9 @@ test('drag takes the camera without a jump, Continue goes on, Escape returns', a
   await openDispatch(page);
   await follow(page, 'src/transit/ferry.ts').click();
   await page.waitForTimeout(1500);
-  await page.mouse.move(700, 450);
+  await page.mouse.move(500, 380);
   await page.mouse.down();
-  await page.mouse.move(640, 440, { steps: 5 });
+  await page.mouse.move(440, 370, { steps: 5 });
   await page.mouse.up();
   const go = page.getByRole('button', { name: 'Continue' });
   await expect(go).toBeVisible();

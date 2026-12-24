@@ -10,7 +10,8 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: 'http://localhost:4173/diffhaven/',
-    viewport: { width: 1440, height: 900 },
+    // Software rendering pays for every pixel, so the hosted runner gets a smaller window.
+    viewport: process.env.CI ? { width: 1000, height: 640 } : { width: 1440, height: 900 },
     trace: 'retain-on-failure',
     channel: 'chromium',
     launchOptions: {
