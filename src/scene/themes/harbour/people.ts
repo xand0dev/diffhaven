@@ -78,7 +78,7 @@ export function createPeople(shared: SharedUniforms): People {
         }
         vec3 coat = mix(${ink('coat')}, mix(${ink('rust')}, ${ink('mist')}, step(0.6, fract(vTint * 5.0))), step(0.5, vTint));
         vec3 cloth = vHeight > 1.61 ? ${ink('smokeGlass')} * 1.4 : vHeight > 1.47 ? ${ink('horizon')} * 0.5 : vPart > 0.5 && vPart < 2.5 ? ${ink('smokeGlass')} * 1.3 : coat * 0.7;
-        vec3 color = cloth * (domeLight(normalize(vNormalW)) + ${ink('lamp')} * 0.1);
+        vec3 color = cloth * (domeLight(normalize(vNormalW)) + ${ink('lamp')} * 0.05 * uLamps + boatLight(vWorld, normalize(vNormalW)));
         gl_FragColor = graded(throughAir(color, vWorld));
       }
     `,

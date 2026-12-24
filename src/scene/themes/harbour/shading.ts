@@ -1,5 +1,6 @@
-import { DataTexture, Vector4, type IUniform } from 'three';
-import { GLOW, ink } from './palette.ts';
+import type { DataTexture, IUniform, Texture, Vector3, Vector4 } from 'three';
+import { MOOD } from './moods.ts';
+import { ink } from './palette.ts';
 
 /** Values every material of the theme shares. Changing one here changes the whole harbour. */
 export interface SharedUniforms {
@@ -9,14 +10,22 @@ export interface SharedUniforms {
   uPlan: IUniform<DataTexture>;
   uPlanRect: IUniform<Vector4>;
   uSteps: IUniform<number>;
+  /** Northern light and clouds over the whole dome. */
+  uHeaven: IUniform<Texture | null>;
+  /** The lantern of the boat, and whether it burns. */
+  uBoat: IUniform<Vector4>;
+  /** Where its headlight points. */
+  uBeam: IUniform<Vector3>;
 }
 
-const vec = (v: { x: number; y: number; z: number }) => `vec3(${v.x.toFixed(4)}, ${v.y.toFixed(4)}, ${v.z.toFixed(4)})`;
-
-/** Air, sky and the final grade. One light for everything, so nothing looks pasted in. */
+/** Air, sky and light. One light for everything, so nothing looks pasted in. */
 export const AIR = /* glsl */ `
+  ${MOOD}
   uniform float uTime;
   uniform float uHaze;
+  uniform sampler2D uHeaven;
+  uniform vec4 uBoat;
+  uniform vec3 uBeam;
 
   float hash1(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -36,44 +45,64 @@ export const AIR = /* glsl */ `
   vec3 skyColor(vec3 dir) {
     float up = max(dir.y, 0.0);
     vec2 flat2 = normalize(dir.xz + vec2(1e-5));
-    float toGlow = dot(flat2, ${vec(GLOW)}.xz) * 0.5 + 0.5;
-    float glow = pow(toGlow, 3.0);
-    vec3 zenith = ${ink('graphite', 1.9)};
-    vec3 middle = ${ink('blue', 1.05)};
-    vec3 low = ${ink('mist')} * mix(0.17, 0.44, glow);
-    vec3 color = mix(low, middle, smoothstep(0.0, 0.2, up));
-    color = mix(color, zenith, smoothstep(0.1, 0.62, up));
-    float band = exp(-up * 24.0) * pow(toGlow, 7.0);
-    color += ${ink('horizon')} * band * 0.62;
+    float toKey = dot(flat2, normalize(uKey.xz)) * 0.5 + 0.5;
+    vec3 low = uLow * mix(0.5, 1.15, pow(toKey, 3.0));
+    vec3 color = mix(low, uMiddle, smoothstep(0.0, 0.24, up));
+    color = mix(color, uZenith, smoothstep(0.12, 0.7, up));
+    color += uHorizon * exp(-up * 17.0) * pow(toKey, 6.0);
     return color;
   }
 
-  /** Distance turns things pale and quiet, and more so close to the water. */
+  /** Sky with everything that moves on it, for surfaces that mirror it. */
+  vec3 heavens(vec3 dir) {
+    float up = max(dir.y, 0.0);
+    vec4 moving = textureLod(uHeaven, vec2(atan(dir.z, dir.x) / 6.2831853, sqrt(up)), 0.0);
+    vec3 color = skyColor(dir);
+    return mix(color, color * 1.5 + uLow * 0.12, moving.a) + moving.rgb;
+  }
+
+  /** Distance turns things pale and quiet, and more so close to the water, where the mist lies. */
   vec3 throughAir(vec3 color, vec3 world) {
     vec3 ray = world - cameraPosition;
     float distance = length(ray);
     vec3 dir = ray / max(distance, 1e-3);
-    float amount = 1.0 - exp(-pow(distance * uHaze, 1.4));
-    amount *= mix(1.0, 0.7, smoothstep(4.0, 70.0, world.y));
-    vec3 air = skyColor(vec3(dir.x, abs(dir.y) * 0.25 + 0.012, dir.z));
-    return mix(color, air, amount);
+    const float LAYER = 13.0;
+    float rise = (world.y - max(cameraPosition.y, 0.0)) / LAYER;
+    float through = abs(rise) < 1e-3 ? 1.0 : (1.0 - exp(-rise)) / rise;
+    float mist = uMist * distance * exp(-max(cameraPosition.y, 0.0) / LAYER) * clamp(through, 0.0, 40.0);
+    float amount = 1.0 - exp(-pow(distance * uHaze, 1.4) - mist);
+    vec3 air = skyColor(vec3(dir.x, abs(dir.y) * 0.25 + 0.03, dir.z)) * 0.86;
+    air += uLight * uMoon * pow(max(dot(dir, uKey), 0.0), 10.0) * 0.28;
+    return mix(color, air, clamp(amount, 0.0, 1.0));
   }
 
-  /** Soft light of an overcast dome with a brighter side towards the coming sun. */
+  /** Soft light of the dome with a brighter side towards the moon or the morning. */
   vec3 domeLight(vec3 normal) {
-    vec3 above = ${ink('mist')} * 0.36;
-    vec3 below = ${ink('blue')} * 0.42;
-    vec3 light = mix(below, above, normal.y * 0.5 + 0.5);
-    float side = max(dot(normal, ${vec(GLOW)}), 0.0);
-    return light + ${ink('horizon')} * side * 0.3;
+    vec3 light = mix(uBelow, uAbove, normal.y * 0.5 + 0.5);
+    return light + uLight * max(dot(normal, uKey), 0.0);
   }
 
+  /** Lamps and windows light the streets around them, and less the higher one looks. */
+  vec3 streetLight(vec3 world) {
+    return ${ink('lamp')} * 0.05 * uLamps * exp(-max(world.y - 1.4, 0.0) * 0.13);
+  }
+
+  /** What the boat throws on things around it: a warm lantern and a headlight. */
+  vec3 boatLight(vec3 world, vec3 normal) {
+    if (uBoat.w < 0.01) return vec3(0.0);
+    vec3 way = world - uBoat.xyz;
+    float far = length(way);
+    vec3 dir = way / max(far, 0.01);
+    float facing = 0.25 + 0.75 * max(dot(normal, -dir), 0.0);
+    vec3 lantern = mix(${ink('amber')}, ${ink('lamp')}, 0.5) * 0.62 / (1.0 + far * far * 0.12);
+    float cone = smoothstep(0.9, 0.995, dot(dir, uBeam));
+    vec3 head = ${ink('lamp')} * cone * 2.6 / (1.0 + far * far * 0.0035);
+    return (lantern + head) * facing * uBoat.w;
+  }
+
+  /** Materials write linear light; \`picture.ts\` develops it. */
   vec4 graded(vec3 color) {
-    color = max(color, 0.0);
-    color = color * (1.0 + color * 0.12) / (1.0 + color * 0.42);
-    vec3 encoded = mix(color * 12.92, 1.055 * pow(color, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, color));
-    float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-    return vec4(encoded + grain / 255.0, 1.0);
+    return vec4(max(color, 0.0), 1.0);
   }
 `;
 
@@ -88,7 +117,7 @@ export const MIRROR = /* glsl */ `
   const float PLAN_HEIGHT = 60.0;
 
   vec3 mirrored(vec3 from, vec3 dir) {
-    vec3 color = skyColor(dir);
+    vec3 color = heavens(dir);
     if (uSteps == 0) return color;
     float reach = 1.4;
     float grow = pow(150.0 / reach, 1.0 / float(uSteps));
@@ -102,7 +131,7 @@ export const MIRROR = /* glsl */ `
       vec2 uv = (at.xz - uPlanRect.xy) * uPlanRect.zw;
       if (uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) {
         vec4 plan = texture2D(uPlan, uv);
-        lamps += ${ink('lamp')} * 0.42 * plan.b * smoothstep(1.8, 4.6, at.y) * (1.0 - smoothstep(4.8, 8.6, at.y));
+        lamps += ${ink('lamp')} * 0.6 * uLamps * plan.b * smoothstep(1.8, 4.6, at.y) * (1.0 - smoothstep(4.8, 8.6, at.y));
         float top = plan.r * PLAN_HEIGHT;
         if (at.y < top && top > from.y + 0.5) {
           // The ray went in somewhere between the last two steps; halving finds the wall itself.
@@ -123,7 +152,7 @@ export const MIRROR = /* glsl */ `
           // Windows melt into upright strokes; the ripples break them up.
           float stroke = noise2(vec2((at.x + at.z) * 1.3 + plan.a * 40.0, at.y * 0.16));
           float lit = smoothstep(0.62 - plan.g * 0.5, 0.95 - plan.g * 0.4, stroke);
-          vec3 wall = ${ink('blue')} * 0.42 + ${ink('amber')} * lit * 0.6;
+          vec3 wall = ${ink('concreteDark')} * 0.4 * (uAbove + uBelow) + ${ink('amber')} * lit * 0.5 * uLamps;
           wall = mix(wall, skyColor(vec3(dir.x, 0.02, dir.z)), 1.0 - exp(-reach * uHaze * 1.2));
           // Roof lines dissolve, so that the ripples never draw a hard broken edge.
           float roof = plan.r * PLAN_HEIGHT;

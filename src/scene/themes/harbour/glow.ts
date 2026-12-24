@@ -2,6 +2,7 @@ import { AdditiveBlending, BufferAttribute, BufferGeometry, InstancedMesh, Matri
 import { QUAY_Y } from '../../../layout/metrics.ts';
 import type { Spot } from './lamps.ts';
 import { layer, type Layer } from './layer.ts';
+import { BEAM_PACE } from './beam.ts';
 import { ink } from './palette.ts';
 import { AIR, type SharedUniforms } from './shading.ts';
 
@@ -30,7 +31,7 @@ export function createPools(lamps: readonly Spot[], shared: SharedUniforms): Lay
         float r = length(vAt);
         float pool = pow(max(1.0 - r, 0.0), 2.2) * 0.3;
         float haze = exp(-pow(length(vWorld - cameraPosition) * uHaze, 1.3));
-        gl_FragColor = vec4(${ink('lamp')} * pool * haze, 1.0);
+        gl_FragColor = vec4(${ink('lamp')} * pool * haze * uLamps * 0.42, 1.0);
       }
     `,
   });
@@ -49,16 +50,17 @@ export interface Halo {
   /** Diameter in metres. */
   readonly size: number;
   readonly strength: number;
-  /** 1 for the harbour light, which flashes twice every ten seconds. */
+  /** 1 for the harbour light, which flares when its beam passes the eye. */
   readonly beacon?: number;
 }
 
-/** Air glowing around lamps. The only place where light spills, so the city needs no bloom pass. */
+/** Air glowing around lamps. The glow of the picture adds to them; these carry through the haze. */
 export function createHalos(halos: readonly Halo[], shared: SharedUniforms, pixels: { value: number }): Layer {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(halos.flatMap((h) => [h.x, h.y, h.z])), 3));
   geometry.setAttribute('aGlow', new BufferAttribute(new Float32Array(halos.flatMap((h) => [h.size, h.strength, h.beacon ?? 0])), 3));
   const material = new ShaderMaterial({
+    defines: { BEAM_PACE: BEAM_PACE.toFixed(4) },
     uniforms: { ...shared, uPixels: pixels },
     transparent: true,
     depthWrite: false,
@@ -69,14 +71,12 @@ export function createHalos(halos: readonly Halo[], shared: SharedUniforms, pixe
       uniform float uTime;
       attribute vec3 aGlow;
       varying float vStrength;
-      float flash(float t) {
-        t = mod(t, 10.0);
-        return smoothstep(0.0, 0.35, t) * smoothstep(0.9, 0.45, t) + smoothstep(2.4, 2.75, t) * smoothstep(3.3, 2.85, t);
-      }
       void main() {
         vec4 seen = viewMatrix * vec4(position, 1.0);
         float distance = max(-seen.z, 0.1);
-        float beat = mix(1.0, 0.16 + flash(uTime), aGlow.z);
+        vec2 beam = vec2(cos(uTime * BEAM_PACE), sin(uTime * BEAM_PACE));
+        float passing = abs(dot(beam, normalize(cameraPosition.xz - position.xz)));
+        float beat = mix(1.0, 0.22 + 2.6 * pow(passing, 90.0), aGlow.z);
         vStrength = aGlow.y * beat * exp(-distance * uHaze * 0.55);
         // Very close halos would fill the frame.
         vStrength *= smoothstep(1.5, 9.0, distance);
@@ -85,12 +85,13 @@ export function createHalos(halos: readonly Halo[], shared: SharedUniforms, pixe
       }
     `,
     fragmentShader: /* glsl */ `
+      uniform float uLamps;
       varying float vStrength;
       void main() {
         float r = length(gl_PointCoord - 0.5) * 2.0;
         float soft = pow(max(1.0 - r, 0.0), 2.6);
         float core = smoothstep(0.12, 0.0, r);
-        gl_FragColor = vec4(${ink('lamp')} * (soft * 0.36 + core * 0.8) * vStrength, 1.0);
+        gl_FragColor = vec4(${ink('lamp')} * (soft * 0.11 + core * 1.5) * vStrength * uLamps, 1.0);
       }
     `,
   });

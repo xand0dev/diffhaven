@@ -75,7 +75,7 @@ const FRAGMENT = /* glsl */ `
     vec3 stone = mix(${ink('concrete')}, ${ink('concreteDark')}, step(0.62, fract(vTrait.x * 7.3)));
     vec3 metal = mix(${ink('verdigris')}, ${ink('rust')}, step(0.6, fract(vTrait.x * 3.7)));
     vec3 skin = stone * tone;
-    vec3 light = domeLight(normal);
+    vec3 light = domeLight(normal) + streetLight(vWorld) + boatLight(vWorld, normal);
     // Rain has darkened the lower walls and left faint runs under every ledge.
     float runs = noise2(vec2(along * 2.3 + vTrait.x * 40.0, height * 0.12));
     float damp = mix(0.72, 1.0, smoothstep(0.0, 9.0, height + runs * 5.0));
@@ -154,9 +154,10 @@ const FRAGMENT = /* glsl */ `
       glow = mix(glow, seam, line * reach) + ${ink('amber')} * halo * reach * min(1.0, vSeam.x * 1.4);
     }
 
+    glow *= uLamps;
     vec3 through = throughAir(color + glow, vWorld);
     // Lights carry further through haze than walls do.
-    gl_FragColor = graded(through + glow * 0.16);
+    gl_FragColor = graded(through + glow * 0.1);
   }
 `;
 

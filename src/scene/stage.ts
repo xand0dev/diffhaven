@@ -7,20 +7,23 @@ import { FixedClock } from '../simulation/clock.ts';
 import { Courier } from '../simulation/courier.ts';
 import { createPeople, PERSON, type PeopleBuffer } from '../simulation/people.ts';
 import { Residents } from '../simulation/residents.ts';
-import { CameraRig } from './camera.ts';
+import { Voyage } from '../simulation/voyage.ts';
+import { CameraRig, chasePose } from './camera.ts';
 import { listen } from './input.ts';
 import { Labels } from './labels.ts';
-import type { Stage, StageEvents } from './port.ts';
+import { Picture } from './picture.ts';
+import type { Stage, StageEvents, VoyageReport } from './port.ts';
 import { CROWD, QualityGovernor } from './quality.ts';
 import { themeNamed } from './themes/index.ts';
-import type { SelectionState, ThemeInstance } from './themes/types.ts';
-import { cityPose, invitationPose, landingPose, routePose, thresholdPose } from './viewpoints.ts';
+import type { BoatView, CourseState, Mood, SelectionState, ThemeInstance } from './themes/types.ts';
+import { cityPose, invitationPose, landingAnchor, landingPose, routePose, thresholdPose } from './viewpoints.ts';
 
 interface City {
   readonly layout: CityLayout;
   readonly clearance: Clearance;
   readonly theme: ThemeInstance;
   readonly residents: Residents;
+  readonly voyage: Voyage;
 }
 
 export interface StageOptions {
@@ -29,6 +32,7 @@ export interface StageOptions {
   readonly theme: string | null;
   readonly compact: boolean;
   readonly reducedMotion: boolean;
+  readonly mood: Mood;
   readonly events: StageEvents;
 }
 
@@ -39,9 +43,12 @@ function isSoftware(renderer: WebGLRenderer): boolean {
 }
 
 /** Owns the renderer, the frame loop and everything that must be released. Knows nothing about files or history. */
-export function createStage({ canvas, labels: labelHost, theme, compact, reducedMotion, events }: StageOptions): Stage {
-  const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false });
-  renderer.info.autoReset = true;
+export function createStage({ canvas, labels: labelHost, theme, compact, reducedMotion, mood: firstMood, events }: StageOptions): Stage {
+  const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false });
+  // A frame is several passes; the numbers are those of all of them together.
+  renderer.info.autoReset = false;
+  renderer.autoClear = false;
+  const picture = new Picture(renderer);
   const scene = new Scene();
   const camera = new PerspectiveCamera(40, 1, 0.4, 5200);
   const rig = new CameraRig(camera);
@@ -56,6 +63,12 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
   let city: City | null = null;
   let courier: Courier | null = null;
   let thread: { route: Route; lit: number } | null = null;
+  const boat: BoatView = { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, speed: 0, power: 0, rudder: 0 };
+  let course: CourseState | null = null;
+  let aboard = false;
+  let mood = firstMood;
+  let lastReport: VoyageReport | null = null;
+  let sinceReport = 0;
   let still = reducedMotion;
   let time = 0;
   let previous = 0;
@@ -75,6 +88,7 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
     size = { width, height };
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, governor.quality.pixelRatio));
     renderer.setSize(width, height, false);
+    picture.resize(canvas.width, canvas.height, governor.quality);
   }
 
   function select(change: Partial<SelectionState>): void {
@@ -92,10 +106,18 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
     const delta = previous === 0 ? 1 / 60 : Math.min(0.25, (now - previous) / 1000);
     previous = now;
     if (!city) return;
-    if (!still) time += delta;
-
+    const { voyage } = city;
+    const moving = !still || aboard;
+    if (moving) time += delta;
+    if (moving) {
+      let ahead = -Math.min(delta, 0.25);
+      clock.advance(delta, (step) => {
+        if (!still) city?.residents.step(step);
+        voyage.step(step, time + (ahead += step), aboard);
+      });
+    }
+    placeBoat(city);
     rig.update(delta, aspect(), size.width, size.height);
-    if (!still) clock.advance(delta, (step) => city?.residents.step(step));
     city.residents.write(people);
     people.count = Math.max(1, Math.round(people.count * governor.quality.crowd));
     if (courier) placeCourier(courier);
@@ -110,7 +132,10 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
       eye: camera.position,
       pixelsPerRadian: (size.height * renderer.getPixelRatio()) / ((camera.fov * Math.PI) / 180),
     });
-    renderer.render(scene, camera);
+    renderer.info.reset();
+    city.theme.prepare({ renderer, scene, camera, width: canvas.width, height: canvas.height });
+    picture.render(scene, camera, city.theme.exposure, still ? 0 : time);
+    if (aboard) report(voyage, delta);
     calls = renderer.info.render.calls;
     triangles = renderer.info.render.triangles;
     labels.update(camera, size.width, size.height, showDistricts);
@@ -124,6 +149,41 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
       resize();
     }
   }
+
+  /** Hands the boat and its course to the theme. */
+  function placeBoat({ voyage, theme }: City): void {
+    const { boat: hull } = voyage;
+    voyage.sea.wind = theme.wind;
+    Object.assign(boat, { x: hull.x, y: hull.heave, z: hull.z, heading: hull.heading, pitch: hull.pitch, roll: hull.roll });
+    Object.assign(boat, { speed: hull.speed, power: hull.power, rudder: hull.rudder });
+    theme.setBoat(boat);
+    if (course?.course !== voyage.course) course = voyage.course && { course: voyage.course, progress: 0 };
+    if (course) course.progress = voyage.progress;
+    theme.setCourse(aboard ? course : null);
+  }
+
+  function report(voyage: Voyage, delta: number): void {
+    sinceReport += delta;
+    if (sinceReport < 0.2) return;
+    sinceReport = 0;
+    const news: VoyageReport = {
+      knots: Math.round(Math.abs(voyage.boat.speed) * 1.944),
+      power: Math.round(Math.abs(voyage.boat.power) * 10) / 10,
+      autopilot: voyage.autopilot,
+      course: voyage.status,
+      remaining: Math.round(voyage.remaining / 10) * 10,
+      alongside: voyage.alongside,
+    };
+    if (lastReport && (Object.keys(news) as (keyof VoyageReport)[]).every((key) => news[key] === lastReport?.[key])) return;
+    lastReport = news;
+    events.onVoyage(news);
+  }
+
+  const goAshore = () => {
+    aboard = false;
+    lastReport = null;
+    city?.voyage.drop();
+  };
 
   /** The courier is the last person in the buffer and the only one with a lantern of rank two. */
   function placeCourier(who: Courier): void {
@@ -187,6 +247,7 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
 
   const dropCity = () => {
     if (!city) return;
+    goAshore();
     city.theme.dispose();
     labels.clear();
     city = null;
@@ -207,9 +268,9 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
     loadCity(layout, marks) {
       dropCity();
       const clearance = new Clearance(layout);
-      const instance = themeNamed(theme).create({ layout, marks, quality: governor.quality });
+      const instance = themeNamed(theme).create({ layout, marks, quality: governor.quality, mood });
       scene.add(instance.root);
-      city = { layout, clearance, theme: instance, residents: new Residents(layout, clearance, CROWD) };
+      city = { layout, clearance, theme: instance, residents: new Residents(layout, clearance, CROWD), voyage: new Voyage(layout) };
       rig.setCity(layout, clearance);
       labels.setCity(layout);
       Object.assign(selection, { selected: null, hovered: null, invited: null, seam: 0 });
@@ -219,6 +280,9 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
     landing(cut) {
       if (!city) return;
       endJourney();
+      goAshore();
+      const anchor = landingAnchor(city.layout, aspect());
+      city.voyage.anchor(anchor.x, anchor.z, anchor.heading);
       this.clearThread();
       showDistricts = false;
       select({ selected: null, hovered: null, invited: null, seam: 0 });
@@ -230,6 +294,7 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
     overview(invited, view, cut) {
       if (!city) return;
       endJourney();
+      goAshore();
       showDistricts = true;
       select({ selected: null, invited, seam: 0 });
       const parcel = invited === null ? undefined : city.layout.parcels[invited];
@@ -243,6 +308,7 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
       const parcel = city?.layout.parcels[index];
       if (!parcel) return done();
       endJourney();
+      goAshore();
       showDistricts = false;
       select({ selected: index, invited: null, hovered: null, seam: 0 });
       const arrive = () => {
@@ -282,6 +348,45 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
         done();
       });
       return true;
+    },
+
+    sail(from, to, cut) {
+      if (!city) return;
+      const { voyage, layout: { parcels } } = city;
+      const [start, target] = [from === null ? undefined : parcels[from], to === null ? undefined : parcels[to]];
+      endJourney();
+      this.clearThread();
+      showDistricts = true;
+      select({ selected: to, invited: null, hovered: null, seam: 0 });
+      const board = () => {
+        if (target) voyage.setCourse(target);
+        else voyage.drop();
+        if (still && target) voyage.hurry();
+        labels.sign('target', target ?? null);
+      };
+      if (aboard) return board();
+      if (start) voyage.moorAt(start);
+      else voyage.home();
+      aboard = true;
+      placeBoat(city);
+      const embark = () => {
+        board();
+        if (city) placeBoat(city);
+        rig.chase(boat);
+      };
+      if (cut || still) {
+        embark();
+      } else {
+        rig.fly(chasePose(boat), embark, 0.8);
+      }
+    },
+
+    steer: (throttle, rudder) => city?.voyage.steer(throttle, rudder),
+    engageAutopilot: () => city?.voyage.engage(),
+    hurry: () => city?.voyage.hurry(),
+    setMood(next) {
+      mood = next;
+      city?.theme.setMood(next, still);
     },
 
     resume: () => rig.resume(),
@@ -331,6 +436,7 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
       listeners.abort();
       observer.disconnect();
       dropCity();
+      picture.dispose();
       renderer.dispose();
     },
   };

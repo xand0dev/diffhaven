@@ -42,7 +42,7 @@ const FRAGMENT = /* glsl */ `
   varying float vPart;
   varying float vTint;
   void main() {
-    vec3 light = domeLight(normalize(vNormalW));
+    vec3 light = domeLight(normalize(vNormalW)) + boatLight(vWorld, normalize(vNormalW));
     int part = int(vPart + 0.5);
     vec3 color = ${ink('concrete')} * 0.6;
     vec3 glow = vec3(0.0);
@@ -50,10 +50,10 @@ const FRAGMENT = /* glsl */ `
     if (part == 0) color = ${ink('paper')} * 0.72;
     if (part == 4) color = ${ink('foliage')} * mix(0.7, 1.2, vTint);
     if (part == 7) color = ${ink('smokeGlass')};
-    if (part == 5) glow = ${ink('lamp')} * 1.25;
-    if (part == 6) glow = ${ink('amber')} * 0.42;
+    if (part == 5) glow = ${ink('lamp')} * 1.6 * uLamps;
+    if (part == 6) glow = ${ink('amber')} * 0.55 * uLamps;
     color *= light;
-    gl_FragColor = graded(throughAir(color + glow, vWorld) + glow * 0.2);
+    gl_FragColor = graded(throughAir(color + glow, vWorld) + glow * 0.12);
   }
 `;
 

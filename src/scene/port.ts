@@ -1,5 +1,9 @@
 import type { Pose } from '../domain/pose.ts';
 import type { CityLayout } from '../domain/types.ts';
+import type { CourseStatus } from '../simulation/voyage.ts';
+import type { Mood } from './themes/types.ts';
+
+export type { Mood } from './themes/types.ts';
 
 /** What the visitor did to the scene. */
 export interface StageEvents {
@@ -9,6 +13,21 @@ export interface StageEvents {
   /** The graphics context is gone; the text version takes over. */
   onLost(): void;
   onReady(): void;
+  /** News from the helm, a few times a second at most. */
+  onVoyage(report: VoyageReport): void;
+}
+
+export interface VoyageReport {
+  /** Whole knots. */
+  readonly knots: number;
+  /** Share of the motor in use, 0 to 1. */
+  readonly power: number;
+  readonly autopilot: boolean;
+  readonly course: CourseStatus;
+  /** Metres to the pier, in steps of ten. */
+  readonly remaining: number;
+  /** The island whose pier is within reach. */
+  readonly alongside: number | null;
 }
 
 /** Everything the application may ask of the scene. `done` fires on arrival and never after a newer command. */
@@ -25,6 +44,17 @@ export interface Stage {
   /** Shows the last journey from above. Returns `false` when there has been none. */
   showRoute(): boolean;
   clearThread(): void;
+  /**
+   * Takes the boat. Aboard already, it only lays a new course. `from` is the building the visitor comes from, `to` the
+   * one they go to; `null` leaves the way open.
+   */
+  sail(from: number | null, to: number | null, cut: boolean): void;
+  /** Both from -1 to 1. Any value but zero takes the helm from the autopilot. */
+  steer(throttle: number, rudder: number): void;
+  engageAutopilot(): void;
+  /** Ends the voyage at the pier without the way there. */
+  hurry(): void;
+  setMood(mood: Mood): void;
   pose(): Pose;
   /** Shares of the viewport covered by the interface on the right and at the bottom. */
   setInsets(right: number, bottom: number): void;
