@@ -31,8 +31,9 @@ export async function readDocument(path: string, text: string, resolve: Resolver
   };
 }
 
-/** The line an import should land on: the single imported name when the target declares it, otherwise the first line. */
+/** The line an import should land on: the one imported name that has a clear place, otherwise the first line. */
 export function landingLine(document: SourceDocument, names: readonly string[]): number {
-  const lines = names.map((name) => document.exports.get(name)).filter((line) => line !== undefined);
-  return names.length === 1 || lines.length === 1 ? (lines[0] ?? 1) : Math.min(...lines, Infinity) === Infinity ? 1 : Math.min(...lines);
+  const lines = new Set(names.map((name) => document.exports.get(name)).filter((line) => line !== undefined));
+  const [line] = lines;
+  return lines.size === 1 && line !== undefined ? line : 1;
 }

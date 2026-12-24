@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#090c10" />
+    <title>Diffhaven: walk through your code</title>
+    <meta name="description" content="Explore a public GitHub repository as a harbour city at night. Follow imports from street to source." />
+    <meta property="og:title" content="Diffhaven" />
+    <meta property="og:description" content="Walk through your code. A public GitHub repository becomes a harbour city you can read." />
+    <meta property="og:image" content="https://xand0dev.github.io/diffhaven/poster.webp" />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
+    <link rel="preload" as="image" type="image/webp" href="%BASE_URL%poster.webp" media="(min-aspect-ratio: 4/5)" fetchpriority="high" />
+    <link rel="preload" as="image" type="image/webp" href="%BASE_URL%poster-portrait.webp" media="(max-aspect-ratio: 4/5)" fetchpriority="high" />
+  </head>
+  <body>
+    <div id="harbour">
+      <picture id="poster">
+        <source media="(max-aspect-ratio: 4/5)" srcset="%BASE_URL%poster-portrait.webp" />
+        <img src="%BASE_URL%poster.webp" alt="" />
+      </picture>
+      <canvas id="scene" tabindex="0" aria-label="City view. Arrow keys turn, plus and minus zoom."></canvas>
+      <div id="labels"></div>
+    </div>
+    <div id="root"></div>
+    <noscript>Diffhaven draws a city from a repository, so it needs JavaScript.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

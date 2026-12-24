@@ -22,7 +22,8 @@ export interface SnapshotInput {
   readonly ref: RepoRef;
   readonly id: SnapshotId;
   readonly entries: readonly TreeEntry[];
-  readonly complete: boolean;
+  /** Folders whose contents may be missing. Left out when the tree is whole. */
+  readonly pending?: readonly string[];
   readonly lastCommit: LastCommit | null;
   readonly suggestedPath?: string | null;
 }
@@ -50,7 +51,8 @@ export function normalizeSnapshot(input: SnapshotInput): Snapshot {
     id: input.id,
     files: sorted,
     folders: [...folders.values()].sort((a, b) => comparePaths(a.path, b.path)),
-    complete: input.complete,
+    complete: (input.pending ?? []).length === 0,
+    pending: input.pending ?? [],
     lastCommit: input.lastCommit,
     suggestedPath:
       input.suggestedPath && files.has(input.suggestedPath) ? input.suggestedPath : suggestStart(sorted),

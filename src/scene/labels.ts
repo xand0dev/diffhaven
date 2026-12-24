@@ -71,9 +71,13 @@ export class Labels {
   }
 
   update(camera: PerspectiveCamera, width: number, height: number, showDistricts: boolean): void {
+    const taken = [...this.signs.values()].map(({ anchor }) => this.projected.copy(anchor).project(camera).clone());
     for (const { element, anchor } of this.districts) {
+      const at = this.projected.copy(anchor).project(camera);
+      // A district steps back when its name would run into a sign.
+      const crowded = taken.some((sign) => Math.abs(sign.x - at.x) * width < 340 && Math.abs(sign.y - at.y) * height < 96);
       const distance = camera.position.distanceTo(anchor);
-      const visible = showDistricts && distance > 55;
+      const visible = showDistricts && !crowded && distance > 55;
       this.place(element, anchor, camera, width, height, visible ? Math.min(1, (distance - 55) / 40) * 0.85 : 0);
     }
     for (const { element, anchor } of this.signs.values()) this.place(element, anchor, camera, width, height, 1);
@@ -87,7 +91,7 @@ export class Labels {
 
   private place(element: HTMLElement, anchor: Vector3, camera: PerspectiveCamera, width: number, height: number, opacity: number): void {
     const p = this.projected.copy(anchor).project(camera);
-    const ahead = p.z < 1 && Math.abs(p.x) < 1.15 && Math.abs(p.y) < 1.2;
+    const ahead = p.z < 1 && Math.abs(p.x) < 0.94 && Math.abs(p.y) < 1.2;
     const shown = ahead && opacity > 0.02;
     element.style.visibility = shown ? 'visible' : 'hidden';
     if (!shown) return;

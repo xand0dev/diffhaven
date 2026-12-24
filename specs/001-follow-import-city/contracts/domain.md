@@ -21,6 +21,7 @@ interface Snapshot {
   files: readonly FileRecord[];          // sorted by path, unique
   folders: readonly FolderRecord[];      // for loading partial trees
   complete: boolean;
+  pending: readonly string[];            // folders that may be incomplete; '' is the root listing
   lastCommit: { title: string; paths: readonly string[]; partial: boolean } | null;
   suggestedPath: string | null;          // an invitation, never a fact
 }

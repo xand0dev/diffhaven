@@ -15,8 +15,8 @@ export interface StageEvents {
 export interface Stage {
   loadCity(layout: CityLayout, marks: ReadonlySet<number>): void;
   landing(cut: boolean): void;
-  /** A view of the city. Without a pose the whole city is framed, or the invited building when there is one. */
-  overview(invited: number | null, pose: Pose | null, cut: boolean): void;
+  /** A view of the city: whole, down at the invited building, or as it was left. */
+  overview(invited: number | null, view: Pose | 'city' | 'invitation', cut: boolean): void;
   approach(parcel: number, pose: Pose | null, cut: boolean, done: () => void): void;
   /** Sends the courier. Returns `false` when there is no way between the doors. */
   transit(from: number, to: number, done: () => void): boolean;

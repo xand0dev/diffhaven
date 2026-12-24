@@ -1,0 +1,59 @@
+import '@fontsource-variable/familjen-grotesk';
+import '@fontsource/commit-mono/400.css';
+import { createRoot } from 'react-dom/client';
+import { Controller } from './app/controller.ts';
+import { browserVisits } from './app/history.ts';
+import type { Stage } from './scene/port.ts';
+import { BrowserStore } from './source/cache.ts';
+import { demoSource } from './source/demo.ts';
+import { createGithubSource } from './source/github.ts';
+import { App } from './ui/App.tsx';
+import './ui/styles.css';
+
+const element = <T extends HTMLElement>(id: string): T => {
+  const found = document.getElementById(id);
+  if (!found) throw new Error(`The page has no #${id}`);
+  return found as T;
+};
+
+const query = new URLSearchParams(window.location.search);
+const stillness = window.matchMedia('(prefers-reduced-motion: reduce)');
+const compact = Math.min(window.screen.width, window.screen.height) < 700;
+
+const controller = new Controller({
+  demo: demoSource,
+  github: createGithubSource(new BrowserStore()),
+  visits: browserVisits,
+  compact,
+  reducedMotion: stillness.matches,
+});
+stillness.addEventListener('change', () => controller.setReducedMotion(stillness.matches));
+window.addEventListener('pagehide', () => controller.remember());
+
+createRoot(element('root')).render(<App controller={controller} />);
+controller.start();
+void raiseCurtain();
+
+/** The scene comes after the interface. Without WebGL2 it never comes, and nothing else changes. */
+async function raiseCurtain(): Promise<void> {
+  try {
+    const { createStage } = await import('./scene/stage.ts');
+    const stage: Stage = createStage({
+      canvas: element<HTMLCanvasElement>('scene'),
+      labels: element('labels'),
+      theme: query.get('theme'),
+      compact,
+      reducedMotion: stillness.matches,
+      events: {
+        onPick: (parcel) => controller.pick(parcel),
+        onTakeover: () => controller.takenOver(),
+        onLost: () => controller.loseStage(),
+        onReady: () => controller.sceneReady(),
+      },
+    });
+    if (query.has('probe')) Object.assign(window, { diffhaven: { probe: () => stage.probe() } });
+    controller.attachStage(stage);
+  } catch {
+    controller.loseStage();
+  }
+}

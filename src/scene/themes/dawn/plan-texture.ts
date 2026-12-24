@@ -5,6 +5,8 @@ import type { Spot } from './lamps.ts';
 
 const PLAN_HEIGHT = 60;
 const MARGIN = 24;
+/** A reflected lamp is a soft spot, wide enough for a ray that takes long steps. */
+const LAMP_REACH = 1.7;
 
 const LIT_SHARE: Readonly<Record<BuildingKind, number>> = {
   tower: 0.3,
@@ -47,7 +49,13 @@ export function drawPlan(layout: CityLayout, lamps: readonly Spot[]): { texture:
     });
   }
   for (const lamp of lamps) {
-    fill(lamp.x - 0.5, lamp.x + 0.5, lamp.z - 0.5, lamp.z + 0.5, (i) => (data[i + 2] = 255));
+    for (let r = row(lamp.z - LAMP_REACH); r <= row(lamp.z + LAMP_REACH); r++) {
+      for (let c = column(lamp.x - LAMP_REACH); c <= column(lamp.x + LAMP_REACH); c++) {
+        const away = Math.hypot(left + (c / size) * width - lamp.x, top + (r / size) * depth - lamp.z) / LAMP_REACH;
+        const i = (r * size + c) * 4 + 2;
+        data[i] = Math.max(data[i] ?? 0, 255 * Math.max(0, 1 - away) ** 1.5);
+      }
+    }
   }
 
   const texture = new DataTexture(data, size, size, RGBAFormat, UnsignedByteType);

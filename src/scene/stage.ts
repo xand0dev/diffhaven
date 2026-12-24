@@ -173,7 +173,9 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
     },
     onLeave: () => selection.hovered !== null && select({ hovered: null }),
     onGrab: () => {
-      if (rig.release()) events.onTakeover();
+      if (!rig.release()) return;
+      if (!courier && selection.selected !== null) select({ seam: 1 });
+      events.onTakeover();
     },
   });
 
@@ -187,6 +189,7 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
   };
 
   const endJourney = () => {
+    if (courier && thread) city?.theme.setThread({ ...thread, lit: thread.route.length });
     courier = null;
     labels.sign('target', null);
   };
@@ -218,15 +221,16 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
       else rig.fly(pose);
     },
 
-    overview(invited, pose, cut) {
+    overview(invited, view, cut) {
       if (!city) return;
       endJourney();
       showDistricts = true;
       select({ selected: null, invited, seam: 0 });
       const parcel = invited === null ? undefined : city.layout.parcels[invited];
-      const view = pose ?? (parcel ? invitationPose(parcel) : cityPose(city.layout, aspect()));
-      if (cut || still) rig.cut(view);
-      else rig.fly(view, undefined, 1.15);
+      const pose =
+        typeof view === 'object' ? view : view === 'invitation' && parcel ? invitationPose(parcel) : cityPose(city.layout, aspect());
+      if (cut || still) rig.cut(pose);
+      else rig.fly(pose, undefined, 1.15);
     },
 
     approach(index, pose, cut, done) {
@@ -258,6 +262,13 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
       courier = new Courier(route);
       thread = { route, lit: 0 };
       select({ selected: to, invited: null, hovered: null, seam: 0 });
+      if (still) {
+        endJourney();
+        rig.cut(thresholdPose(target));
+        select({ seam: 1 });
+        done();
+        return true;
+      }
       labels.sign('target', target);
       rig.follow(courier, thresholdPose(target), () => {
         endJourney();

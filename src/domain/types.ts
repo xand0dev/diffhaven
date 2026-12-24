@@ -37,6 +37,8 @@ export interface Snapshot {
   readonly folders: readonly FolderRecord[];
   /** `false` when GitHub cut the tree. */
   readonly complete: boolean;
+  /** Folders whose contents may still be missing. An empty string is the root listing itself. */
+  readonly pending: readonly string[];
   readonly lastCommit: LastCommit | null;
   /** An invitation to start somewhere, never a fact about the project. */
   readonly suggestedPath: string | null;

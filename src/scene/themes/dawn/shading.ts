@@ -92,24 +92,45 @@ export const MIRROR = /* glsl */ `
     if (uSteps == 0) return color;
     float reach = 1.4;
     float grow = pow(150.0 / reach, 1.0 / float(uSteps));
-    float shift = hash1(gl_FragCoord.xy) * 0.16 + 0.92;
+    // Upright threads instead of grain hide the gaps between steps.
+    float shift = noise2(gl_FragCoord.xy * vec2(0.42, 0.05)) * 0.2 + 0.9;
     vec3 lamps = vec3(0.0);
+    float before = 0.0;
     for (int i = 0; i < 32; i++) {
       if (i >= uSteps) break;
       vec3 at = from + dir * reach * shift;
       vec2 uv = (at.xz - uPlanRect.xy) * uPlanRect.zw;
       if (uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) {
         vec4 plan = texture2D(uPlan, uv);
-        if (plan.b > 0.5 && at.y > 2.6 && at.y < 7.8) lamps += ${ink('lamp')} * 0.34;
+        lamps += ${ink('lamp')} * 0.42 * plan.b * smoothstep(1.8, 4.6, at.y) * (1.0 - smoothstep(4.8, 8.6, at.y));
         float top = plan.r * PLAN_HEIGHT;
         if (at.y < top && top > from.y + 0.5) {
+          // The ray went in somewhere between the last two steps; halving finds the wall itself.
+          float outside = before;
+          float inside = reach * shift;
+          for (int k = 0; k < 5; k++) {
+            float middle = (outside + inside) * 0.5;
+            vec3 probe = from + dir * middle;
+            vec4 cell = texture2D(uPlan, (probe.xz - uPlanRect.xy) * uPlanRect.zw);
+            if (probe.y < cell.r * PLAN_HEIGHT && cell.r * PLAN_HEIGHT > from.y + 0.5) {
+              inside = middle;
+              plan = cell;
+            } else {
+              outside = middle;
+            }
+          }
+          at = from + dir * inside;
           // Windows melt into upright strokes; the ripples break them up.
           float stroke = noise2(vec2((at.x + at.z) * 1.3 + plan.a * 40.0, at.y * 0.16));
           float lit = smoothstep(0.62 - plan.g * 0.5, 0.95 - plan.g * 0.4, stroke);
           vec3 wall = ${ink('blue')} * 0.42 + ${ink('amber')} * lit * 0.6;
-          return mix(wall, skyColor(vec3(dir.x, 0.02, dir.z)), 1.0 - exp(-reach * uHaze * 1.2)) + lamps;
+          wall = mix(wall, skyColor(vec3(dir.x, 0.02, dir.z)), 1.0 - exp(-reach * uHaze * 1.2));
+          // Roof lines dissolve, so that the ripples never draw a hard broken edge.
+          float roof = plan.r * PLAN_HEIGHT;
+          return mix(color, wall, smoothstep(0.0, clamp((roof - 3.0) * 0.3, 0.05, 4.0), roof - at.y)) + lamps;
         }
       }
+      before = reach * shift;
       reach *= grow;
     }
     return color + lamps;

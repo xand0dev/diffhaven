@@ -28,7 +28,6 @@ export async function readDemoPort() {
     ref: DEMO_REF,
     id: { kind: 'demo', version: 'v1' },
     entries,
-    complete: true,
     lastCommit: null,
     suggestedPath: 'src/harbor/dispatch.ts',
   });

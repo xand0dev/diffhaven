@@ -149,9 +149,9 @@ export function createGround(layout: CityLayout, shared: SharedUniforms): Layer 
           float grazing = pow(1.0 - clamp(-dir.y, 0.0, 1.0), 4.0);
           color = mix(color, skyColor(reflect(dir, normal)), 0.3 * grazing * abs(normal.y));
         } else if (kind == 2) {
-          float tide = smoothstep(0.35, 0.75, vWorld.y + noise2(vWorld.xz * 0.8) * 0.25);
+          float tide = smoothstep(0.1, 0.6, vWorld.y + noise2(vWorld.xz * 0.8) * 0.25);
           float course = mix(1.0, 0.86 + 0.14 * step(0.06, fract((vWorld.x + vWorld.z) / 3.2)), fade);
-          color = mix(${ink('foliage')} * 0.35, ${ink('concrete')} * 0.62, tide) * light * course;
+          color = mix(${ink('concreteDark')} * 0.2, ${ink('concrete')} * 0.62, tide) * light * course;
         } else if (kind == 3) {
           float plank = 0.82 + 0.26 * hash1(vec2(floor((abs(normal.y) > 0.5 ? vWorld.z : vWorld.x) / 0.24), 3.0));
           color = ${ink('rust')} * 0.62 * light * mix(1.0, plank, fade);

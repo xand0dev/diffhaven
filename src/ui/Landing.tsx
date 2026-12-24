@@ -1,0 +1,116 @@
+import { useState, type FormEvent } from 'react';
+import { parseRepoAddress, refLabel } from '../domain/repo-ref.ts';
+import type { LoadStage } from '../domain/types.ts';
+import { useApp, useController } from './context.ts';
+import { FailureMessage } from './Notices.tsx';
+
+/** First screen, loading and failed loading: one place, so that the harbour stays the same behind all three. */
+export function Landing() {
+  const { phase, target } = useApp();
+  return (
+    <main className="landing">
+      <p className="wordmark">Diffhaven</p>
+      {phase === 'landing' && (
+        <>
+          <h1>Walk through your code.</h1>
+          <AddressForm />
+        </>
+      )}
+      {phase === 'loading' && target && (
+        <>
+          <h1 className="landing__target">{refLabel(target.ref)}</h1>
+          <Stages />
+        </>
+      )}
+      {phase === 'failed' && (
+        <>
+          <h1 className="landing__target">{target ? refLabel(target.ref) : 'This link leads nowhere'}</h1>
+          <FailureMessage />
+        </>
+      )}
+    </main>
+  );
+}
+
+const PROBLEMS = {
+  blank: 'Type the address of a public repository, for example vitejs/vite.',
+  'not-github': 'Only repositories on github.com can be opened.',
+  'not-a-root': 'Use the address of the repository itself: owner/repo.',
+  'invalid-name': 'GitHub does not allow such a name. Check the spelling.',
+} as const;
+
+function AddressForm() {
+  const controller = useController();
+  const [address, setAddress] = useState('');
+  const [problem, setProblem] = useState<keyof typeof PROBLEMS | null>(null);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const parsed = parseRepoAddress(address);
+    if (parsed.ok) controller.openRepository(parsed.ref);
+    else setProblem(parsed.reason);
+  };
+
+  return (
+    <form className="address" onSubmit={submit} noValidate>
+      <div className="address__row">
+        <input
+          aria-label="Address of a public GitHub repository"
+          aria-describedby={problem ? 'address-problem' : undefined}
+          aria-invalid={problem !== null}
+          autoCapitalize="off"
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          inputMode="url"
+          enterKeyHint="go"
+          placeholder="github.com/owner/repo"
+          value={address}
+          onChange={(event) => {
+            setAddress(event.target.value);
+            setProblem(null);
+          }}
+        />
+        <button type="submit" className="button button--light">
+          Explore
+        </button>
+      </div>
+      {problem && (
+        <p id="address-problem" className="address__problem" role="alert">
+          {PROBLEMS[problem]}
+        </p>
+      )}
+      <button type="button" className="button button--text" onClick={() => controller.openDemo()}>
+        Try the demo
+      </button>
+    </form>
+  );
+}
+
+const STAGES: readonly (readonly [LoadStage, string])[] = [
+  ['repository', 'Finding the repository'],
+  ['commit', 'Reading its latest commit'],
+  ['tree', 'Reading the list of files'],
+  ['plan', 'Laying out the streets'],
+];
+
+function Stages() {
+  const { stage, target } = useApp();
+  const controller = useController();
+  const steps = STAGES.filter(([key]) => key !== 'repository' || !target?.pinned);
+  const at = steps.findIndex(([key]) => key === stage);
+  return (
+    <div className="stages">
+      <ol>
+        {steps.map(([key, name], index) => (
+          <li key={key} data-state={index < at ? 'done' : index === at ? 'now' : 'later'} aria-current={index === at ? 'step' : undefined}>
+            {key === 'commit' && target?.pinned ? 'Reading the linked commit' : name}
+          </li>
+        ))}
+      </ol>
+      <button type="button" className="button button--text" onClick={() => controller.back()}>
+        Cancel
+      </button>
+    </div>
+  );
+}
