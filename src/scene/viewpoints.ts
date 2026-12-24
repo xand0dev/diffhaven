@@ -91,7 +91,7 @@ export function landingAnchor(layout: CityLayout, aspect: number): { x: number; 
   const pose = landingPose(layout, aspect);
   const eye = eyeOf(pose);
   const portrait = aspect < 0.8;
-  const [ahead, aside] = portrait ? [30, 3.5] : [27, 7.6];
+  const [ahead, aside] = portrait ? [33, 3.5] : [31, 8.2];
   const [sin, cos] = [Math.sin(pose.yaw), Math.cos(pose.yaw)];
   return { x: eye.x - sin * ahead + cos * aside, z: eye.z - cos * ahead - sin * aside, heading: pose.yaw + Math.PI + 0.72 };
 }

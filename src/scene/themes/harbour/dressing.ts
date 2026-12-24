@@ -27,6 +27,8 @@ export interface Dressing {
   readonly layers: readonly Layer[];
   /** Things too small or too far from the water to be missed in its mirror. */
   readonly small: readonly Object3D[];
+  /** The weakest devices do without everything that can only be made out from close by. */
+  thin(thinned: boolean): void;
   /** Leaves out what is too far from the eye to be seen. */
   update(eye: Parameters<Props['near']>[0]): void;
 }
@@ -106,16 +108,21 @@ export function createDressing(
 
   const pools = createPools(lamps, shared);
   const props = [...bin].map(([shape, places]) => ({ shape, layer: createProps(shape(), places, shared, SMALL.has(shape) ? 130 : FINE.has(shape) ? 230 : undefined) }));
+  const strings = createStrings(spans, sparks, layout.seed, shared, pixels);
   return {
     layers: [
       createFarShore(layout, shared),
       pools,
       ...props.map((prop) => prop.layer),
       createBeacon(light, shared),
-      createStrings(spans, sparks, layout.seed, shared, pixels),
+      strings,
       createHalos(halos, shared, pixels),
     ],
     small: [pools.object, ...props.filter(({ shape }) => SMALL.has(shape)).map((prop) => prop.layer.object)],
+    thin(thinned) {
+      strings.object.visible = !thinned;
+      for (const { shape, layer } of props) if (shape !== SHAPES.lamp && (SMALL.has(shape) || FINE.has(shape))) layer.omit(thinned);
+    },
     update: (eye) => props.forEach((prop) => prop.layer.near(eye)),
   };
 }

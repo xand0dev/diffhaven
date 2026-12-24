@@ -1,126 +1,161 @@
 import {
-  ClampToEdgeWrapping, HalfFloatType, LinearFilter, Vector2, Vector3, Vector4, WebGLRenderTarget, type Texture, type WebGLRenderer,
+  ClampToEdgeWrapping, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Vector2, Vector3, Vector4, WebGLRenderTarget,
+  type Texture, type WebGLRenderer,
 } from 'three';
-import { STEP } from '../../../simulation/clock.ts';
 import { ScreenPass } from '../../screen.ts';
 import type { BoatView } from '../types.ts';
+import { Fourier } from './fourier.ts';
+import { DRAUGHT, hullShader } from './hull.ts';
 import type { SharedUniforms } from './shading.ts';
 
 /** Side of the water around the boat that remembers it, in metres. */
-export const WAKE_REACH = 88;
-/** Pace of the waves that the hull sends out. A faster boat leaves a narrower wedge. */
-const PACE = 4.4;
+export const WAKE_REACH = 92;
 
 /**
- * Waves of the boat on a grid that travels with it. Red is the height, green the speed of that height, blue the foam.
- * The hull presses water aside, quays send it back.
+ * Waves of the boat on a grid that travels with it. The hull is a weight that is pushed over the water, and every wave
+ * it starts runs with the pace that deep water gives to its length. The wedge with its feathers and the long waves
+ * across it come out of that by themselves. Red is the height, green the potential below the surface.
  */
 export class Wake {
   /** Centre of the grid, its side in metres, and whether there is one. */
   readonly rect = new Vector4(0, 0, WAKE_REACH, 0);
-  private size: number;
-  private now: WebGLRenderTarget;
-  private then: WebGLRenderTarget;
-  private readonly pass: ScreenPass;
+  private size = 0;
+  private parts: Parts | null = null;
   private readonly before = new Vector3();
   private readonly hull = { value: new Vector3() };
   private readonly hullBefore = { value: new Vector3() };
   private readonly shift = { value: new Vector2() };
-  private readonly source = { value: null as Texture | null };
-  private readonly thrust = { value: new Vector2() };
-  private readonly cell = { value: 1 };
-  private debt = 0;
+  private readonly thrust = { value: new Vector3() };
+  private readonly delta = { value: 1 / 60 };
+  private readonly seconds = { value: 0 };
+  private readonly still = { value: false };
+  private readonly shared: SharedUniforms;
   private fresh = true;
 
   constructor(size: number, shared: SharedUniforms) {
-    this.size = size;
-    [this.now, this.then] = [make(Math.max(2, size)), make(Math.max(2, size))];
-    this.pass = new ScreenPass(FRAGMENT, {
-      uSource: this.source, uShift: this.shift, uHull: this.hull, uHullBefore: this.hullBefore, uThrust: this.thrust,
-      uCell: this.cell, uRect: { value: this.rect }, uPlan: shared.uPlan, uPlanRect: shared.uPlanRect,
-    });
+    this.shared = shared;
+    this.resize(size);
   }
 
-  get texture(): Texture {
-    return this.now.texture;
+  /** Height, slope along x and z, foam. */
+  get texture(): Texture | null {
+    return this.parts?.view.texture ?? null;
   }
 
   resize(size: number): void {
     if (size === this.size) return;
+    this.dispose();
     this.size = size;
-    for (const target of [this.now, this.then]) target.setSize(Math.max(2, size), Math.max(2, size));
     this.fresh = true;
+    if (size === 0) return;
+    const fourier = new Fourier(size);
+    const back = new Fourier(size);
+    const [state, foam, view] = [{ value: null as Texture | null }, { value: null as Texture | null }, { value: null as Texture | null }];
+    const common = {
+      uRect: { value: this.rect }, uShift: this.shift, uHull: this.hull, uHullBefore: this.hullBefore, uThrust: this.thrust, uDelta: this.delta,
+      uSeconds: this.seconds, uStill: this.still, uPlan: this.shared.uPlan, uPlanRect: this.shared.uPlanRect, uState: state, uFoam: foam,
+    };
+    const defines = { SIZE: size };
+    this.parts = {
+      fourier, back, state, foam, spectrum: view,
+      press: new ScreenPass(PRESS, common, defines, GLSL3),
+      churn: new ScreenPass(CHURN, common, defines),
+      travel: new ScreenPass(TRAVEL, { uSpectrum: view, uDelta: this.delta }, defines, GLSL3),
+      show: new ScreenPass(SHOW, common, defines),
+      foams: [make(size), make(size)],
+      view: make(size, true),
+    };
   }
 
   advance(renderer: WebGLRenderer, delta: number, boat: Readonly<BoatView> | null): void {
-    if (!boat || this.size === 0) {
+    const { parts, size, rect, before } = this;
+    if (!boat || !parts) {
       this.rect.w = 0;
       this.fresh = true;
       return;
     }
-    const jumped = Math.hypot(boat.x - this.before.x, boat.z - this.before.y) > 12;
-    if (this.fresh || jumped) {
-      this.before.set(boat.x, boat.z, boat.heading);
-      for (const target of [this.now, this.then]) {
-        renderer.setRenderTarget(target);
-        renderer.setClearColor(0x000000, 0);
-        renderer.clear();
-      }
-      const metres = WAKE_REACH / this.size;
-      this.rect.set(Math.round(boat.x / metres) * metres, Math.round(boat.z / metres) * metres, WAKE_REACH, 1);
+    const metres = WAKE_REACH / size;
+    const [x, z] = [Math.round(boat.x / metres) * metres, Math.round(boat.z / metres) * metres];
+    this.still.value = this.fresh || Math.hypot(boat.x - before.x, boat.z - before.y) > 12;
+    if (this.still.value) {
+      before.set(boat.x, boat.z, boat.heading);
+      rect.set(x, z, WAKE_REACH, 1);
       this.fresh = false;
-      this.debt = 0;
     }
-    this.debt = Math.min(this.debt + delta, STEP * 4);
-    const steps = Math.floor(this.debt / STEP);
-    this.debt -= steps * STEP;
-    const metres = WAKE_REACH / this.size;
-    this.cell.value = metres;
-    const from = this.before.clone();
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps;
-      this.hullBefore.value.copy(this.before);
-      this.before.set(from.x + (boat.x - from.x) * t, from.y + (boat.z - from.y) * t, from.z + (boat.heading - from.z) * t);
-      this.hull.value.copy(this.before);
-      this.thrust.value.set(boat.power, boat.speed);
-      // The grid moves in whole cells, so that nothing is blurred by being copied.
-      const [x, z] = [Math.round(this.before.x / metres) * metres, Math.round(this.before.y / metres) * metres];
-      this.shift.value.set((x - this.rect.x) / WAKE_REACH, (z - this.rect.y) / WAKE_REACH);
-      this.rect.x = x;
-      this.rect.y = z;
-      this.source.value = this.now.texture;
-      this.pass.draw(renderer, this.then);
-      [this.now, this.then] = [this.then, this.now];
-    }
+    if (delta <= 0) return;
+    this.delta.value = Math.min(delta, 0.05);
+    this.seconds.value = (this.seconds.value + delta) % 61;
+    this.hullBefore.value.copy(before);
+    before.set(boat.x, boat.z, boat.heading);
+    this.hull.value.copy(before);
+    this.thrust.value.set(boat.power, boat.speed, boat.rudder);
+    // The grid moves in whole cells, so that nothing is blurred by being copied.
+    this.shift.value.set(Math.round((x - rect.x) / metres), Math.round((z - rect.y) / metres));
+    rect.x = x;
+    rect.y = z;
+
+    const [foam, next] = parts.foams;
+    parts.foam.value = foam.texture;
+    parts.churn.draw(renderer, next);
+    parts.foams = [next, foam];
+    parts.foam.value = next.texture;
+    const [spectrum] = parts.fourier.run(renderer, false, (target) => parts.press.draw(renderer, target));
+    parts.spectrum.value = spectrum ?? null;
+    const [state] = parts.back.run(renderer, true, (target) => parts.travel.draw(renderer, target));
+    parts.state.value = state ?? null;
+    parts.show.draw(renderer, parts.view);
   }
 
   dispose(): void {
-    this.now.dispose();
-    this.then.dispose();
-    this.pass.dispose();
+    if (!this.parts) return;
+    const { fourier, back, press, churn, travel, show, foams, view } = this.parts;
+    for (const item of [fourier, back, press, churn, travel, show, ...foams, view]) item.dispose();
+    this.parts = null;
   }
 }
 
-const make = (size: number) =>
+interface Parts {
+  readonly fourier: Fourier;
+  /** Separate, because its result is the state that the next frame reads. */
+  readonly back: Fourier;
+  readonly press: ScreenPass;
+  readonly churn: ScreenPass;
+  readonly travel: ScreenPass;
+  readonly show: ScreenPass;
+  readonly state: { value: Texture | null };
+  readonly foam: { value: Texture | null };
+  readonly spectrum: { value: Texture | null };
+  readonly view: WebGLRenderTarget;
+  foams: [WebGLRenderTarget, WebGLRenderTarget];
+}
+
+const make = (size: number, mipmaps = false) =>
   new WebGLRenderTarget(size, size, {
-    type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping, depthBuffer: false,
+    type: HalfFloatType, minFilter: mipmaps ? LinearMipmapLinearFilter : LinearFilter, magFilter: LinearFilter, generateMipmaps: mipmaps,
+    wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping, depthBuffer: false,
   });
 
-const FRAGMENT = /* glsl */ `
-  uniform sampler2D uSource;
+const PLACES = /* glsl */ `
+  uniform highp sampler2D uState;
+  uniform sampler2D uFoam;
+  uniform vec4 uRect;
   uniform vec2 uShift;
   uniform vec3 uHull;
   uniform vec3 uHullBefore;
-  uniform vec2 uThrust;
-  uniform float uCell;
-  uniform vec4 uRect;
+  /** Power, speed, rudder. */
+  uniform vec3 uThrust;
+  uniform float uDelta;
+  uniform float uSeconds;
+  uniform bool uStill;
   uniform sampler2D uPlan;
   uniform vec4 uPlanRect;
-  varying vec2 vUv;
+  ${hullShader}
 
   bool wall(vec2 place) {
     vec2 uv = (place - uPlanRect.xy) * uPlanRect.zw;
-    return uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0 && texture2D(uPlan, uv).r > 0.012 && texture2D(uPlan, uv).r < 0.03;
+    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return false;
+    float top = texture2D(uPlan, uv).r;
+    return top > 0.012 && top < 0.03;
   }
 
   /** Place in the frame of the hull: x to port, y ahead. */
@@ -131,12 +166,13 @@ const FRAGMENT = /* glsl */ `
     return vec2(off.x * c - off.y * s, off.x * s + off.y * c);
   }
 
-  /** How deep the hull presses the water at a place. */
+  /** How deep the hull presses the water at a place. A planing hull rides on its after half. */
   float draught(vec2 place, vec3 hull) {
     vec2 at = aboard(place, hull);
-    float along = at.y / 3.6;
-    float beam = 1.15 * (1.0 - smoothstep(0.1, 1.0, along) * 0.95);
-    return 0.46 * smoothstep(1.0, 0.72, abs(along)) * smoothstep(beam + 0.3, beam - 0.45, abs(at.x));
+    float beam = halfBeam(at.y);
+    float plane = smoothstep(4.0, 11.0, abs(uThrust.y));
+    float along = mix(1.0, smoothstep(2.6, -1.5, at.y) * 1.15, plane);
+    return ${DRAUGHT.toFixed(3)} * along * smoothstep(beam + 0.22, beam - 0.5, abs(at.x)) * step(0.001, beam);
   }
 
   float hash(vec2 p) {
@@ -144,48 +180,115 @@ const FRAGMENT = /* glsl */ `
     q += dot(q, q.yzx + 33.33);
     return fract((q.x + q.y) * q.z);
   }
+  float noise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
+  }
+`;
 
+const PRESS = /* glsl */ `
+  layout(location = 0) out highp vec4 oField0;
+  varying vec2 vUv;
+  ${PLACES}
   void main() {
     vec2 place = uRect.xy + (vUv - 0.5) * uRect.z;
-    vec2 uv = vUv + uShift;
-    vec4 here = texture2D(uSource, uv);
-    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) here = vec4(0.0);
-    vec2 texel = vec2(uCell / uRect.z);
-    float sum = 0.0;
-    float foam = 0.0;
-    for (int i = 0; i < 4; i++) {
-      vec2 side = i == 0 ? vec2(1.0, 0.0) : i == 1 ? vec2(-1.0, 0.0) : i == 2 ? vec2(0.0, 1.0) : vec2(0.0, -1.0);
-      vec4 near = texture2D(uSource, uv + side * texel);
-      // A quay sends the wave back: next to it the water stands as high as here.
-      sum += wall(place + side * uCell) ? here.r : near.r;
-      foam += near.b;
-    }
-    const float DT = ${STEP.toFixed(6)};
-    float pull = ${(PACE * PACE).toFixed(3)} / (uCell * uCell);
-    float speed = here.g + (sum - 4.0 * here.r) * pull * DT;
-    speed *= 0.9935;
-    float height = here.r + speed * DT;
-    height *= 0.9985;
-
-    // The hull enters new water and leaves old water behind.
     float press = draught(place, uHull);
-    height += (draught(place, uHullBefore) - press) * 0.9;
+    if (uStill) {
+      // The boat has lain here for a while: the water has made room for it.
+      oField0 = vec4(-press, 0.0, 0.0, 0.0);
+      return;
+    }
+    ivec2 from = ivec2(gl_FragCoord.xy) + ivec2(uShift);
+    vec2 here = any(lessThan(from, ivec2(0))) || any(greaterThanEqual(from, ivec2(SIZE))) ? vec2(0.0) : texelFetch(uState, from, 0).xy;
+    here.y -= 9.81 * (press + draught(place, uHullBefore)) * 0.5 * uDelta;
 
     vec2 at = aboard(place, uHull);
     float way = abs(uThrust.y);
-    // Water from the screw, and spray where the bow cuts in.
-    float screw = smoothstep(0.95, 0.1, length((at - vec2(0.0, -3.7)) * vec2(1.0, 0.7)));
-    float bow = smoothstep(0.55, 0.05, abs(abs(at.x) - (1.25 - smoothstep(0.6, 3.6, at.y) * 1.1))) * smoothstep(-0.5, 1.6, at.y) * smoothstep(4.0, 3.0, at.y);
-    float churn = hash(floor(place * 5.0) + fract(uThrust.y));
-    speed += screw * (churn - 0.5) * (abs(uThrust.x) * 3.0 + way * 0.25);
-    float kept = mix(here.b, foam * 0.25, 0.05) * 0.9935;
-    float added = screw * (abs(uThrust.x) * 0.075 + way * 0.008) + bow * smoothstep(4.0, 13.0, way) * 0.15;
-    kept = min(1.3, kept + added * (0.4 + churn));
+    // The screw stirs the water; the noise is as coarse as its eddies.
+    float screw = smoothstep(1.25, 0.1, length((at - vec2(0.0, HULL_STERN - 0.7)) * vec2(1.0, 0.62)));
+    float eddy = noise(place * 1.7 + vec2(uSeconds * 2.1, -uSeconds * 1.3)) - 0.5;
+    here.y += screw * eddy * (min(abs(uThrust.x), 1.2) * 1.3 + way * 0.22) * uDelta;
+    // Where the bow parts the water it stands up in a ridge.
+    float ridge = smoothstep(0.42, 0.0, abs(abs(at.x) - halfBeam(at.y) - 0.18)) * smoothstep(HULL_BOW + 0.2, HULL_BOW - 1.0, at.y) * smoothstep(-0.6, 1.4, at.y);
+    here.y += ridge * smoothstep(1.5, 9.0, way) * 7.5 * uDelta;
 
-    if (wall(place)) { height = 0.0; speed = 0.0; kept = 0.0; }
+    if (wall(place)) here = vec2(0.0);
     // Nothing comes back from the edge of the grid.
-    vec2 edge = smoothstep(vec2(0.5), vec2(0.44), abs(vUv - 0.5));
+    vec2 edge = smoothstep(vec2(0.5), vec2(0.43), abs(vUv - 0.5));
+    here *= mix(0.86, 1.0, edge.x * edge.y);
+    oField0 = vec4(clamp(here, vec2(-0.9, -6.0), vec2(0.9, 6.0)), 0.0, 0.0);
+  }
+`;
+
+/** Every wave goes on by itself: height and potential turn into each other with its own pace. */
+const TRAVEL = /* glsl */ `
+  layout(location = 0) out highp vec4 oField0;
+  uniform highp sampler2D uSpectrum;
+  uniform float uDelta;
+  void main() {
+    ivec2 at = ivec2(gl_FragCoord.xy);
+    vec2 z = texelFetch(uSpectrum, at, 0).xy;
+    vec2 m = texelFetch(uSpectrum, (ivec2(SIZE) - at) % SIZE, 0).xy;
+    m.y = -m.y;
+    vec2 height = (z + m) * 0.5;
+    vec2 deep = vec2(z.y - m.y, m.x - z.x) * 0.5;
+    vec2 n = vec2(at - SIZE * ivec2(greaterThanEqual(at, ivec2(SIZE / 2))));
+    float k = length(n) * ${((2 * Math.PI) / WAKE_REACH).toFixed(7)};
+    if (k == 0.0) { oField0 = vec4(0.0); return; }
+    float pace = sqrt(9.81 * k + 0.000074 * k * k * k);
+    float c = cos(pace * uDelta);
+    float s = sin(pace * uDelta);
+    float loss = exp(-(0.035 + 0.0035 * k * k) * uDelta) / float(SIZE * SIZE);
+    vec2 h = (height * c + deep * (k / pace) * s) * loss;
+    vec2 p = (deep * c - height * (pace / k) * s) * loss;
+    oField0 = vec4(h.x - p.y, h.y + p.x, 0.0, 0.0);
+  }
+`;
+
+/** Red is foam that has just been made, green the bubbles that stay behind. */
+const CHURN = /* glsl */ `
+  varying vec2 vUv;
+  ${PLACES}
+  void main() {
+    vec2 place = uRect.xy + (vUv - 0.5) * uRect.z;
+    vec2 uv = vUv + uShift / float(SIZE);
+    vec2 texel = vec2(1.0 / float(SIZE));
+    vec2 at = aboard(place, uHull);
+    vec2 here = texture2D(uFoam, uv).rg;
+    vec2 around = texture2D(uFoam, uv + texel * vec2(1.3, 0.4)).rg + texture2D(uFoam, uv + texel * vec2(-1.3, -0.4)).rg
+      + texture2D(uFoam, uv + texel * vec2(-0.4, 1.3)).rg + texture2D(uFoam, uv + texel * vec2(0.4, -1.3)).rg;
+    if (uStill || uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) { here = vec2(0.0); around = vec2(0.0); }
+    vec2 kept = mix(here, around * 0.25, vec2(0.1, 0.05));
+    float way = abs(uThrust.y);
+    float push = abs(uThrust.x);
+    float beam = halfBeam(at.y);
+    float ragged = 0.35 + 0.9 * hash(floor(place * 4.0) + floor(uSeconds * 24.0));
+
+    float screw = smoothstep(1.0, 0.15, length((at - vec2(0.0, HULL_STERN - 0.55)) * vec2(0.95, 0.75)));
+    float corners = smoothstep(0.34, 0.05, length((vec2(abs(at.x), at.y) - vec2(halfBeam(HULL_STERN + 0.1), HULL_STERN - 0.2)) * vec2(1.0, 0.55)));
+    float side = smoothstep(0.3, 0.02, abs(abs(at.x) - beam - 0.12)) * smoothstep(HULL_BOW - 0.3, HULL_BOW - 2.2, at.y) * step(HULL_STERN, at.y);
+    float made = screw * (min(push, 1.0) * 0.9 + way * 0.3) + corners * smoothstep(2.0, 8.0, way) * 4.0 + side * smoothstep(3.5, 11.0, way) * 4.5;
+    kept.r = min(1.15, kept.r * exp(-uDelta * 0.95) + made * ragged * uDelta);
+    kept.g = min(1.0, kept.g * exp(-uDelta * 0.17) + kept.r * uDelta * 0.85);
+    if (wall(place)) kept = vec2(0.0);
+    vec2 edge = smoothstep(vec2(0.5), vec2(0.46), abs(vUv - 0.5));
+    gl_FragColor = vec4(kept * mix(0.9, 1.0, edge.x * edge.y), 0.0, 1.0);
+  }
+`;
+
+const SHOW = /* glsl */ `
+  varying vec2 vUv;
+  ${PLACES}
+  float level(ivec2 at) { return texelFetch(uState, clamp(at, ivec2(0), ivec2(SIZE - 1)), 0).x; }
+  void main() {
+    ivec2 at = ivec2(gl_FragCoord.xy);
+    float metres = uRect.z / float(SIZE);
+    vec2 edge = smoothstep(vec2(0.5), vec2(0.42), abs(vUv - 0.5));
     float inside = edge.x * edge.y;
-    gl_FragColor = vec4(clamp(height, -1.2, 1.2) * mix(0.94, 1.0, inside), clamp(speed, -9.0, 9.0) * mix(0.9, 1.0, inside), kept * mix(0.96, 1.0, inside), 1.0);
+    vec2 slope = vec2(level(at + ivec2(1, 0)) - level(at - ivec2(1, 0)), level(at + ivec2(0, 1)) - level(at - ivec2(0, 1))) / (2.0 * metres);
+    vec2 foam = texelFetch(uFoam, at, 0).rg;
+    gl_FragColor = vec4(level(at) * inside, clamp(slope, -1.6, 1.6) * inside, (foam.r + foam.g * 0.62) * inside);
   }
 `;

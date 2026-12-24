@@ -1,4 +1,4 @@
-import type { DataTexture, IUniform, Texture, Vector3, Vector4 } from 'three';
+import type { DataTexture, IUniform, Matrix4, Texture, Vector3, Vector4 } from 'three';
 import { MOOD } from './moods.ts';
 import { ink } from './palette.ts';
 
@@ -16,6 +16,13 @@ export interface SharedUniforms {
   uBoat: IUniform<Vector4>;
   /** Where its headlight points. */
   uBeam: IUniform<Vector3>;
+  /** From the frame of the boat to the world and back, and whether there is a boat. */
+  uAfloat: IUniform<Matrix4>;
+  uAboard: IUniform<Matrix4>;
+  uAboardOn: IUniform<number>;
+  /** What is seen around the boat, and whether anybody has looked. */
+  uAround: IUniform<Texture | null>;
+  uAroundOn: IUniform<number>;
 }
 
 /** Air, sky and light. One light for everything, so nothing looks pasted in. */

@@ -58,7 +58,7 @@ test('stays within its drawing budget and rests while hidden', async ({ page }) 
   await page.waitForTimeout(2500);
   const before = await probe(page);
   expect(before.drawCalls).toBeGreaterThan(5);
-  expect(before.drawCalls).toBeLessThanOrEqual(125);
+  expect(before.drawCalls).toBeLessThanOrEqual(220);
   const hide = (hidden: boolean) =>
     page.evaluate((value) => {
       Object.defineProperty(document, 'hidden', { configurable: true, value });

@@ -5,7 +5,7 @@ import { useSound } from './sound.ts';
 
 const MOODS: readonly (readonly [Mood, string, ReactNode])[] = [
   ['night', 'Night', <path key="night" d="M14.8 11.2A6.3 6.3 0 0 1 6.8 3.2a6.3 6.3 0 1 0 8 8Z" />],
-  ['dawn', 'Dawn', <path key="dawn" d="M2 14h14M4.8 11.2a4.2 4.2 0 0 1 8.4 0M9 2.6v2M3.3 5.5l1.3 1.3M14.7 5.5l-1.3 1.3" />],
+  ['dawn', 'Sunrise', <path key="dawn" d="M2 14h14M4.8 11.2a4.2 4.2 0 0 1 8.4 0M9 2.6v2M3.3 5.5l1.3 1.3M14.7 5.5l-1.3 1.3" />],
   ['rain', 'Rain', <path key="rain" d="M5.2 11a3.3 3.3 0 0 1 .2-6.6 4 4 0 0 1 7.5 1.2A2.8 2.8 0 0 1 12.6 11M6.4 13l-.9 2M9.4 13l-.9 2M12.4 13l-.9 2" />],
 ];
 

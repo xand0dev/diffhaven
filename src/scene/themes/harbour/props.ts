@@ -110,6 +110,8 @@ const FRAGMENT = /* glsl */ `
 export interface Props extends Layer {
   /** Keeps only the copies that can be made out from here. Does nothing while the eye stays about where it was. */
   near(eye: { readonly x: number; readonly y: number; readonly z: number }): void;
+  /** Leaves the whole kind out. */
+  omit(omitted: boolean): void;
 }
 
 /** Metres the eye may move before the copies are sorted out again. */
@@ -135,11 +137,17 @@ export function createProps(geometry: BufferGeometry, places: readonly Placement
   const all = reach === Infinity ? null : { matrices: Float32Array.from(mesh.instanceMatrix.array), varied: varied.slice() };
   // Layers take turns, so that they never all sort in one frame.
   const stride = STRIDE + (places.length % 7);
+  let omitted = false;
   let last: { x: number; y: number; z: number } | null = null;
   return {
     ...layer(mesh, geometry, material),
+    omit(value) {
+      omitted = value;
+      mesh.visible = !value;
+      last = null;
+    },
     near(eye) {
-      if (!all || (last && Math.hypot(eye.x - last.x, eye.y - last.y, eye.z - last.z) < stride)) return;
+      if (!all || omitted || (last && Math.hypot(eye.x - last.x, eye.y - last.y, eye.z - last.z) < stride)) return;
       last = { x: eye.x, y: eye.y, z: eye.z };
       let count = 0;
       const far = (reach + stride) ** 2;
@@ -151,7 +159,7 @@ export function createProps(geometry: BufferGeometry, places: readonly Placement
         count++;
       });
       mesh.count = count;
-      mesh.visible = count > 0;
+      mesh.visible = count > 0 && !omitted;
       mesh.instanceMatrix.needsUpdate = true;
       vary.needsUpdate = true;
     },

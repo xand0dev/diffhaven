@@ -4,16 +4,18 @@
 
 **[xand0dev.github.io/diffhaven](https://xand0dev.github.io/diffhaven/)**
 
-![A wooden launch lies at the pier of dispatch.ts; behind it stand buildings with lit rooms and file names on their walls](docs/media/harbour.webp)
+![A mahogany runabout lies at the pier of dispatch.ts; behind it stand buildings with lit rooms and file names on their walls](docs/media/harbour.webp)
 
 ## Take the boat
 
-1. Open the site and choose **Take the boat** over the launch at the quay. The demo is a small port project bundled with the page, so it needs no GitHub requests.
+1. Open the site and choose **Take the boat** over the runabout at the quay. The demo is a small port project bundled with the page, so it needs no GitHub requests.
 2. Choose a file. Lights mark the way on the water and the boat follows them.
 3. Take the helm whenever you like: `W` `A` `S` `D` or the arrow keys, `Shift` to rush, drag to look around. On a phone, use the round pad.
 4. At the pier, choose **Read** to open the source.
 
-The buttons at the top change the hour and the weather (night, dawn, rain) and switch on the sound of the harbour, which the page makes itself.
+The buttons at the top change the hour and the weather (night, sunrise, rain) and switch on the sound of the harbour, which the page makes itself.
+
+![At sunrise the runabout passes two floating lanterns on its way to lighthouse.ts and leaves a long wake](docs/media/under-way.webp)
 
 ## Follow an import
 
@@ -42,7 +44,7 @@ The buttons at the top change the hour and the weather (night, dawn, rain) and s
 | Name on the wall | The file, or the folder of a terrace |
 | Thread of light | The import you followed |
 | Marked water | Your course to the file you chose |
-| People, boats, lit rooms, weather, northern light | Nothing. They are scenery |
+| People, boats, waves, lit rooms, weather, northern light | Nothing. They are scenery |
 
 The same commit always builds the same city.
 
@@ -74,8 +76,8 @@ npm run e2e        # browser tests against the production build
 
 ## How it is built
 
-Three.js draws the scene, React draws the interface, and Babel reads the imports in the browser. There are no downloaded models, textures or recordings: buildings, water, boat and sound are made in code.
+Three.js draws the scene, React draws the interface, and Babel reads the imports in the browser. There are no downloaded models, textures or recordings: buildings, water, boat and sound are made in code. The waves are computed on the GPU from a wind spectrum, and the wake follows the same law that makes real water waves of different length run at different speeds.
 
-The project was planned with [Spec Kit](https://github.com/github/spec-kit) in three steps: [the city](specs/001-follow-import-city/spec.md), [the boat](specs/002-sail-the-harbour/spec.md) and [the detail](specs/003-detail-the-harbour/spec.md). See also the [current status](docs/STATUS.md) and the [roadmap](docs/ROADMAP.md).
+The project was planned with [Spec Kit](https://github.com/github/spec-kit) in four steps: [the city](specs/001-follow-import-city/spec.md), [the boat](specs/002-sail-the-harbour/spec.md), [the detail](specs/003-detail-the-harbour/spec.md) and [the water](specs/004-real-water/spec.md). See also the [current status](docs/STATUS.md) and the [roadmap](docs/ROADMAP.md).
 
 No licence has been chosen yet, so the usual copyright rules apply.

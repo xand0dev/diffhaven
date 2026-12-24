@@ -22,7 +22,7 @@ Rules
 2. A door is at `parcel.door`, facing `parcel.facing`; the seam is on the axis of that façade.
 3. `#FFB15B` marks habitation and the chosen path only.
 4. No network access, DOM, timers, `Math.random` or `Date.now`.
-5. At most 125 draw calls for a frame, mirror included, and no per-building or per-window objects.
+5. At most 220 draw calls for a frame, mirror and wave transforms included, and no per-building or per-window objects.
 6. `dispose()` returns `renderer.info.memory` to its value before `create()`.
 7. The drawn sea has the height that `src/simulation/sea.ts` gives for the theme's `wind`; the boat floats on it.
 8. Materials write linear light. `src/scene/picture.ts` alone sets tone and writes to the screen.

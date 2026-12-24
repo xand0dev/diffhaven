@@ -27,7 +27,7 @@ alone when WebGL2 is missing.
 
 **Performance Goals**: 60 fps on a laptop at DPR ≤ 2, 30 fps on a phone; plan for 10,000 entries < 1.5 s
 
-**Constraints**: ≤ 3 requests before geometry; initial JS ≤ 350 kB gzip; ≤ 60 draw calls (125 with the mirror since 003); no lights or shadow maps; one light pass since 002
+**Constraints**: ≤ 3 requests before geometry; initial JS ≤ 350 kB gzip; ≤ 60 draw calls (125 with the mirror since 003, 220 with the wave transforms since 004); no lights or shadow maps; one light pass since 002
 
 **Scale/Scope**: up to 100,000 tree entries, 1,200 individual buildings (350 on small screens), 24 islands
 

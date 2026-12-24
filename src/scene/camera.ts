@@ -262,7 +262,7 @@ export class CameraRig {
     } else if (gaze.idle > 2.4 && gaze.sight !== null) {
       gaze.yaw += wrap(gaze.sight - gaze.course - gaze.yaw) * (1 - Math.exp(-delta * 1.1));
     }
-    const pose = chasePose(boat, this.camera.aspect < 0.8 ? { ...gaze, distance: gaze.distance * 1.22 } : gaze);
+    const pose = chasePose(boat, this.camera.aspect < 0.8 ? { ...gaze, distance: gaze.distance * 0.92 } : gaze);
     this.current = this.freeSight(pose);
     this.wanted = this.current;
   }
@@ -358,18 +358,18 @@ function followView(route: Route, distance: number, rail: Rail, clearance: Clear
   };
 }
 
-const CHASE = { yaw: 0, pitch: 0.165, distance: 13.5 };
+const CHASE = { yaw: 0, pitch: 0.2, distance: 15.5 };
 
 /** Behind the stern and a little above the head of the person at the wheel; speed opens the view. */
 export function chasePose(boat: Readonly<BoatView>, gaze: Pick<Gaze, 'course' | 'yaw' | 'pitch' | 'distance' | 'speed'> = { ...CHASE, course: boat.heading, speed: 0 }): Pose {
-  const lead = 3.2 + Math.max(0, gaze.speed) * 0.12;
+  const lead = 1.4 + Math.max(0, gaze.speed) * 0.06;
   return {
     x: boat.x + Math.sin(boat.heading) * lead * Math.cos(gaze.yaw),
     y: 1.75 + boat.y * 0.5,
     z: boat.z + Math.cos(boat.heading) * lead * Math.cos(gaze.yaw),
     yaw: gaze.course + Math.PI + gaze.yaw,
     pitch: gaze.pitch,
-    distance: gaze.distance + Math.max(0, gaze.speed) * 0.16,
+    distance: gaze.distance + Math.max(0, gaze.speed) * 0.22,
     fov: 50 + Math.min(14, Math.max(0, gaze.speed)) * 0.75,
   };
 }

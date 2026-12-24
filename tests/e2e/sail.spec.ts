@@ -51,7 +51,7 @@ test('steers by keys, gives the helm back, and leaves with Escape', async ({ pag
 test('changes the weather and switches the sound', async ({ page }) => {
   await openDemo(page);
   await page.getByRole('button', { name: /^Weather: Night/ }).click();
-  await page.getByRole('button', { name: /^Weather: Dawn/ }).click();
+  await page.getByRole('button', { name: /^Weather: Sunrise/ }).click();
   await expect(page.getByRole('button', { name: /^Weather: Rain/ })).toBeVisible();
   const sound = page.getByRole('button', { name: /^Sound/ });
   await sound.click();
