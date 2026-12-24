@@ -1,0 +1,21 @@
+# dependencies and output
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+test-results/
+playwright-report/
+.cache/
+
+# local state and secrets
+.env
+.env.*
+.claude/settings.local.json
+.claude/worktrees/
+*.local
+*.log
+
+# editors and OS
+.DS_Store
+.idea/
+.vscode/
