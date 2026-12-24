@@ -1,9 +1,10 @@
 import type { BufferGeometry } from 'three';
 import { createRandom } from '../../../domain/random.ts';
 import type { CityLayout } from '../../../domain/types.ts';
-import { PIER_LENGTH, QUAY_EDGE, QUAY_Y } from '../../../layout/metrics.ts';
+import { PIER_WIDTH, QUAY_EDGE, QUAY_Y } from '../../../layout/metrics.ts';
+import { lighthouseOf } from '../../../layout/waterway.ts';
+import { createBeacon } from './beam.ts';
 import { createHalos, createPools, type Halo } from './glow.ts';
-import { PIER_WIDTH } from './ground.ts';
 import type { Spot } from './lamps.ts';
 import type { Layer } from './layer.ts';
 import { Mold, PART } from './mold.ts';
@@ -55,19 +56,16 @@ export function createDressing(
     const { x, z } = pier.position;
     shelters.push({ x: x - PIER_WIDTH / 2 + 0.9, y: QUAY_Y, z: z - 0.4, tint: 0.2 });
     halos.push({ x: x - PIER_WIDTH / 2 + 1, y: QUAY_Y + 2.4, z: z - 0.4, size: 4.6, strength: 0.5 });
-    const side = random() < 0.5 ? -1 : 1;
-    boats.push({ x: x + side * (PIER_WIDTH / 2 + 2), y: 0, z: z + 0.6, turn: random() * 0.12, tint: random(), float: 0.06 });
-    if (random() < 0.6) {
-      boats.push({ x: x - side * (PIER_WIDTH / 2 + 1.9), y: 0, z: z + PIER_LENGTH * 0.1, turn: Math.PI + random() * 0.1, tint: random(), scale: 0.8, float: 0.07 });
-    }
+    // The other side of the pier is the berth of the visitor.
+    boats.push({ x: x - PIER_WIDTH / 2 - 2, y: 0, z: z + 0.6, turn: random() * 0.12, tint: random(), float: 0.06 });
   }
   layers.push(createProps(shelter(), shelters, shared), createProps(boat(), boats, shared));
 
   // The harbour light stands outside every island, on its own rock.
-  const { bounds } = layout;
-  const light = { x: bounds.maxX + 30, z: bounds.maxZ - (bounds.maxZ - bounds.minZ) * 0.22 };
+  const light = lighthouseOf(layout);
   layers.push(createProps(lighthouse(), [{ ...light, y: 0, tint: 0.8 }], shared));
-  halos.push({ ...light, y: 19.4, size: 26, strength: 1.5, beacon: 1 });
+  layers.push(createBeacon(light, shared));
+  halos.push({ ...light, y: 19.4, size: 30, strength: 1.6, beacon: 1 });
 
   const flags = [...marks].map((index) => layout.parcels[index]).filter((parcel) => parcel !== undefined);
   if (flags.length > 0) {

@@ -36,11 +36,18 @@ test.describe('with reduced motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
   test('cuts to the target instead of flying', async ({ page }) => {
     await openDispatch(page);
+    // A slow machine may take its time, but nobody may be seen on the way.
+    await page.evaluate(() => {
+      new MutationObserver(() => {
+        if (document.querySelector('.journey')) document.body.dataset.travelled = 'yes';
+      }).observe(document.body, { childList: true, subtree: true });
+    });
     await follow(page, 'src/transit/ferry.ts').click();
-    await expect(line(page, 23)).toBeInViewport({ timeout: 1000 });
+    await expect(line(page, 23)).toBeInViewport();
     await expect(line(page, 23)).toHaveAttribute('data-selected', 'true');
     await back(page).click();
-    await expect(line(page, 4)).toBeInViewport({ timeout: 1000 });
+    await expect(line(page, 4)).toBeInViewport();
+    await expect(page.locator('body')).not.toHaveAttribute('data-travelled');
   });
 });
 

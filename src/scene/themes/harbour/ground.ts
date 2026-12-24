@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, ShaderMaterial } from 'three';
 import type { Bridge, CityLayout, Rect } from '../../../domain/types.ts';
 import { bridgeRise } from '../../../layout/clearance.ts';
-import { PIER_LENGTH, QUAY_Y } from '../../../layout/metrics.ts';
+import { PIER_LENGTH, PIER_WIDTH, QUAY_Y } from '../../../layout/metrics.ts';
 import { layer, type Layer } from './layer.ts';
 import { ink } from './palette.ts';
 import { AIR, MIRROR, type SharedUniforms } from './shading.ts';
@@ -17,7 +17,6 @@ const LINE = 5;
 const CHAMFER = 3.4;
 const KERB = 0.09;
 const PAVEMENT = 2.1;
-export const PIER_WIDTH = 5;
 
 class Surface {
   private readonly positions: number[] = [];
@@ -117,7 +116,7 @@ export function createGround(layout: CityLayout, shared: SharedUniforms): Layer 
       void main() {
         vec3 normal = normalize(vNormalW);
         vec3 dir = normalize(vWorld - cameraPosition);
-        vec3 light = domeLight(normal);
+        vec3 light = domeLight(normal) + streetLight(vWorld) * step(0.4, normal.y) + boatLight(vWorld, normal);
         float fade = exp(-length(vWorld - cameraPosition) * 0.018);
         int kind = int(vKind + 0.5);
         vec3 color;
@@ -159,7 +158,7 @@ export function createGround(layout: CityLayout, shared: SharedUniforms): Layer 
         } else if (kind == 4) {
           color = ${ink('verdigris')} * 0.55 * light;
         } else {
-          color = mix(${ink('amber')}, ${ink('lamp')}, 0.25) * 0.72;
+          color = mix(${ink('amber')}, ${ink('lamp')}, 0.25) * 0.8 * uLamps;
         }
         gl_FragColor = graded(throughAir(color, vWorld));
       }

@@ -1,6 +1,6 @@
-import { Color, Vector3 } from 'three';
+import { Color } from 'three';
 
-/** Northern harbour after rain, before sunrise. Every colour of the scene is named here. */
+/** Materials of the harbour. Every colour of the scene is named here or in `moods.ts`. */
 export const PALETTE = {
   graphite: '#090C10',
   blue: '#263440',
@@ -20,9 +20,6 @@ export const PALETTE = {
   lamp: '#FFDDB4',
   coat: '#3C4852',
 } as const;
-
-/** The sun is still below this direction. */
-export const GLOW = new Vector3(0.55, 0, -0.835).normalize();
 
 /** A palette entry as a linear GLSL literal. */
 export function ink(name: keyof typeof PALETTE, gain = 1): string {

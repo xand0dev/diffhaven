@@ -1,4 +1,4 @@
-import { poseFrom, type Pose } from '../domain/pose.ts';
+import { eyeOf, poseFrom, type Pose } from '../domain/pose.ts';
 import type { CityLayout, Parcel, Vec3 } from '../domain/types.ts';
 import { QUAY_Y } from '../layout/metrics.ts';
 import type { Route } from '../layout/route.ts';
@@ -84,6 +84,16 @@ export function landingPose(layout: CityLayout, aspect: number): Pose {
   const eye = { x: x - (portrait ? 30 : 62), y: portrait ? 11 : 8.5, z: front.rect.maxZ + (portrait ? 74 : 46) };
   const target = { x: x + (portrait ? 8 : 6), y: portrait ? 19 : 14, z: (bounds.minZ + bounds.maxZ) / 2 + 20 };
   return poseFrom(eye, target, portrait ? 52 : 44);
+}
+
+/** Where the boat lies at anchor in the first frame: to the right, half turned away. */
+export function landingAnchor(layout: CityLayout, aspect: number): { x: number; z: number; heading: number } {
+  const pose = landingPose(layout, aspect);
+  const eye = eyeOf(pose);
+  const portrait = aspect < 0.8;
+  const [ahead, aside] = portrait ? [30, 3.5] : [27, 7.6];
+  const [sin, cos] = [Math.sin(pose.yaw), Math.cos(pose.yaw)];
+  return { x: eye.x - sin * ahead + cos * aside, z: eye.z - cos * ahead - sin * aside, heading: pose.yaw + Math.PI + 0.72 };
 }
 
 /** The travelled route from above. */

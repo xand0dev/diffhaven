@@ -11,8 +11,9 @@ export const SETBACK = 1.1;
 export const CHANNEL = 27;
 export const ISLAND_MARGIN = 17;
 export const BRIDGE_WIDTH = 4.4;
-export const BRIDGE_RISE = 1.9;
+export const BRIDGE_RISE = 2.6;
 export const PIER_LENGTH = 9;
+export const PIER_WIDTH = 5;
 
 export const MAX_ISLANDS = 24;
 export const BLOCK_PLOTS = 10;

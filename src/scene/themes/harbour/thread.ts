@@ -54,8 +54,8 @@ export function createThread(shared: SharedUniforms, pixels: { value: number }):
         }
       `,
     });
-  const line = make(0.17, 2.6, `gl_FragColor = vec4(min(${ink('amber')} * (0.95 + head * 1.4), vec3(1.0, 0.62, 0.26)), 1.0);\n#include <colorspace_fragment>`, false);
-  const spill = make(3.4, 9, `float soft = pow(1.0 - abs(vAcross), 2.4) * smoothstep(0.0, 2.6, uLit - vAt); gl_FragColor = vec4(${ink('amber')} * soft * (0.1 + head * 0.24), 1.0);`, true);
+  const line = make(0.17, 2.6, `gl_FragColor = vec4(${ink('amber')} * (2.2 + head * 3.0), 1.0);`, false);
+  const spill = make(3.4, 9, `float soft = pow(1.0 - abs(vAcross), 2.4) * smoothstep(0.0, 2.6, uLit - vAt); gl_FragColor = vec4(${ink('amber')} * soft * (0.09 + head * 0.2), 1.0);`, true);
 
   // The circle of light around the lantern.
   const circle = new PlaneGeometry(9, 9).rotateX(-Math.PI / 2);

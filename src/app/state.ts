@@ -1,5 +1,8 @@
 import type { SourceErrorKind } from '../domain/errors.ts';
+import type { Mood, VoyageReport } from '../scene/port.ts';
 import type { CityLayout, LoadStage, RefusalReason, RepoRef, Snapshot, SourceDocument } from '../domain/types.ts';
+
+export type { Mood } from '../scene/port.ts';
 
 export interface City {
   readonly snapshot: Snapshot;
@@ -41,11 +44,25 @@ export interface AppState {
   readonly journey: { readonly from: string; readonly to: string; readonly walked: boolean } | null;
   readonly routeView: boolean;
   /** A building that holds several files and waits for a choice. */
-  readonly group: { readonly label: string; readonly paths: readonly string[] } | null;
+  readonly group: {
+    readonly label: string;
+    readonly paths: readonly string[];
+    /** The files of an island, offered at its pier. */
+    readonly ashore?: boolean;
+  } | null;
+  readonly voyage: Voyage | null;
+  readonly mood: Mood;
   readonly notice: Notice | null;
   readonly folder: { readonly path: string; readonly status: 'loading' | 'failed' } | null;
   /** `waiting` until the scene has drawn, `absent` when there is none and the text version serves. */
   readonly scene: 'waiting' | 'ready' | 'absent';
+}
+
+export interface Voyage {
+  readonly to: string | null;
+  /** Places worth a voyage from here: imports of the file just read, or the changes of the last commit. */
+  readonly choices: { readonly why: 'imports' | 'changes' | 'start'; readonly paths: readonly string[] };
+  readonly report: VoyageReport | null;
 }
 
 export type Notice =
@@ -65,6 +82,8 @@ export const INITIAL: AppState = {
   journey: null,
   routeView: false,
   group: null,
+  voyage: null,
+  mood: 'night',
   notice: null,
   folder: null,
   scene: 'waiting',

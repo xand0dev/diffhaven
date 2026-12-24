@@ -1,7 +1,8 @@
-import type { Object3D } from 'three';
+import type { Object3D, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import type { CityLayout } from '../../domain/types.ts';
 import type { Route } from '../../layout/route.ts';
 import type { PeopleBuffer } from '../../simulation/people.ts';
+import type { Exposure } from '../picture.ts';
 import type { Quality } from '../quality.ts';
 
 /** How a city looks. See specs/001-follow-import-city/contracts/theme.md for the rules. */
@@ -15,6 +16,29 @@ export interface ThemeInput {
   /** Parcels with a file from the last commit. */
   readonly marks: ReadonlySet<number>;
   readonly quality: Quality;
+  readonly mood: Mood;
+}
+
+/** The hour and the weather. Every theme answers all three, even if two of them look alike. */
+export type Mood = 'night' | 'dawn' | 'rain';
+
+/** Where the boat is and what it does. Angles as in `Boat`. */
+export interface BoatView {
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  pitch: number;
+  roll: number;
+  speed: number;
+  power: number;
+  rudder: number;
+}
+
+/** The course on the water, and how far along it the boat is. */
+export interface CourseState {
+  readonly course: Route;
+  progress: number;
 }
 
 export interface SelectionState {
@@ -38,12 +62,30 @@ export interface FrameInfo {
   readonly pixelsPerRadian: number;
 }
 
+/** What a theme needs to draw pictures of its own before the frame: mirrors, waves, skies. */
+export interface PrepareInfo {
+  readonly renderer: WebGLRenderer;
+  readonly scene: Scene;
+  readonly camera: PerspectiveCamera;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface ThemeInstance {
   readonly root: Object3D;
+  /** Read for every frame. */
+  readonly exposure: Exposure;
+  /** Wind that moves the sea: the boat must feel the same waves that are drawn. */
+  readonly wind: number;
   setQuality(quality: Quality): void;
   setSelection(selection: Readonly<SelectionState>): void;
   setThread(thread: Readonly<ThreadState> | null): void;
   setPeople(people: PeopleBuffer): void;
+  setMood(mood: Mood, cut: boolean): void;
+  setBoat(boat: Readonly<BoatView> | null): void;
+  setCourse(course: Readonly<CourseState> | null): void;
   update(frame: FrameInfo): void;
+  /** Called after `update` and before the frame is drawn. */
+  prepare(info: PrepareInfo): void;
   dispose(): void;
 }

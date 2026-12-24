@@ -54,6 +54,15 @@ class FakeStage implements Stage {
     this.arrive = done;
     return true;
   };
+  voyages: (readonly [from: number | null, to: number | null])[] = [];
+  sail = (from: number | null, to: number | null) => {
+    this.log.push('sail');
+    this.voyages.push([from, to]);
+  };
+  steer = () => undefined;
+  engageAutopilot = () => undefined;
+  hurry = () => undefined;
+  setMood = () => undefined;
   resume = () => void this.log.push('resume');
   showRoute = () => true;
   clearThread = () => void this.log.push('clear');
@@ -151,6 +160,57 @@ describe('Controller', () => {
     expect(app.store.get()).toMatchObject({ file: { path: 'src/a.ts' }, panel: false });
     stage.arrive();
     expect(app.store.get().panel).toBe(true);
+  });
+
+  it('sails from the last file to one of its imports, moors, and comes back the same way', async () => {
+    const app = open(`#/repo/some/project/${COMMIT}?file=src/a.ts`);
+    await settle();
+    stage.arrive();
+    await settle();
+    const { layout } = app.store.get().city ?? expect.fail();
+    const parcel = (path: string) => layout.parcelByPath.get(path) ?? expect.fail();
+
+    app.takeBoat();
+    expect(visits.current().hash).toContain('sail=1');
+    expect(app.store.get()).toMatchObject({ file: null, panel: false, voyage: { to: null, choices: { why: 'imports', paths: ['src/far/b.ts'] } } });
+    expect(stage.voyages).toEqual([[parcel('src/a.ts'), null]]);
+
+    app.openFile('README.md');
+    app.sailTo('src/far/b.ts');
+    expect(visits.current().hash).toContain('file=src%2Ffar%2Fb.ts&sail=1');
+    expect(stage.voyages.at(-1)).toEqual([parcel('src/a.ts'), parcel('src/far/b.ts')]);
+
+    const report = { knots: 0, power: 0, autopilot: true, course: 'arrived', remaining: 0, alongside: null } as const;
+    app.reportVoyage(report);
+    app.moor();
+    expect(app.store.get().voyage).not.toBeNull();
+    app.reportVoyage({ ...report, alongside: layout.parcels[parcel('src/far/b.ts')]?.island ?? null });
+    app.moor();
+    expect(app.store.get()).toMatchObject({ voyage: null, motion: 'approach', file: { path: 'src/far/b.ts' } });
+
+    app.back();
+    expect(app.store.get()).toMatchObject({ voyage: { to: 'src/far/b.ts' }, file: null });
+    app.back();
+    expect(app.store.get()).toMatchObject({ voyage: null, file: { path: 'src/a.ts' } });
+  });
+
+  it('offers the files of an island at a pier that was not the destination', async () => {
+    const app = open(`#/repo/some/project/${COMMIT}?sail=1`);
+    await settle();
+    const { layout } = app.store.get().city ?? expect.fail();
+    const island = layout.parcels[layout.parcelByPath.get('lib/c.ts') ?? -1]?.island ?? expect.fail();
+    app.reportVoyage({ knots: 0, power: 0, autopilot: false, course: 'none', remaining: 0, alongside: island });
+    app.moor();
+    expect(app.store.get().group).toMatchObject({ ashore: true, paths: expect.arrayContaining(['lib/c.ts']) as string[] });
+    app.goAshore('lib/c.ts');
+    expect(app.store.get()).toMatchObject({ voyage: null, file: { path: 'lib/c.ts' } });
+  });
+
+  it('opens the destination of a voyage as text when there is no scene', async () => {
+    const app = open(`#/repo/some/project/${COMMIT}?file=src/a.ts&sail=1`, false);
+    app.loseStage();
+    await settle();
+    expect(app.store.get()).toMatchObject({ voyage: null, panel: true, file: { path: 'src/a.ts', status: 'ready' } });
   });
 
   it('opens at once when skipped or when the visitor takes over near the door', async () => {

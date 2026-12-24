@@ -7,6 +7,7 @@ import type { Stage } from './scene/port.ts';
 import { BrowserStore } from './source/cache.ts';
 import { demoSource } from './source/demo.ts';
 import { createGithubSource } from './source/github.ts';
+import { HarbourSound } from './sound/harbour.ts';
 import { App } from './ui/App.tsx';
 import './ui/styles.css';
 
@@ -30,7 +31,7 @@ const controller = new Controller({
 stillness.addEventListener('change', () => controller.setReducedMotion(stillness.matches));
 window.addEventListener('pagehide', () => controller.remember());
 
-createRoot(element('root')).render(<App controller={controller} />);
+createRoot(element('root')).render(<App controller={controller} sound={new HarbourSound()} />);
 controller.start();
 void raiseCurtain();
 
@@ -44,11 +45,13 @@ async function raiseCurtain(): Promise<void> {
       theme: query.get('theme'),
       compact,
       reducedMotion: stillness.matches,
+      mood: controller.store.get().mood,
       events: {
         onPick: (parcel) => controller.pick(parcel),
         onTakeover: () => controller.takenOver(),
         onLost: () => controller.loseStage(),
         onReady: () => controller.sceneReady(),
+        onVoyage: (report) => controller.reportVoyage(report),
       },
     });
     if (query.has('probe')) Object.assign(window, { diffhaven: { probe: () => stage.probe() } });
