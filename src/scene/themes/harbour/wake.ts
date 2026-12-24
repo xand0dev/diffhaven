@@ -29,10 +29,10 @@ export class Wake {
   private readonly delta = { value: 1 / 60 };
   private readonly seconds = { value: 0 };
   private readonly still = { value: false };
-  private readonly shared: SharedUniforms;
+  private readonly shared: Pick<SharedUniforms, 'uPlan' | 'uPlanRect'>;
   private fresh = true;
 
-  constructor(size: number, shared: SharedUniforms) {
+  constructor(size: number, shared: Pick<SharedUniforms, 'uPlan' | 'uPlanRect'>) {
     this.shared = shared;
     this.resize(size);
   }

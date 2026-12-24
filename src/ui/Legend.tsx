@@ -1,15 +1,43 @@
-import type { City } from '../app/state.ts';
+import type { City, Look } from '../app/state.ts';
 import type { BuildingKind } from '../domain/types.ts';
+import { useApp } from './context.ts';
 
-const KINDS: readonly (readonly [BuildingKind, string, string])[] = [
-  ['tower', 'Glass and concrete', 'source file'],
-  ['library', 'Colonnade', 'documentation'],
-  ['workshop', 'Saw-tooth roof', 'tests'],
-  ['warehouse', 'Warehouse', 'settings, data, images'],
-  ['group', 'Terrace with many doors', 'small files of one folder'],
+interface Words {
+  readonly kinds: Readonly<Record<BuildingKind, string>>;
+  readonly path: string;
+  readonly changed: string;
+  readonly course: string;
+  readonly scenery: string;
+}
+
+/** What the same facts look like in each look. */
+const WORDS: Readonly<Record<Look, Words>> = {
+  harbour: {
+    kinds: { tower: 'Glass and concrete', library: 'Colonnade', workshop: 'Saw-tooth roof', warehouse: 'Warehouse', group: 'Terrace with many doors' },
+    path: 'Thread of light',
+    changed: 'Light on the roof',
+    course: 'Marked water',
+    scenery: 'People, boats, waves, lit windows, weather and the northern light',
+  },
+  blocks: {
+    kinds: { tower: 'Broken top', library: 'Steps on all sides', workshop: 'Top like a comb', warehouse: 'Plain block', group: 'Row of small stacks' },
+    path: 'Line of red cubes',
+    changed: 'Red top',
+    course: 'Marked water',
+    scenery: 'Walking cubes, falling digits, digits on walls, waves and weather',
+  },
+};
+
+const MEANINGS: readonly (readonly [BuildingKind, string])[] = [
+  ['tower', 'source file'],
+  ['library', 'documentation'],
+  ['workshop', 'tests'],
+  ['warehouse', 'settings, data, images'],
+  ['group', 'small files of one folder'],
 ];
 
 export function Legend({ city, onClose }: { city: City; onClose: () => void }) {
+  const words = WORDS[useApp().look];
   const { snapshot, layout } = city;
   const present = new Set(layout.parcels.map((parcel) => parcel.kind));
   const { lastCommit } = snapshot;
@@ -20,9 +48,9 @@ export function Legend({ city, onClose }: { city: City; onClose: () => void }) {
           <dt>Islands</dt>
           <dd>Folders. Files at the top level stand on the wharf.</dd>
         </div>
-        {KINDS.filter(([kind]) => present.has(kind)).map(([kind, look, meaning]) => (
+        {MEANINGS.filter(([kind]) => present.has(kind)).map(([kind, meaning]) => (
           <div key={kind}>
-            <dt>{look}</dt>
+            <dt>{words.kinds[kind]}</dt>
             <dd>{meaning}</dd>
           </div>
         ))}
@@ -31,24 +59,24 @@ export function Legend({ city, onClose }: { city: City; onClose: () => void }) {
           <dd>File size, on a logarithmic scale</dd>
         </div>
         <div>
-          <dt>Thread of light</dt>
+          <dt>{words.path}</dt>
           <dd>The import you followed</dd>
         </div>
         {lastCommit && lastCommit.paths.length > 0 && (
           <div>
-            <dt>Light on the roof</dt>
+            <dt>{words.changed}</dt>
             <dd>
               Changed in the last commit, “{lastCommit.title}”{lastCommit.partial ? '. GitHub lists only part of it' : ''}
             </dd>
           </div>
         )}
         <div>
-          <dt>Marked water</dt>
+          <dt>{words.course}</dt>
           <dd>Your course to the file you chose</dd>
         </div>
         <div>
           <dt>The rest</dt>
-          <dd>Scenery. People, boats, waves, lit windows, weather and the northern light say nothing about the project.</dd>
+          <dd>Scenery. {words.scenery} say nothing about the project.</dd>
         </div>
       </dl>
       <button type="button" className="button button--text" onClick={onClose}>

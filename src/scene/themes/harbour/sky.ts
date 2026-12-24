@@ -6,6 +6,7 @@ import { AIR, type SharedUniforms } from './shading.ts';
 export function createSky(shared: SharedUniforms): Layer {
   const geometry = new SphereGeometry(4600, 24, 16);
   const material = new ShaderMaterial({
+    defines: { ALOFT: '' },
     side: BackSide,
     depthWrite: false,
     uniforms: shared,

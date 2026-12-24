@@ -16,8 +16,10 @@ export interface Names {
 /** What is written over a door: the name of the file, or of the folder behind many doors. */
 export const plateText = (parcel: Parcel): string => parcel.label.slice(parcel.label.lastIndexOf('/') + 1);
 
-/** Real names on real doors, set once into a single picture. */
-export function drawNames(parcels: readonly Parcel[]): Names {
+const FACE = '500 1em "Familjen Grotesk Variable", system-ui, sans-serif';
+
+/** Real names on real doors, set once into a single picture. `face` is a CSS font whose size is `1em`. */
+export function drawNames(parcels: readonly Parcel[], face = FACE): Names {
   const plate = parcels.length <= (WIDTH / PLATES[0].width) * (HEIGHT / PLATES[0].height) ? PLATES[0] : PLATES[1];
   const columns = Math.floor(WIDTH / plate.width);
   const rows = Math.min(Math.floor(HEIGHT / plate.height), Math.ceil(parcels.length / columns));
@@ -33,7 +35,7 @@ export function drawNames(parcels: readonly Parcel[]): Names {
     pen.textBaseline = 'middle';
     parcels.slice(0, columns * rows).forEach((parcel, i) => {
       const [x, y] = [(i % columns) * plate.width, Math.floor(i / columns) * plate.height];
-      pen.font = `500 ${plate.height * 0.74}px "Familjen Grotesk Variable", system-ui, sans-serif`;
+      pen.font = face.replace('1em', `${plate.height * 0.74}px`);
       pen.fillText(plateText(parcel), x + plate.width / 2, y + plate.height * 0.53, plate.width - 8);
       places.set(parcel.index, new Vector4(x / WIDTH, 1 - (y + plate.height) / height, plate.width / WIDTH, plate.height / height));
     });

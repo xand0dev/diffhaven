@@ -7,7 +7,7 @@ import { BUDGET, planCity } from '../layout/index.ts';
 import type { Mood, Stage, VoyageReport } from '../scene/port.ts';
 import { formatAddress, parseAddress, type Address } from './address.ts';
 import { NO_VIEW, type View, type Visits } from './history.ts';
-import { INITIAL, opening, type AppState, type City, type Failure, type OpenFile, type Voyage } from './state.ts';
+import { INITIAL, opening, type AppState, type City, type Failure, type Look, type OpenFile, type Voyage } from './state.ts';
 import { Store } from './store.ts';
 
 type CityAddress = Extract<Address, { kind: 'city' }>;
@@ -122,6 +122,11 @@ export class Controller {
   setMood(mood: Mood): void {
     this.store.set({ mood });
     this.stage?.setMood(mood);
+  }
+
+  setLook(look: Look): void {
+    this.store.set({ look });
+    this.stage?.setLook(look);
   }
 
   follow(edge: ImportEdge, path: string): void {

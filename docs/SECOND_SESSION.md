@@ -4,21 +4,21 @@ Not started. The owner decides whether it starts at all; nothing in the product 
 
 ## Goal
 
-A second look for the same city, chosen with `?theme=first-light`: a paper model on a drafting table under one low
+A third look for the same city, reached with `?theme=first-light` until the owner accepts it: a paper model on a drafting table under one low
 lamp. White card buildings, pencil lines, blue ink for water, folded-paper boat. It must be calm where `harbour` is
-rich, and prove that a theme can be replaced without touching the product.
+rich and `blocks` is hard.
 
 ## Place
 
 | | |
 |---|---|
-| Base commit | `a2e874706b9073828d234b9f638d2738e1a86bbe` (`main`) |
+| Base commit | the head of `main` when you start; write it down in the pull request |
 | Branch | `theme/first-light` |
 | Worktree | `../DIFFHAVEN-theme`, next to the main checkout |
 
 ```bash
 git fetch origin
-git worktree add ../DIFFHAVEN-theme -b theme/first-light a2e874706b9073828d234b9f638d2738e1a86bbe
+git worktree add ../DIFFHAVEN-theme -b theme/first-light origin/main
 cd ../DIFFHAVEN-theme && npm ci
 npm run dev -- --port 5174
 ```
@@ -33,23 +33,28 @@ end for the boat. With `probe`,
 - `src/scene/themes/index.ts`: one import and one entry in `THEMES`. The default stays `harbour`.
 
 Read [the theme contract](../specs/001-follow-import-city/contracts/theme.md) first, then
-`src/scene/themes/types.ts`, then `src/scene/themes/harbour/index.ts` as a worked example.
+`src/scene/themes/types.ts`, then `src/scene/themes/blocks/index.ts` as a worked example. The button at the top right
+switches between `harbour` and `blocks`; a third choice in it, and `?theme=first-light` in `src/main.tsx`, are the
+coordinator's part. Until then change the `look` in your own copy of `src/main.tsx` and leave that change out of the commits.
 
 ## Contracts you do not change
 
-`src/scene/themes/types.ts`, `src/scene/port.ts`, `src/scene/picture.ts`, `src/scene/stage.ts`, `src/domain/**`,
-`src/layout/**`, `src/simulation/**`, `src/app/**`, `src/ui/**`, `src/scene/themes/harbour/**`, dependencies and the
+`src/scene/themes/types.ts`, `src/scene/port.ts`, `src/scene/picture.ts`, `src/scene/stage.ts`, `src/scene/look.ts`,
+`src/scene/front.ts`, `src/domain/**`,
+`src/layout/**`, `src/simulation/**`, `src/app/**`, `src/ui/**`, `src/scene/themes/harbour/**`,
+`src/scene/themes/blocks/**`, dependencies and the
 lockfile, routes, workflows, Pages, global styles, `main`. Only the coordinator changes these. If one is in your way,
 write down what you need and why, and go on with something else.
 
-You may import from `harbour/` only what has no look of its own (`mold.ts`, `props.ts`). Copy anything else.
+You may import from `harbour/` only what has no look of its own (`layer.ts`, `mirror.ts`, `mold.ts`, `names.ts`, `plan-texture.ts`, `props.ts`, `wake.ts`). Copy anything else.
 
 ## Acceptance
 
 1. `npm run check`, `npm run build` and `npm run e2e` pass; the default theme gives the same frames as before.
 2. With `?theme=first-light` the journeys work: open `dispatch.ts`, follow the import on line 4, Back twice, take the
    boat, sail to a file, moor, read.
-3. `night`, `dawn` and `rain` differ. `#FFB15B` marks only habitation and the chosen way.
+3. `night`, `dawn` and `rain` differ. The accent of the theme marks only habitation and the chosen way.
+   A change to and from `harbour` at the helm leaves no part of either city behind.
 4. The boat floats on the drawn water in every mood. No door, name or berth is covered.
 5. At most 220 draw calls and a median frame under 16.7 ms at 1440×900. Returning to
    the demo from another city, again and again, does not raise `diffhaven.probe().geometries`.

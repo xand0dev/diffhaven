@@ -15,14 +15,16 @@ that contains a number.
 
 ### II. One Authored Place
 
-Every frame MUST read as the same northern harbour, whatever its hour or weather. Saturated amber is reserved
-for habitation and for the chosen path; no other hue competes with it. Moods change the sky, the air and the
-water, never the meaning of a light. Moonlight and northern light stay cool. One motif, the lit line, MUST carry the
-journey from the address field to the window, the line of code and the bridge. Colour, light and fog live in
-one theme module. Decoration that explains nothing and hides something is removed.
+Every frame MUST read as the same harbour, whatever its hour or weather. The harbour has two looks: a northern night
+in stone and wood, and black steel blocks. A look changes the material, never the plan or a meaning. Each look
+has one saturated accent, amber in the first and red in the second, reserved for habitation and for the chosen path; no
+other hue competes with it. In blocks a red sunrise is the one exception, and it stays in the sky and the haze. Moods change the sky, the air and the
+water, never the meaning of a light. In the northern look moonlight and northern light stay cool. One motif, the lit line, MUST carry the
+journey from the address field to the window, the line of code and the bridge. Colour, light and fog of
+a look live in its theme module. Decoration that explains nothing and hides something is removed.
 
 *Verified by*: captured frames of the panorama, street, inspector and route reviewed before each release;
-colour constants exist only in the theme module and the CSS token block; the checklist question "does the
+colour constants exist only in the theme modules and the CSS token blocks; the checklist question "does the
 frame say where to go and how to return without text?".
 
 ### III. Same Snapshot, Same City
@@ -103,4 +105,4 @@ redefined, MINOR when one is added or widened, PATCH for wording. Every plan con
 repeated after design. An exception is recorded in the plan's complexity table with the simpler alternative
 that was rejected.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-24
+**Version**: 1.2.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-25

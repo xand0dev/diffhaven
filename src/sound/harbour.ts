@@ -8,6 +8,8 @@ export interface Heard {
   readonly power: number;
   readonly rain: boolean;
   readonly dawn: boolean;
+  /** A new look is a city taken apart and built again. */
+  readonly look: string;
 }
 
 /** Four chords that never hurry, as semitones from D2. The last leads back to the first. */
@@ -28,7 +30,7 @@ const pitch = (semitones: number): number => ROOT * 2 ** (semitones / 12);
 export class HarbourSound {
   playing = false;
   private voice: Voice | null = null;
-  private heard: Heard = { aboard: false, knots: 0, power: 0, rain: false, dawn: false };
+  private heard: Heard = { aboard: false, knots: 0, power: 0, rain: false, dawn: false, look: '' };
 
   play(on: boolean): void {
     if (on && !this.voice) {
@@ -44,8 +46,11 @@ export class HarbourSound {
   }
 
   set(heard: Heard): void {
+    const rebuilt = this.heard.look !== '' && heard.look !== this.heard.look;
     this.heard = heard;
-    if (this.playing) this.voice?.follow(heard);
+    if (!this.playing) return;
+    this.voice?.follow(heard);
+    if (rebuilt) this.voice?.rebuild();
   }
 }
 
@@ -139,6 +144,40 @@ class Voice {
     ease(this.levels.wind.gain, rain ? 0.3 : 0.13, 1.6);
     ease(this.levels.music.gain, 0.5, 2);
     ease(this.warmth.frequency, dawn ? 1250 : rain ? 620 : 800, 3);
+  }
+
+  /** The ground goes, blocks fall into place near and then farther and farther away. */
+  rebuild(): void {
+    const { context } = this;
+    const at = context.currentTime + 0.25;
+    const ground = context.createOscillator();
+    const weight = context.createGain();
+    ground.frequency.setValueAtTime(92, at);
+    ground.frequency.exponentialRampToValueAtTime(29, at + 2.6);
+    weight.gain.setValueAtTime(0, at);
+    weight.gain.linearRampToValueAtTime(0.42, at + 0.06);
+    weight.gain.exponentialRampToValueAtTime(0.0001, at + 3.4);
+    ground.connect(weight).connect(this.master);
+    ground.start(at);
+    ground.stop(at + 3.5);
+
+    for (let i = 0; i < 64; i++) {
+      const share = i / 64;
+      const when = at + 0.12 + share ** 1.25 * 4.6 + this.random() * 0.07;
+      const block = this.context.createBufferSource();
+      block.buffer = this.noise;
+      const body = this.filter('bandpass', 190 + this.random() ** 2 * 1500, 5);
+      const gain = context.createGain();
+      const place = context.createStereoPanner();
+      place.pan.value = (this.random() * 2 - 1) * (0.25 + share * 0.7);
+      gain.gain.setValueAtTime(0.55 * (1 - share) ** 1.3 + 0.03, when);
+      gain.gain.exponentialRampToValueAtTime(0.0001, when + 0.16);
+      block.connect(body).connect(gain).connect(place);
+      place.connect(this.master);
+      if (i % 3 === 0) place.connect(this.far);
+      block.start(when, this.random() * 5);
+      block.stop(when + 0.2);
+    }
   }
 
   /** A hidden tab is silent. */

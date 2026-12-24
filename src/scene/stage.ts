@@ -11,17 +11,18 @@ import { Voyage } from '../simulation/voyage.ts';
 import { CameraRig, chasePose } from './camera.ts';
 import { listen } from './input.ts';
 import { Labels } from './labels.ts';
+import { Look } from './look.ts';
 import { Picture } from './picture.ts';
 import type { Stage, StageEvents, VoyageReport } from './port.ts';
 import { CROWD, QualityGovernor } from './quality.ts';
 import { themeNamed } from './themes/index.ts';
-import type { BoatView, CourseState, Mood, SelectionState, ThemeInstance } from './themes/types.ts';
+import type { BoatView, CourseState, Mood, SelectionState } from './themes/types.ts';
 import { cityPose, invitationPose, landingAnchor, landingPose, routePose, thresholdPose } from './viewpoints.ts';
 
 interface City {
   readonly layout: CityLayout;
   readonly clearance: Clearance;
-  readonly theme: ThemeInstance;
+  readonly theme: Look;
   readonly residents: Residents;
   readonly voyage: Voyage;
 }
@@ -29,7 +30,7 @@ interface City {
 export interface StageOptions {
   readonly canvas: HTMLCanvasElement;
   readonly labels: HTMLElement;
-  readonly theme: string | null;
+  readonly look: string;
   readonly compact: boolean;
   readonly reducedMotion: boolean;
   readonly mood: Mood;
@@ -43,8 +44,10 @@ function isSoftware(renderer: WebGLRenderer): boolean {
 }
 
 /** Owns the renderer, the frame loop and everything that must be released. Knows nothing about files or history. */
-export function createStage({ canvas, labels: labelHost, theme, compact, reducedMotion, mood: firstMood, events }: StageOptions): Stage {
+export function createStage({ canvas, labels: labelHost, look: firstLook, compact, reducedMotion, mood: firstMood, events }: StageOptions): Stage {
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false });
+  // The check waits for the whole queue of the graphics process, which freezes the picture for a second.
+  renderer.debug.checkShaderErrors = import.meta.env.DEV && !location.search.includes('theme');
   // A frame is several passes; the numbers are those of all of them together.
   renderer.info.autoReset = false;
   renderer.autoClear = false;
@@ -67,6 +70,7 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
   let course: CourseState | null = null;
   let aboard = false;
   let mood = firstMood;
+  let look = firstLook;
   let lastReport: VoyageReport | null = null;
   let sinceReport = 0;
   let still = reducedMotion;
@@ -154,7 +158,8 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
       ready = true;
       events.onReady();
     }
-    if (governor.sample(delta)) {
+    // Two looks at once are slow for a few seconds, and that says nothing about the next minute.
+    if (!city.theme.changing && governor.sample(delta)) {
       city.theme.setQuality(governor.quality);
       resize();
     }
@@ -288,7 +293,7 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
     loadCity(layout, marks) {
       dropCity();
       const clearance = new Clearance(layout);
-      const instance = themeNamed(theme).create({ layout, marks, quality: governor.quality, mood });
+      const instance = new Look(themeNamed(look), { layout, marks, quality: governor.quality, mood });
       scene.add(instance.root);
       city = { layout, clearance, theme: instance, residents: new Residents(layout, clearance, CROWD), voyage: new Voyage(layout) };
       rig.setCity(layout, clearance);
@@ -410,6 +415,14 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
       city?.theme.setMood(next, still);
     },
 
+    setLook(next) {
+      look = next;
+      if (!city) return;
+      const { x, z } = aboard || offered ? boat : rig.settledPose;
+      const weak = governor.quality.tier === 0;
+      city.theme.become(themeNamed(next), { x, z }, still || weak, { renderer, scene, camera, target: picture.canvas });
+    },
+
     resume: () => rig.resume(),
 
     showRoute() {
@@ -449,6 +462,7 @@ export function createStage({ canvas, labels: labelHost, theme, compact, reduced
       tier: governor.quality.tier,
       pixelRatio: renderer.getPixelRatio(),
       frames,
+      changing: city?.theme.changing ?? false,
     }),
 
     dispose() {

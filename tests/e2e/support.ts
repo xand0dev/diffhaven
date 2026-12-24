@@ -41,8 +41,16 @@ export async function openDispatch(page: Page): Promise<void> {
   await expect(line(page, 4)).toContainText("import { nextFerry } from '../transit/ferry';");
 }
 
+interface Probe {
+  readonly drawCalls: number;
+  readonly geometries: number;
+  readonly frames: number;
+  readonly changing: boolean;
+  readonly pose: { readonly x: number; readonly z: number };
+}
+
 export const probe = (page: Page) =>
-  page.evaluate(() => (window as unknown as { diffhaven: { probe(): { drawCalls: number; geometries: number; frames: number } } }).diffhaven.probe());
+  page.evaluate(() => (window as unknown as { diffhaven: { probe(): Probe } }).diffhaven.probe());
 
 /** What has to be the same after going away and coming back. */
 export const viewpoint = (page: Page) =>

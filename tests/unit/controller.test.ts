@@ -63,6 +63,8 @@ class FakeStage implements Stage {
   engageAutopilot = () => undefined;
   hurry = () => undefined;
   setMood = () => undefined;
+  looks: string[] = [];
+  setLook = (look: string) => void this.looks.push(look);
   resume = () => void this.log.push('resume');
   showRoute = () => true;
   clearThread = () => void this.log.push('clear');
@@ -310,6 +312,20 @@ describe('Controller', () => {
     app.back();
     stage.arrive();
     expect(app.store.get()).toMatchObject({ routeView: false, panel: true, file: { path: 'src/far/b.ts', line: 3 } });
+  });
+
+  it('changes the look without touching the place or the history', async () => {
+    const app = open(`#/repo/some/project/${COMMIT}?file=src/a.ts`);
+    await settle();
+    stage.arrive();
+    await settle();
+    const { file, panel } = app.store.get();
+    const { hash } = visits.current();
+    app.setLook('blocks');
+    expect(stage.looks).toEqual(['blocks']);
+    expect(app.store.get()).toMatchObject({ look: 'blocks', file, panel });
+    expect(visits.current().hash).toBe(hash);
+    expect(stage.log.filter((entry) => entry === 'build')).toHaveLength(1);
   });
 
   it('redraws the city when a folder is loaded', async () => {
