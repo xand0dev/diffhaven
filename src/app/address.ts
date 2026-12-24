@@ -20,7 +20,7 @@ export function formatAddress(address: Exclude<Address, { kind: 'invalid' }>): s
   const { ref, commitSha, path, line } = address;
   const root = ref.kind === 'demo' ? `demo/${ref.version}` : `repo/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.name)}`;
   const pin = ref.kind === 'github' && commitSha ? `/${commitSha}` : '';
-  const query = path === null ? '' : `?file=${encodeURIComponent(path)}${line && line > 1 ? `&line=${line}` : ''}`;
+  const query = path === null ? '' : `?file=${encodeURIComponent(path)}${line ? `&line=${line}` : ''}`;
   return `#/${root}${pin}${query}`;
 }
 

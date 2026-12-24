@@ -23,7 +23,7 @@ type Motion =
       readonly from: Pose;
       readonly to: Pose;
       readonly courier: Courier;
-      readonly roof: number;
+      readonly rail: Rail;
       readonly done: () => void;
     };
 
@@ -39,6 +39,8 @@ export class CameraRig {
   private insets = { right: 0, bottom: 0 };
   private shift = { x: 0, y: 0 };
   private paused: Motion | null = null;
+  /** Height added where the visitor steers the eye into a building. It grows and fades instead of jumping. */
+  private lift = 0;
 
   constructor(camera: PerspectiveCamera) {
     this.camera = camera;
@@ -73,6 +75,7 @@ export class CameraRig {
     this.paused = null;
     this.current = pose;
     this.wanted = pose;
+    this.lift = 0;
     this.shift = { x: this.insets.right / 2, y: this.insets.bottom / 2 };
   }
 
@@ -93,12 +96,9 @@ export class CameraRig {
   }
 
   follow(courier: Courier, to: Pose, done: () => void): void {
-    let roof = 0;
-    if (courier.route.length > LONG_ROUTE) {
-      for (const { x, z } of courier.route.points) roof = Math.max(roof, this.clearance?.roofAt(x, z, 14) ?? 0);
-    }
     this.paused = null;
-    this.motion = { kind: 'follow', from: this.current, to, courier, roof, done };
+    const from = this.current;
+    this.motion = { kind: 'follow', from, to, courier, rail: layRail(courier.route, courier.distance, eyeOf(from), eyeOf(to), this.clearance), done };
   }
 
   /** Stops the autopilot where it is. The journey can be resumed from the new viewpoint. */
@@ -113,7 +113,7 @@ export class CameraRig {
   resume(): void {
     const paused = this.paused;
     this.paused = null;
-    if (paused?.kind === 'follow') this.motion = { ...paused, from: this.current };
+    if (paused?.kind === 'follow') this.follow(paused.courier, paused.to, paused.done);
     else if (paused?.kind === 'flight') this.fly(paused.to, paused.done);
   }
 
@@ -149,8 +149,11 @@ export class CameraRig {
     this.shift.y += (this.insets.bottom / 2 - this.shift.y) * ease;
 
     const eye = eyeOf(this.current);
+    const roof = this.motion.kind === 'free' ? (this.clearance?.roofAt(eye.x, eye.z, 0.8) ?? 0) : 0;
+    const wanted = roof > 0 ? Math.max(0, roof + 1.5 - eye.y) : 0;
+    this.lift += (wanted - this.lift) * (1 - Math.exp(-delta * 7));
     const { camera } = this;
-    camera.position.set(eye.x, Math.max(eye.y, 1.2), eye.z);
+    camera.position.set(eye.x, Math.max(eye.y + this.lift, 1.2), eye.z);
     camera.lookAt(this.current.x, this.current.y, this.current.z);
     camera.aspect = aspect;
     // Narrow screens see the same width of street, not a narrower one.
@@ -167,14 +170,9 @@ export class CameraRig {
   private glide(delta: number): void {
     const ease = 1 - Math.exp(-delta * 9);
     const mix = (key: keyof Pose) => this.current[key] + (this.wanted[key] - this.current[key]) * ease;
-    let pose: Pose = {
+    this.current = {
       x: mix('x'), y: mix('y'), z: mix('z'), yaw: mix('yaw'), pitch: mix('pitch'), distance: mix('distance'), fov: mix('fov'),
     };
-    // Roofs push the eye up instead of letting it through.
-    const eye = eyeOf(pose);
-    const roof = this.clearance?.roofAt(eye.x, eye.z, 1.2) ?? 0;
-    if (roof > 0 && eye.y < roof + 1.5) pose = poseFrom({ ...eye, y: roof + 1.5 }, pose, pose.fov);
-    this.current = pose;
   }
 
   private advanceFlight(motion: Extract<Motion, { kind: 'flight' }>, delta: number): void {
@@ -185,7 +183,7 @@ export class CameraRig {
     const look = smoother(Math.min(1, t * 1.12));
     const [a, b] = [eyeOf(motion.from), eyeOf(motion.to)];
     const eye = mixPoint(a, b, move);
-    const rise = Math.sin(Math.PI * move) ** 1.2 * motion.lift;
+    const rise = arc(t) * motion.lift;
     this.current = poseFrom(
       { ...eye, y: eye.y + rise },
       mixPoint(motion.from, motion.to, look),
@@ -197,9 +195,11 @@ export class CameraRig {
   private advanceFollow(motion: Extract<Motion, { kind: 'follow' }>, delta: number): void {
     const { courier } = motion;
     courier.step(delta);
-    const seen = followView(courier.route, courier.distance, motion.roof, this.clearance);
-    const start = smoother(Math.min(1, courier.progress / 0.2));
-    const end = smoother(Math.max(0, (courier.progress - 0.84) / 0.16));
+    const { rail } = motion;
+    const { distance, route } = courier;
+    const seen = followView(route, distance, rail, this.clearance);
+    const start = smoother(Math.min(1, (distance - rail.start) / rail.leave));
+    const end = smoother(Math.max(0, 1 - (route.length - distance) / rail.enter));
     const eye = mixPoint(mixPoint(eyeOf(motion.from), seen.eye, start), eyeOf(motion.to), end);
     const target = mixPoint(mixPoint(motion.from, seen.target, start), motion.to, end);
     const fov = motion.from.fov + (50 - motion.from.fov) * start;
@@ -217,32 +217,78 @@ export class CameraRig {
   /** Extra height that keeps a straight flight above every roof on its way. */
   private neededLift(a: Vec3, b: Vec3): number {
     let lift = 0;
-    for (let i = 1; i < 24; i++) {
-      const t = i / 24;
-      const at = mixPoint(a, b, t);
-      const roof = this.clearance?.roofAt(at.x, at.z, 2.5) ?? 0;
-      const share = Math.sin(Math.PI * t) ** 1.2;
-      if (roof > 0) lift = Math.max(lift, (roof + 2 - at.y) / Math.max(0.12, share));
+    const samples = Math.min(400, Math.max(24, Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) / 2)));
+    for (let i = 1; i < samples; i++) {
+      const t = i / samples;
+      const at = mixPoint(a, b, smoother(t));
+      const roof = this.clearance?.roofAt(at.x, at.z, 2) ?? 0;
+      if (roof > at.y - 2) lift = Math.max(lift, (roof + 2 - at.y) / Math.max(0.05, arc(t)));
     }
-    return Math.min(lift, 90);
+    return Math.min(lift, 140);
   }
 }
 
+/**
+ * How the eye joins the route and leaves it. Between the threshold and the street it moves in a straight line, so it may
+ * do so only where that line is free: until the courier's trail turns the first corner, and after it turns the last.
+ */
+interface Rail {
+  /** Where on the route the courier is when the camera starts to follow. */
+  readonly start: number;
+  /** Metres of the courier's way during which the eye joins the trail. */
+  readonly leave: number;
+  /** Metres before the end at which the eye turns to the target. */
+  readonly enter: number;
+  /** How far behind the eye still is at the end. */
+  readonly tail: number;
+  /** The highest roof to rise above, or 0 for a walk at street level. */
+  readonly roof: number;
+}
+
+const BEHIND = 10.5;
+/** The eye never waits on the doorstep itself. */
+const STREET = 2.5;
+
+function layRail(route: Route, start: number, from: Vec3, to: Vec3, clearance: Clearance | null): Rail {
+  const { length } = route;
+  const at = { x: 0, y: 0, z: 0 };
+  const free = (eye: Vec3, distance: number) => {
+    pointAlong(route, distance, at);
+    for (let i = 0; i <= 12; i++) {
+      const p = mixPoint(eye, at, i / 12);
+      if ((clearance?.roofAt(p.x, p.z, 0.7) ?? 0) > 0) return false;
+    }
+    return true;
+  };
+  let first = STREET;
+  while (first < Math.min(40, length / 3) && free(from, first + 1)) first += 1;
+  let last = length - STREET;
+  while (last > Math.max(length - 60, length * 0.6) && free(to, last - 1)) last -= 1;
+  const room = length - last;
+  const tail = Math.min(BEHIND, room * 0.4);
+  let roof = 0;
+  if (length > LONG_ROUTE) for (const { x, z } of route.points) roof = Math.max(roof, clearance?.roofAt(x, z, 14) ?? 0);
+  return { start, leave: Math.min(BEHIND + first, (length - start) * 0.4), enter: room - tail, tail, roof };
+}
+
 /** Behind and above the courier, looking ahead of them. On long routes the view climbs over the roofs. */
-export function followView(route: Route, distance: number, roof: number, clearance: Clearance | null): { eye: Vec3; target: Vec3 } {
-  const share = distance / route.length;
-  const climb = roof > 0 ? smoother(Math.min(1, share / 0.24)) * smoother(Math.min(1, (1 - share) / 0.24)) : 0;
-  const back = 10.5 + climb * 34;
-  const eye = pointAlong(route, distance - back, { x: 0, y: 0, z: 0 });
-  // Before the walk has room behind it, the eye waits further out in the street.
+function followView(route: Route, distance: number, rail: Rail, clearance: Clearance | null): { eye: Vec3; target: Vec3 } {
+  const { length } = route;
+  const share = distance / length;
+  const climb = rail.roof > 0 ? smoother(Math.min(1, share / 0.24)) * smoother(Math.min(1, (1 - share) / 0.24)) : 0;
+  const closing = smoother(clamp((distance - (length - rail.enter - 14)) / 14, 0, 1));
+  const back = BEHIND + (rail.tail - BEHIND) * closing + climb * 34;
+  const eye = pointAlong(route, Math.max(STREET, distance - back), { x: 0, y: 0, z: 0 });
   const ahead = pointAlong(route, distance + 6 + climb * 16, { x: 0, y: 0, z: 0 });
   const ground = clearance?.groundAt(eye.x, eye.z) ?? eye.y;
   return {
-    eye: { x: eye.x, y: ground + 3.7 + climb * (roof + 10), z: eye.z },
+    eye: { x: eye.x, y: ground + 3.7 + climb * (rail.roof + 10), z: eye.z },
     target: { x: ahead.x, y: ahead.y + 1.35, z: ahead.z },
   };
 }
 
+/** Flights rise before they travel and land after they have arrived above the place. */
+const arc = (t: number): number => Math.sin(Math.PI * t) ** 1.2;
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 const smoother = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 const mixPoint = (a: Vec3, b: Vec3, t: number): Vec3 => ({
