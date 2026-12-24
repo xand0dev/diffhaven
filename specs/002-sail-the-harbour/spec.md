@@ -1,6 +1,6 @@
 # Feature Specification: Sail the Harbour
 
-**Feature branch**: `002-sail-the-harbour` · **Created**: 2026-12-24 · **Status**: In progress
+**Feature branch**: `002-sail-the-harbour` · **Created**: 2026-12-24 · **Status**: Released
 **Builds on**: [001-follow-import-city](../001-follow-import-city/spec.md)
 
 ## Why

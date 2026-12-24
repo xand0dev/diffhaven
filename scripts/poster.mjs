@@ -14,7 +14,9 @@ for (const { file, width, height } of SHOTS) {
   const page = await browser.newPage({ viewport: { width, height } });
   await page.goto('http://localhost:4173/diffhaven/');
   await page.waitForSelector('[data-scene=ready]');
-  await page.evaluate(() => document.getElementById('root')?.remove());
+  await page.evaluate(() => {
+    for (const id of ['root', 'labels']) document.getElementById(id).style.display = 'none';
+  });
   await page.waitForTimeout(2500);
   const png = (await page.screenshot()).toString('base64');
   const webp = await page.evaluate(async (data) => {

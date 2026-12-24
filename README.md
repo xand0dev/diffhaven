@@ -1,21 +1,31 @@
 # Diffhaven
 
-**Walk through your code.** Paste a public GitHub repository and it becomes a harbour city before sunrise. Every folder is an island and every file is a building. Open a door to read the real source, then follow an import on foot, over the bridges, to the file it names.
+**Walk through your code.** Paste a public GitHub repository and it becomes a harbour city at night. Every folder is an island, every file is a building with its name on the wall. Take a boat between the islands, moor, open a door and read the real source. Then follow an import, on foot or over the water, to the file it names.
 
 **[xand0dev.github.io/diffhaven](https://xand0dev.github.io/diffhaven/)**
 
-![A courier with a lantern walks along a wet quay towards src/transit/ferry.ts, leaving a thread of light](docs/media/follow-import.webp)
+![A wooden launch lies at the pier of dispatch.ts; behind it stand buildings with lit rooms and file names on their walls](docs/media/harbour.webp)
 
-## The first walk
+## Take the boat
 
-1. Open the site and choose **Try the demo**. It is a small port project bundled with the page, so it needs no GitHub requests.
-2. Open the marked building, `src/harbor/dispatch.ts`.
-3. On line 4, choose **Follow import**. A courier carries the light to `src/transit/ferry.ts`, and the file opens at `nextFerry`.
-4. Choose **See the route**, then **Back** twice. You are at the same line with the same view.
+1. Open the site and choose **Take the boat** over the launch at the quay. The demo is a small port project bundled with the page, so it needs no GitHub requests.
+2. Choose a file. Lights mark the way on the water and the boat follows them.
+3. Take the helm whenever you like: `W` `A` `S` `D` or the arrow keys, `Shift` to rush, drag to look around. On a phone, use the round pad.
+4. At the pier, choose **Read** to open the source.
 
-Drag to turn, scroll to zoom, `/` to find a file, `Escape` to go back. A copied link opens the same commit, file and line.
+The buttons at the top change the hour and the weather (night, dawn, rain) and switch on the sound of the harbour, which the page makes itself.
 
-![The façade of dispatch.ts is open beside its source; the seam of light becomes the rule along the line numbers](docs/media/inspect.webp)
+## Follow an import
+
+1. Choose **Try the demo** and open the marked building, `src/harbor/dispatch.ts`.
+2. On line 4, choose **Follow import**. A courier carries the light to `src/transit/ferry.ts`, and the file opens at `nextFerry`.
+3. Choose **See the route**, then **Back** twice. You are at the same line with the same view.
+
+`/` finds a file and `Escape` goes back. A copied link opens the same commit, file and line.
+
+![Two figures with lanterns cross a bridge; a thread of light under their feet leads to src/transit/ferry.ts](docs/media/follow-import.webp)
+
+![The front of dispatch.ts is open beside its source; the seam of light becomes the rule along the line numbers](docs/media/inspect.webp)
 
 ## What the city shows
 
@@ -29,8 +39,10 @@ Drag to turn, scroll to zoom, `/` to find a file, `Escape` to go back. A copied 
 | Terrace with many doors | Many small files of one folder |
 | Height | File size, on a logarithmic scale |
 | Light on the roof | Changed in the last commit |
+| Name on the wall | The file, or the folder of a terrace |
 | Thread of light | The import you followed |
-| People, boats and lit windows | Nothing. They are a simulation |
+| Marked water | Your course to the file you chose |
+| People, boats, lit rooms, weather, northern light | Nothing. They are scenery |
 
 The same commit always builds the same city.
 
@@ -41,6 +53,7 @@ The same commit always builds the same city.
 - Files over 128 KB, binary files and Git LFS pointers are not shown; the page links to GitHub instead.
 - A city has at most 1,200 separate buildings, or 350 on a phone. The smallest files share buildings, and search finds all of them.
 - GitHub shortens very large trees. The page says so and loads the missing folders on request.
+- The scene wants a GPU. On a slow device it gives up reflections, waves and small objects before it gives up smooth motion.
 - Without WebGL2 the page offers folders, search, reading and import links as text.
 
 ## Privacy
@@ -61,6 +74,8 @@ npm run e2e        # browser tests against the production build
 
 ## How it is built
 
-Three.js draws the scene, React draws the interface, and Babel reads the imports in the browser. The project was planned with [Spec Kit](https://github.com/github/spec-kit): see the [specification](specs/001-follow-import-city/spec.md), [plan](specs/001-follow-import-city/plan.md), [tasks](specs/001-follow-import-city/tasks.md), [current status](docs/STATUS.md) and [roadmap](docs/ROADMAP.md).
+Three.js draws the scene, React draws the interface, and Babel reads the imports in the browser. There are no downloaded models, textures or recordings: buildings, water, boat and sound are made in code.
+
+The project was planned with [Spec Kit](https://github.com/github/spec-kit) in three steps: [the city](specs/001-follow-import-city/spec.md), [the boat](specs/002-sail-the-harbour/spec.md) and [the detail](specs/003-detail-the-harbour/spec.md). See also the [current status](docs/STATUS.md) and the [roadmap](docs/ROADMAP.md).
 
 No licence has been chosen yet, so the usual copyright rules apply.

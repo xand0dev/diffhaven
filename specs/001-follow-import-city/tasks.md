@@ -35,9 +35,9 @@
 
 - [x] T013 [US6] Residents on a fixed clock in `src/simulation/clock.ts`, `src/simulation/residents.ts` · M · FR-023 · **Done**: `tests/unit/simulation.test.ts`: equal seeds, full cycle
 - [x] T014 [US1] Stage, loop, quality ladder and disposal in `src/scene/stage.ts`, `src/scene/quality.ts` · M · FR-027 · **Done**: hidden tab stops frames; memory returns to baseline
-- [x] T015 [US1] Shared shading, sky, water and ground in `src/scene/themes/dawn/` · L · FR-001 · **Done**: panorama frame reviewed
-- [x] T016 [US1] Building types and façade shader in `src/scene/themes/dawn/buildings.ts` · L · FR-013 · **Done**: street frame reviewed
-- [x] T017 [US6] People and quay furniture in `src/scene/themes/dawn/people.ts`, `src/scene/themes/dawn/dressing.ts` · M · FR-023 · **Done**: steps and turning visible in captured frames
+- [x] T015 [US1] Shared shading, sky, water and ground in `src/scene/themes/harbour/` · L · FR-001 · **Done**: panorama frame reviewed
+- [x] T016 [US1] Building types and façade shader in `src/scene/themes/harbour/buildings.ts` · L · FR-013 · **Done**: street frame reviewed
+- [x] T017 [US6] People and quay furniture in `src/scene/themes/harbour/people.ts`, `src/scene/themes/harbour/dressing.ts` · M · FR-023 · **Done**: steps and turning visible in captured frames
 
 **Checkpoint**: first reviewed frame in a real browser.
 
@@ -49,7 +49,7 @@
 - [x] T019 [US1] Resolution in `src/code/resolve.ts` · S · FR-017 · **Done**: cycle, ambiguity, root escape, partial tree pass
 - [x] T020 [US1] Navigation state and controller in `src/app/controller.ts`, `src/app/store.ts` · L · FR-009, FR-021 · **Done**: `tests/unit/controller.test.ts` with a fake stage
 - [x] T021 [US1] Camera rig and flights in `src/scene/camera.ts`, `src/scene/viewpoints.ts` · L · FR-015, FR-018, FR-019 · **Done**: clearance test over all demo routes; interruption keeps the pose
-- [x] T022 [US1] Courier and thread in `src/simulation/courier.ts`, `src/scene/themes/dawn/thread.ts` · M · FR-018 · **Done**: transit frame reviewed
+- [x] T022 [US1] Courier and thread in `src/simulation/courier.ts`, `src/scene/themes/harbour/thread.ts` · M · FR-018 · **Done**: transit frame reviewed
 - [x] T023 [US1] Shell and landing with a still of the scene in `src/ui/App.tsx`, `src/ui/Landing.tsx`, `public/poster.webp` · M · FR-001 · **Done**: typing works before the scene is ready
 - [x] T024 [US1] Inspector and seam transition in `src/ui/Inspector.tsx`, `src/ui/SourceView.tsx` · L · FR-006, FR-016 · **Done**: threshold frame reviewed; browser test finds the panel rule at the seam's end
 - [x] T025 [US1] Address labels, invitation and route view in `src/scene/labels.ts`, `src/ui/Hud.tsx` · M · FR-020 · **Done**: scenario US1.7 passes
