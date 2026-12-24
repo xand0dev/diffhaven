@@ -53,18 +53,23 @@ export class Voyage {
     return nearest && nearest.distance < REACH ? nearest.berth.pier.island : null;
   }
 
-  /** Lays the boat at the first pier, the one of the wharf. */
+  /** Lays the boat at the first pier, the one of the wharf, with open water before the bow. */
   home(): void {
     const [berth] = this.waterway.berths;
-    if (berth) this.boat.moor(berth.x, berth.z, berth.heading);
+    if (berth) this.leave(berth);
     this.drop();
   }
 
   /** Lays the boat at the pier of a building's island. */
   moorAt(parcel: Parcel): void {
     const berth = this.waterway.berthOf(parcel.island);
-    if (berth) this.boat.moor(berth.x, berth.z, berth.heading);
+    if (berth) this.leave(berth);
     this.drop();
+  }
+
+  private leave(berth: Berth): void {
+    const { x, z, heading } = this.waterway.departure(berth);
+    this.boat.moor(x, z, heading);
   }
 
   anchor(x: number, z: number, heading: number): void {

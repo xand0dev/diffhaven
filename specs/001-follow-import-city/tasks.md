@@ -13,7 +13,7 @@
 
 - [x] T001 Pin the toolchain in `package.json`, `package-lock.json`, `.nvmrc`, `tsconfig.json`, `vite.config.ts` · S · **Done**: `npm ci` and an empty build pass
 - [x] T002 Enforce module boundaries, no raw HTML and no clocks in pure code in `eslint.config.js` · S · **Done**: a deliberate violation fails lint
-- [ ] T003 [P] Add CI and Pages workflows in `.github/workflows/ci.yml`, `.github/workflows/verify.yml`, `.github/workflows/pages.yml` · S · **Done**: runs visible on GitHub
+- [x] T003 [P] Add CI and Pages workflows in `.github/workflows/ci.yml`, `.github/workflows/verify.yml`, `.github/workflows/pages.yml` · S · **Done**: runs visible on GitHub
 
 ## Phase 2: Foundation
 
@@ -91,8 +91,8 @@
 - [x] T046 Visual pass: capture four frames, fix the worst fault, capture again · M · SC-008 · **Done**: fault and fix noted in `docs/STATUS.md`
 - [x] T047 Check 390, 1440 and 9:16 · S · FR-024 · **Done**: frames reviewed
 - [x] T048 [P] README with own frame, legend, limits, privacy in `README.md` · S · **Done**: commands in it were run
-- [ ] T049 Publish to Pages and verify the live address · M · SC-006 · **Done**: assets load, demo, real repository and reload of a deep link checked live
-- [ ] T050 [P] Hand-over for a second engineer in `docs/SECOND_SESSION.md` · S · **Done**: paths, base commit and acceptance are exact
+- [x] T049 Publish to Pages and verify the live address · M · SC-006 · **Done**: assets load, demo, real repository and reload of a deep link checked live
+- [x] T050 [P] Hand-over for a second engineer in `docs/SECOND_SESSION.md` · S · **Done**: paths, base commit and acceptance are exact
 
 ## Dependencies
 

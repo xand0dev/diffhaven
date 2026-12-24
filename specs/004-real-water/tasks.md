@@ -10,5 +10,6 @@ A box is ticked only after its check has run.
 - [x] T406 [US1] Sunrise with a sun, stronger wind in the rain · **Checked**: frames
 - [x] T407 [US3] Frame times on the demo and `vitejs/vite`, and on the software renderer · **Checked**: with a game running on the same GPU 10–15 ms median on land and 13–17 ms under way at the top tier, 11 ms one tier lower; three requests; software renderer 50–67 ms, the same as 002
 - [x] T408 Berth and chase view on a phone · **Checked**: 390×844 with touch, nothing stands before the camera
-- [ ] T409 Browser tests in CI mode, posters and README pictures
-- [ ] T410 Published and checked at the live address
+- [x] T409 Browser tests in CI mode, posters and README pictures · **Checked**: 30 of 30 on the hosted runner
+- [x] T410 Published and checked at the live address · **Checked**: every asset 200, demo without requests, `sindresorhus/ky` with three, a file link after a reload
+- [x] T411 [US2] `Waterway.departure`: open water before the bow, no bridge behind · **Checked**: unit test in three cities, frames on desktop and phone

@@ -1,6 +1,6 @@
 # Feature Specification: Real Water
 
-**Feature branch**: `004-real-water` · **Created**: 2026-12-24 · **Status**: In review
+**Feature branch**: `004-real-water` · **Created**: 2026-12-24 · **Status**: Published
 **Builds on**: [002-sail-the-harbour](../002-sail-the-harbour/spec.md), [003-detail-the-harbour](../003-detail-the-harbour/spec.md)
 
 ## Why
@@ -30,6 +30,9 @@ scene.
    stitched seats, a wheel, gauges and lamps under the stern.
 2. Varnish and chrome reflect the actual city around the boat, and the reflection moves as the boat moves.
 3. The boat lies in the water. No water shows inside the hull, and the hull rises and trims with speed and waves.
+
+4. Taking the boat gives a free run. It waits near its pier with open water before the bow and no bridge between it
+   and the eye.
 
 ### US3. The same smoothness (P1)
 

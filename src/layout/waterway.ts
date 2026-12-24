@@ -10,6 +10,8 @@ export interface Berth {
   readonly heading: number;
 }
 
+export type Departure = Pick<Berth, 'x' | 'z' | 'heading'>;
+
 interface Wall extends Rect {
   /** Radius of the corners. */
   readonly round: number;
@@ -26,6 +28,11 @@ const APPROACHES = 84;
 /** A course keeps at least this far from walls, and likes to keep further. */
 const TIGHT = 2.1;
 const EASY = 9;
+/** Metres of free water that are enough to set off, and steps of five degrees to look for them on either side. */
+const RUN = 90;
+const TURNS = 15;
+/** A boat that waits this near is still at its pier. */
+const SHIFT = 13;
 /** Bridges are open to boats between these shares of their length, between the two pillars. */
 const SPAN = [0.36, 0.64] as const;
 
@@ -38,6 +45,8 @@ export function lighthouseOf({ bounds }: CityLayout): Place {
 export class Waterway {
   readonly berths: readonly Berth[];
   private readonly walls: readonly Wall[];
+  /** Bridges with the open span in the middle, which stops the eye but not the boat. */
+  private readonly bridges: readonly Wall[];
   private readonly left: number;
   private readonly top: number;
   private readonly columns: number;
@@ -47,6 +56,14 @@ export class Waterway {
 
   constructor(layout: CityLayout) {
     this.walls = wallsOf(layout);
+    this.bridges = layout.bridges.map(({ a, b, axis, width }) => {
+      const [sideX, sideZ] = axis === 'x' ? [0, width / 2] : [width / 2, 0];
+      return {
+        minX: Math.min(a.x, b.x) - sideX, maxX: Math.max(a.x, b.x) + sideX,
+        minZ: Math.min(a.z, b.z) - sideZ, maxZ: Math.max(a.z, b.z) + sideZ,
+        round: 0.3,
+      };
+    });
     this.berths = layout.piers.map((pier) => ({
       pier,
       x: pier.position.x + PIER_WIDTH / 2 + 3.2,
@@ -106,6 +123,35 @@ export class Waterway {
       if (!best || distance < best.distance) best = { berth, distance };
     }
     return best;
+  }
+
+  /**
+   * Where a boat waits to set off: near its berth, with a long free run before the bow and no bridge behind the
+   * stern, where the eye of the visitor is.
+   */
+  departure({ x, z, heading }: Berth): Departure {
+    let best: Departure = { x, z, heading };
+    let most = -Infinity;
+    for (let i = 0; i <= 2 * TURNS; i++) {
+      // Straight ahead first, then a little further to either side, so that equal runs keep the smaller turn.
+      const turn = heading + Math.ceil(i / 2) * (i % 2 ? 1 : -1) * (Math.PI / 36);
+      const [dx, dz] = [Math.sin(turn), Math.cos(turn)];
+      let run = 0;
+      while (run < RUN && this.clear(x + dx * run, z + dz * run) > TIGHT) run++;
+      for (let ahead = 0; ahead < Math.min(run, SHIFT); ahead++) {
+        const place = { x: x + dx * ahead, z: z + dz * ahead, heading: turn };
+        const value = run - ahead - (this.bridgeBehind(place) ? RUN : 0);
+        if (value > most) [best, most] = [place, value];
+      }
+    }
+    return best;
+  }
+
+  private bridgeBehind({ x, z, heading }: Departure): boolean {
+    for (let back = 4; back <= 18; back += 2) {
+      for (const bridge of this.bridges) if (outside(bridge, x - Math.sin(heading) * back, z - Math.cos(heading) * back) < 2.5) return true;
+    }
+    return false;
   }
 
   /** A way over water, or `null` when there is none. */
