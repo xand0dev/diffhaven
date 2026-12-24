@@ -32,7 +32,7 @@ async function tripsOf(): Promise<[number, number][]> {
 }
 
 const large = planCity(snapshotOf(synthetic(900)));
-const largeTrips = Array.from({ length: 80 }, (_, i): [number, number] => [(i * 37) % large.parcels.length, (i * 101 + 5) % large.parcels.length]);
+const largeTrips = Array.from({ length: 160 }, (_, i): [number, number] => [(i * 37) % large.parcels.length, (i * 101 + 5) % large.parcels.length]);
 
 describe.each([
   ['every import of the demo', demo, demoTrips],

@@ -1,0 +1,120 @@
+import type { Page } from '@playwright/test';
+import { COMMIT, expect, follow, line, panel, serveRepository, test } from './support.ts';
+
+const files = {
+  'src/index.ts': "import { tide } from './sea/tide';\nimport lodash from 'lodash';\nimport { gone } from './gone';\n\ntide();\n",
+  'src/sea/tide.ts': '// The sea.\nexport function tide() {}\n',
+  'src/порт/№1 #50%?.ts': 'export const x = 1;\n',
+  'App.swift': 'import Foundation\nlet a = 1\n',
+  'README.md': '# Project\n',
+};
+
+async function explore(page: Page, address = 'some/project'): Promise<void> {
+  await page.goto('./');
+  await page.getByRole('textbox').fill(address);
+  await page.getByRole('button', { name: 'Explore' }).click();
+}
+
+async function find(page: Page, name: string): Promise<void> {
+  await expect(page.getByRole('combobox', { name: 'Find a file' })).toBeVisible();
+  await page.keyboard.press('/');
+  await page.keyboard.type(name);
+  await page.keyboard.press('Enter');
+}
+
+test('opens a repository with three requests, pins it and links to the same commit', async ({ page }) => {
+  const asked = await serveRepository(page, { files });
+  await explore(page, 'https://github.com/some/project.git');
+  await expect(page.getByText(`commit ${COMMIT.slice(0, 7)}, 5 files`)).toBeVisible();
+  expect(asked).toHaveLength(3);
+  expect(page.url()).toContain(`#/repo/some/project/${COMMIT}`);
+
+  await find(page, 'index.ts');
+  await expect(line(page, 1)).toContainText("import { tide } from './sea/tide';");
+  expect(asked).toHaveLength(4);
+  await expect(line(page, 3)).toContainText('not in this repository');
+  await expect(page.getByText('Packages outside this city: lodash')).toBeVisible();
+  await follow(page, 'src/sea/tide.ts').click();
+  await expect(line(page, 2)).toHaveAttribute('data-selected', 'true');
+  await expect(page.getByRole('link', { name: 'Open on GitHub' })).toHaveAttribute(
+    'href',
+    `https://github.com/some/project/blob/${COMMIT}/src/sea/tide.ts#L2`,
+  );
+  await page.goBack();
+  await expect(line(page, 1)).toHaveAttribute('data-selected', 'true');
+  expect(asked).toHaveLength(5);
+});
+
+test('opens a path with any characters from its link', async ({ page }) => {
+  await serveRepository(page, { files });
+  await page.goto(`./#/repo/some/project/${COMMIT}?file=${encodeURIComponent('src/порт/№1 #50%?.ts')}&line=1`);
+  await expect(panel(page)).toHaveAttribute('aria-label', 'src/порт/№1 #50%?.ts');
+  await expect(line(page, 1)).toContainText('export const x = 1;');
+});
+
+test('says that imports of other languages cannot be followed', async ({ page }) => {
+  await serveRepository(page, { files });
+  await page.goto(`./#/repo/some/project/${COMMIT}?file=App.swift`);
+  await expect(page.getByText('not in this language yet')).toBeVisible();
+  await expect(page.locator('.crossing')).toHaveCount(0);
+});
+
+test('explains missing repositories and used-up limits, and does not repeat requests', async ({ page }) => {
+  let asked = 0;
+  await page.route('https://api.github.com/**', (route) => {
+    asked++;
+    return route.fulfill({
+      status: 403,
+      json: {},
+      headers: {
+        'access-control-allow-origin': '*',
+        'access-control-expose-headers': 'x-ratelimit-remaining, x-ratelimit-reset',
+        'x-ratelimit-remaining': '0',
+        'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 1800),
+      },
+    });
+  });
+  await explore(page);
+  await expect(page.getByRole('alert')).toContainText('The limit resets at');
+  await page.waitForTimeout(1500);
+  expect(asked).toBe(1);
+  await page.unroute('https://api.github.com/**');
+  await serveRepository(page, { files });
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText(', 5 files').first()).toBeVisible();
+  await explore(page, 'some/nowhere');
+  await expect(page.getByRole('alert')).toContainText('no public repository');
+});
+
+test('offers the current version when a linked commit is gone', async ({ page }) => {
+  await serveRepository(page, { files });
+  await page.goto(`./#/repo/some/project/${'0'.repeat(40)}?file=README.md`);
+  await expect(page.getByRole('alert')).toContainText('no longer on GitHub');
+  await page.getByRole('button', { name: 'Open current version' }).click();
+  await expect(panel(page)).toHaveAttribute('aria-label', 'README.md');
+  expect(page.url()).toContain(COMMIT);
+});
+
+test('labels a shortened tree and loads folders on request', async ({ page }) => {
+  await serveRepository(page, {
+    files: { 'README.md': '# Large\n' },
+    truncated: true,
+    trees: { root: [{ path: 'far', type: 'tree', sha: 'b'.repeat(40) }], ['b'.repeat(40)]: [{ path: 'island.ts', type: 'blob', sha: 'c'.repeat(40) }] },
+  });
+  await explore(page);
+  await page.getByText('Part of this city is missing').click();
+  await page.getByRole('button', { name: 'Load' }).click();
+  await expect(page.getByText('far', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Load' }).click();
+  await expect(page.getByText('Part of this city is missing')).toHaveCount(0);
+  await expect(page.getByText(', 2 files').first()).toBeVisible();
+});
+
+test('finds a file inside a shared building', async ({ page }) => {
+  const many = Object.fromEntries(Array.from({ length: 2600 }, (_, i) => [`src/part${i % 12}/file-${i}.ts`, 'export {};\n']));
+  await serveRepository(page, { files: many });
+  await explore(page);
+  await expect(page.getByText(', 2,600 files').first()).toBeVisible();
+  await find(page, 'file-2599.ts');
+  await expect(panel(page)).toHaveAttribute('aria-label', 'src/part7/file-2599.ts');
+});

@@ -4,7 +4,7 @@ import type { Route } from '../layout/route.ts';
 export const LONG_ROUTE = 260;
 
 /** Seconds from door to door. Longer walks are faster, but never abrupt. */
-export const journeySeconds = (length: number): number => Math.min(11, Math.max(4.2, 3.4 + length / 30));
+export const journeySeconds = (length: number): number => Math.min(9, Math.max(3.6, 2.8 + length / 38));
 
 const RAMP = 0.24;
 

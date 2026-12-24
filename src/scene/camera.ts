@@ -277,7 +277,8 @@ function followView(route: Route, distance: number, rail: Rail, clearance: Clear
   const share = distance / length;
   const climb = rail.roof > 0 ? smoother(Math.min(1, share / 0.24)) * smoother(Math.min(1, (1 - share) / 0.24)) : 0;
   const closing = smoother(clamp((distance - (length - rail.enter - 14)) / 14, 0, 1));
-  const back = BEHIND + (rail.tail - BEHIND) * closing + climb * 34;
+  const trail = BEHIND + climb * 34;
+  const back = trail + (rail.tail - trail) * closing;
   const eye = pointAlong(route, Math.max(STREET, distance - back), { x: 0, y: 0, z: 0 });
   const ahead = pointAlong(route, distance + 6 + climb * 16, { x: 0, y: 0, z: 0 });
   const ground = clearance?.groundAt(eye.x, eye.z) ?? eye.y;

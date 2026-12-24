@@ -32,7 +32,8 @@ export function Search({ city }: { city: City }) {
       setActive((active + step + found.length) % found.length);
     } else if (event.key === 'Enter') {
       event.preventDefault();
-      choose(found[active]);
+      // The list may still be a keystroke behind; Enter means what is in the field.
+      choose((asked === query ? found : searchPaths(city.snapshot.files, query))[active]);
     } else if (event.key === 'Escape' && (query !== '' || open)) {
       event.preventDefault();
       setQuery('');

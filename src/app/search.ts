@@ -19,6 +19,7 @@ export function searchPaths(files: readonly FileRecord[], query: string, limit =
 function scoreOf(path: string, needle: string): number | null {
   const name = baseName(path);
   if (name === needle || path === needle) return 0;
+  if (name.replace(/\.[^.]+$/, '') === needle) return 0.5;
   if (name.startsWith(needle)) return 1;
   if (name.includes(needle)) return 2;
   if (path.includes(needle)) return 3;
