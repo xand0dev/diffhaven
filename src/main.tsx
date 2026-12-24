@@ -38,6 +38,7 @@ window.addEventListener('keydown', ({ key }) => {
 window.addEventListener('pointerdown', () => delete document.documentElement.dataset.keys);
 
 createRoot(element('root')).render(<App controller={controller} sound={new HarbourSound()} />);
+if (query.get('theme') === 'blocks') controller.setLook('blocks');
 controller.start();
 void raiseCurtain();
 
@@ -48,7 +49,7 @@ async function raiseCurtain(): Promise<void> {
     const stage: Stage = createStage({
       canvas: element<HTMLCanvasElement>('scene'),
       labels: element('labels'),
-      theme: query.get('theme'),
+      look: controller.store.get().look,
       compact,
       reducedMotion: stillness.matches,
       mood: controller.store.get().mood,

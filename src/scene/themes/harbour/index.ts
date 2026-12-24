@@ -14,6 +14,7 @@ import { createLaunch } from './launch.ts';
 import { Mirror } from './mirror.ts';
 import { Moods } from './moods.ts';
 import { Ocean } from './ocean.ts';
+import { PALETTE } from './palette.ts';
 import { createPeople } from './people.ts';
 import { drawPlan } from './plan-texture.ts';
 import { createRain } from './rain.ts';
@@ -33,6 +34,7 @@ const AWAY = 130;
 /** The base look of Diffhaven: a northern harbour at night, at sunrise or in the rain. */
 export const harbour: CityTheme = {
   id: 'harbour',
+  accent: PALETTE.amber,
   create({ layout, marks, quality: first, mood }) {
     const root = new Group();
     const lamps = placeLamps(layout);

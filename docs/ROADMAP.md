@@ -1,7 +1,8 @@
 # Roadmap
 
-Released: [the city](../specs/001-follow-import-city/spec.md), [the boat](../specs/002-sail-the-harbour/spec.md) and
-[the detail](../specs/003-detail-the-harbour/spec.md). Everything below is open. "Requests" counts GitHub API calls.
+Released: [the city](../specs/001-follow-import-city/spec.md), [the boat](../specs/002-sail-the-harbour/spec.md),
+[the detail](../specs/003-detail-the-harbour/spec.md), [the water](../specs/004-real-water/spec.md) and
+[the blocks](../specs/005-rebuild-in-blocks/spec.md). Everything below is open. "Requests" counts GitHub API calls.
 
 ## P1
 

@@ -13,7 +13,15 @@
 3. Take the helm whenever you like: `W` `A` `S` `D` or the arrow keys, `Shift` to rush, drag to look around. On a phone, use the round pad.
 4. At the pier, choose **Read** to open the source.
 
-The buttons at the top change the hour and the weather (night, sunrise, rain) and switch on the sound of the harbour, which the page makes itself.
+## Rebuild the city
+
+The cube at the top right takes the harbour apart and builds it again out of black steel, red agents and falling digits. It starts under your boat and runs to the horizon in seven seconds, while you keep sailing. Every building, bridge and door stays where it was. Press again and the harbour comes back.
+
+![A ring of burning red cubes spreads from the boat; behind it the water is steel columns, ahead of it the lamps of the old harbour are still lit](docs/media/rebuild.webp)
+
+![The same pier in blocks: stacks of brushed steel with file names, a red line up the wall of dispatch.ts, red cubes walking on the quay](docs/media/blocks.webp)
+
+The buttons beside it change the hour and the weather (night, sunrise, rain) and switch on the sound of the harbour, which the page makes itself.
 
 ![At sunrise the runabout passes two floating lanterns on its way to lighthouse.ts and leaves a long wake](docs/media/under-way.webp)
 
@@ -31,20 +39,20 @@ The buttons at the top change the hour and the weather (night, sunrise, rain) an
 
 ## What the city shows
 
-| In the city | In the repository |
-|---|---|
-| Island | Folder. Files at the top level stand on the wharf |
-| Glass and concrete building | Source file |
-| Colonnade | Documentation |
-| Saw-tooth roof | Tests |
-| Warehouse | Settings, data, images |
-| Terrace with many doors | Many small files of one folder |
-| Height | File size, on a logarithmic scale |
-| Light on the roof | Changed in the last commit |
-| Name on the wall | The file, or the folder of a terrace |
-| Thread of light | The import you followed |
-| Marked water | Your course to the file you chose |
-| People, boats, waves, lit rooms, weather, northern light | Nothing. They are scenery |
+| In the harbour | In blocks | In the repository |
+|---|---|---|
+| Island | Island | Folder. Files at the top level stand on the wharf |
+| Glass and concrete building | Stack with a broken top | Source file |
+| Colonnade | Steps on all sides | Documentation |
+| Saw-tooth roof | Top like a comb | Tests |
+| Warehouse | Plain block | Settings, data, images |
+| Terrace with many doors | Row of small stacks | Many small files of one folder |
+| Height | Height | File size, on a logarithmic scale |
+| Light on the roof | Red top | Changed in the last commit |
+| Name on the wall | Name on the wall | The file, or the folder of a terrace |
+| Thread of light | Line of red cubes | The import you followed |
+| Marked water | Marked water | Your course to the file you chose |
+| People, boats, waves, lit rooms, weather, northern light | Walking cubes, digits, waves, weather | Nothing. They are scenery |
 
 The same commit always builds the same city.
 
@@ -78,6 +86,6 @@ npm run e2e        # browser tests against the production build
 
 Three.js draws the scene, React draws the interface, and Babel reads the imports in the browser. There are no downloaded models, textures or recordings: buildings, water, boat and sound are made in code. The waves are computed on the GPU from a wind spectrum, and the wake follows the same law that makes real water waves of different length run at different speeds.
 
-The project was planned with [Spec Kit](https://github.com/github/spec-kit) in four steps: [the city](specs/001-follow-import-city/spec.md), [the boat](specs/002-sail-the-harbour/spec.md), [the detail](specs/003-detail-the-harbour/spec.md) and [the water](specs/004-real-water/spec.md). See also the [current status](docs/STATUS.md) and the [roadmap](docs/ROADMAP.md).
+The project was planned with [Spec Kit](https://github.com/github/spec-kit) in five steps: [the city](specs/001-follow-import-city/spec.md), [the boat](specs/002-sail-the-harbour/spec.md), [the detail](specs/003-detail-the-harbour/spec.md), [the water](specs/004-real-water/spec.md) and [the blocks](specs/005-rebuild-in-blocks/spec.md). See also the [current status](docs/STATUS.md) and the [roadmap](docs/ROADMAP.md).
 
 No licence has been chosen yet, so the usual copyright rules apply.

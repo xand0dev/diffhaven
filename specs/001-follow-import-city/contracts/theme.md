@@ -7,6 +7,7 @@ The interface is `src/scene/themes/types.ts`; the code is the contract. In short
 
 | Member | Meaning |
 |---|---|
+| `id`, `accent` | its name, and the one colour that marks habitation and the chosen path |
 | `create({ layout, marks, quality, mood })` | builds the whole city once |
 | `root`, `exposure`, `wind` | what to draw, how bright, and how strong the shared swell is |
 | `setSelection`, `setThread`, `setPeople` | state owned by the stage and the simulation |
@@ -20,9 +21,15 @@ Rules
 
 1. Building volumes stay inside `parcel.width × parcel.depth × parcel.height`; the camera relies on it.
 2. A door is at `parcel.door`, facing `parcel.facing`; the seam is on the axis of that façade.
-3. `#FFB15B` marks habitation and the chosen path only.
+3. The accent marks habitation and the chosen path only: `#FFB15B` in `harbour`, `#FF2A2A` in `blocks`. The interface
+   repeats it in `src/ui/styles.css` under `[data-look]`.
 4. No network access, DOM, timers, `Math.random` or `Date.now`.
 5. At most 220 draw calls for a frame, mirror and wave transforms included, and no per-building or per-window objects.
 6. `dispose()` returns `renderer.info.memory` to its value before `create()`.
 7. The drawn sea has the height that `src/simulation/sea.ts` gives for the theme's `wind`; the boat floats on it.
 8. Materials write linear light. `src/scene/picture.ts` alone sets tone and writes to the screen.
+9. Two themes may be drawn at once while one replaces the other (`src/scene/look.ts`). A theme must bear being created
+   in the middle of a voyage, and being told its whole state again. It keeps nothing outside its `root`.
+10. Every material is a `ShaderMaterial` with one `void main()` in each shader, because `src/scene/front.ts` makes a copy
+    that ends at the edge of the change. `ALOFT` marks the sky. `FLIES` marks shaders that move their own cubes by
+    `FRONT_ARRIVING` and `FRONT_LEAVING`. Opaque materials may glow at the edge, transparent ones only end there.

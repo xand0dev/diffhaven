@@ -8,6 +8,42 @@
   initial-value: 1;
 }
 
+@property --amber {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffb15b;
+}
+
+@property --graphite {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #090c10;
+}
+
+@property --blue {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #263440;
+}
+
+@property --mist {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #aab8bc;
+}
+
+@property --mist-deep {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #82929a;
+}
+
+@property --paper {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f1eee6;
+}
+
 :root {
   --graphite: #090c10;
   --graphite-soft: #10161c;
@@ -29,6 +65,20 @@
   color: var(--paper);
   font: 400 16px/1.45 var(--headline);
   -webkit-text-size-adjust: 100%;
+  transition: --amber 1.6s ease, --graphite 1.6s ease, --blue 1.6s ease, --mist 1.6s ease, --mist-deep 1.6s ease, --paper 1.6s ease;
+}
+
+/* The same city built of black blocks. Red takes the place and the meaning of amber. */
+:root[data-look='blocks'] {
+  --graphite: #08090a;
+  --graphite-soft: #0e0f11;
+  --blue: #2a2c30;
+  --mist: #a9aeb5;
+  --mist-deep: #868b93;
+  --paper: #f2f3f5;
+  --amber: #ff4040;
+  --hairline: rgb(158 164 173 / 0.3);
+  --shade: rgb(5 5 6 / 0.72);
 }
 
 *,
@@ -299,7 +349,7 @@ a {
 }
 
 .icon:hover {
-  background: #26344099;
+  background: color-mix(in srgb, var(--blue) 60%, transparent);
 }
 
 .atmosphere {
@@ -327,7 +377,7 @@ a {
 .button--quiet:hover,
 .button--quiet[aria-expanded='true'] {
   color: var(--paper);
-  background: #26344099;
+  background: color-mix(in srgb, var(--blue) 60%, transparent);
 }
 
 .button--text {
@@ -1486,5 +1536,37 @@ a {
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* Blocks: controls look like labels on a machine. */
+[data-look='blocks'] :is(.button--light, .tag--boat) {
+  background: #e0101a;
+  color: #fff;
+  border-radius: 9px;
+}
+
+[data-look='blocks'] :is(.button--light, .tag--boat):hover {
+  background: #c40d16;
+}
+
+[data-look='blocks'] .tag--boat::after {
+  background: #e0101a;
+}
+
+[data-look='blocks'] :is(.button--light, .tag--boat, .button--text) {
+  font-family: var(--address);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+
+/* Red letters are hard to read on steel, so names are white and the line beside them is red. */
+[data-look='blocks'] .helm__choices button {
+  color: var(--paper);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    transition: none;
   }
 }

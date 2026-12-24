@@ -8,6 +8,8 @@ import type { Quality } from '../quality.ts';
 /** How a city looks. See specs/001-follow-import-city/contracts/theme.md for the rules. */
 export interface CityTheme {
   readonly id: string;
+  /** The one saturated colour: habitation and the chosen path. The edge of a change into this look glows in it. */
+  readonly accent: string;
   create(input: ThemeInput): ThemeInstance;
 }
 

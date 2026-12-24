@@ -4,6 +4,9 @@ import type { CityLayout, LoadStage, RefusalReason, RepoRef, Snapshot, SourceDoc
 
 export type { Mood, VoyageReport } from '../scene/port.ts';
 
+/** How the city is built: as a northern harbour, or out of black blocks. */
+export type Look = 'harbour' | 'blocks';
+
 export interface City {
   readonly snapshot: Snapshot;
   readonly layout: CityLayout;
@@ -52,6 +55,7 @@ export interface AppState {
   } | null;
   readonly voyage: Voyage | null;
   readonly mood: Mood;
+  readonly look: Look;
   readonly notice: Notice | null;
   readonly folder: { readonly path: string; readonly status: 'loading' | 'failed' } | null;
   /** `waiting` until the scene has drawn, `absent` when there is none and the text version serves. */
@@ -84,6 +88,7 @@ export const INITIAL: AppState = {
   group: null,
   voyage: null,
   mood: 'night',
+  look: 'harbour',
   notice: null,
   folder: null,
   scene: 'waiting',

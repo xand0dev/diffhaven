@@ -9,16 +9,28 @@ const MOODS: readonly (readonly [Mood, string, ReactNode])[] = [
   ['rain', 'Rain', <path key="rain" d="M5.2 11a3.3 3.3 0 0 1 .2-6.6 4 4 0 0 1 7.5 1.2A2.8 2.8 0 0 1 12.6 11M6.4 13l-.9 2M9.4 13l-.9 2M12.4 13l-.9 2" />],
 ];
 
-/** The hour, the weather and the sound of the harbour. */
+/** The look of the city, the hour, the weather and the sound of the harbour. */
 export function Atmosphere() {
   const controller = useController();
-  const { mood } = useApp();
+  const { mood, look } = useApp();
+  const blocks = look === 'blocks';
   const [sound, toggle] = useSound();
   const at = MOODS.findIndex(([name]) => name === mood);
   const [, now, picture] = MOODS[at] ?? MOODS[0] ?? [];
   const [next = 'night', label] = MOODS[(at + 1) % MOODS.length] ?? [];
   return (
     <div className="atmosphere">
+      <button
+        type="button"
+        className="icon icon--rebuild"
+        title={blocks ? 'Rebuild as a harbour' : 'Rebuild in blocks'}
+        aria-label={blocks ? 'Rebuild the city as a harbour' : 'Rebuild the city in blocks'}
+        onClick={() => controller.setLook(blocks ? 'harbour' : 'blocks')}
+      >
+        <svg viewBox="0 0 18 18" aria-hidden="true">
+          <path d={blocks ? 'M2 14.5h14M3.5 14.5V8.2L7 5.4l3.5 2.8v6.3M10.5 14.5V3.5h4v11M7 14.5v-3' : 'M9 1.8 15.2 5.3v7.2L9 16.2 2.8 12.5V5.3L9 1.8ZM2.8 5.3 9 9l6.2-3.7M9 9v7.2'} />
+        </svg>
+      </button>
       <button type="button" className="icon" title={`${now}. Change to ${label}`} aria-label={`Weather: ${now}. Change to ${label}`} onClick={() => controller.setMood(next)}>
         <svg viewBox="0 0 18 18" aria-hidden="true">{picture}</svg>
       </button>

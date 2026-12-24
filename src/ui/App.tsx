@@ -22,9 +22,9 @@ export function App({ controller, sound }: { controller: Controller; sound: Harb
   }, [sound]);
   useEffect(() => {
     const listen = () => {
-      const { mood, voyage } = controller.store.get();
+      const { mood, voyage, look } = controller.store.get();
       const report = voyage?.report;
-      sound.set({ rain: mood === 'rain', dawn: mood === 'dawn', knots: report?.knots ?? 0, power: report?.power ?? 0, aboard: voyage !== null });
+      sound.set({ rain: mood === 'rain', dawn: mood === 'dawn', knots: report?.knots ?? 0, power: report?.power ?? 0, aboard: voyage !== null, look });
     };
     listen();
     return controller.store.subscribe(listen);
@@ -41,12 +41,13 @@ export function App({ controller, sound }: { controller: Controller; sound: Harb
 function Shell() {
   const app = useApp();
   const controller = useController();
-  const { phase, scene, file, panel, city, group, voyage } = app;
+  const { phase, scene, file, panel, city, group, voyage, look } = app;
   const open = panel && file !== null;
 
   useEffect(() => {
     const { dataset } = document.documentElement;
     dataset.scene = scene;
+    dataset.look = look;
     dataset.phase = phase;
     dataset.panel = open ? 'open' : 'closed';
     dataset.voyage = voyage ? 'on' : 'off';

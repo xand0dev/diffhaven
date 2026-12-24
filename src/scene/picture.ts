@@ -98,6 +98,11 @@ export class Picture {
     this.target = this.make(1, 1, 0);
   }
 
+  /** What scenes are drawn into. A new one after every `resize`. */
+  get canvas(): WebGLRenderTarget {
+    return this.target;
+  }
+
   /** Sizes in device pixels. */
   resize(width: number, height: number, quality: Quality): void {
     this.release();
