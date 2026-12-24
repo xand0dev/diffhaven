@@ -788,7 +788,8 @@ a {
 }
 
 .source:focus-visible {
-  outline-offset: -2px;
+  outline: 1px solid var(--mist);
+  outline-offset: -1px;
 }
 
 .source__sheet {
@@ -805,6 +806,29 @@ a {
   display: flex;
   height: var(--line);
   white-space: pre;
+}
+
+.source--prose .source__sheet {
+  position: relative;
+  width: auto;
+}
+
+.source--prose .source__chunk {
+  content-visibility: visible;
+}
+
+.source--prose .line {
+  height: auto;
+  min-height: var(--line);
+}
+
+.source--prose .line code {
+  flex: 1;
+  min-width: 0;
+  max-width: 82ch;
+  padding-right: 24px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* Numbers are drawn, not written, so that copied text is only the source. */

@@ -21,6 +21,8 @@ export function analyze(path: string, text: string): Analysis | null {
   if (typed) plugins.push('typescript');
   // In plain .ts files angle brackets are type assertions, not elements.
   if (!typed || extension === 'tsx') plugins.push('jsx');
+  // Plain JavaScript may carry Flow annotations, as React itself does.
+  if (!typed) plugins.push('flow');
   let file: Parsed;
   try {
     file = parse(text, {

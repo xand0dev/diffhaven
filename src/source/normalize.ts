@@ -59,14 +59,16 @@ export function normalizeSnapshot(input: SnapshotInput): Snapshot {
   };
 }
 
-const ENTRY_NAME = /^(main|index|app|server|cli|mod|lib)\.[a-z]+$/i;
+const ENTRY_NAME = /^(main|index|app|server|cli|mod|lib|__main__)\.(?!html?$|s?css$)[a-z]+$|^\w+App\.swift$/i;
+
+const SIDE_ROADS = /(^|\/)(fixtures?|examples?|samples?|benchmarks?|scripts?|vendor|third_party|\.[^/]+)\//i;
 
 /** A likely place to begin reading. Shown as an invitation only. */
 function suggestStart(files: readonly FileRecord[]): string | null {
   const readable = files.filter((file) => isRegular(file) && file.sizeBytes > 0 && file.sizeBytes <= 64 * 1024);
   const depth = (file: FileRecord) => file.path.split('/').length;
   const byDepth = (list: FileRecord[]) => list.sort((a, b) => depth(a) - depth(b) || comparePaths(a.path, b.path))[0];
-  const sources = readable.filter((file) => roleOf(file.path) === 'source');
+  const sources = readable.filter((file) => roleOf(file.path) === 'source' && !SIDE_ROADS.test(file.path));
   const pick =
     byDepth(sources.filter((file) => canTravelFrom(file.path) && ENTRY_NAME.test(baseName(file.path)))) ??
     byDepth(sources.filter((file) => ENTRY_NAME.test(baseName(file.path)))) ??

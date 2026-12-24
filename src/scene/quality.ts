@@ -39,10 +39,10 @@ export class QualityGovernor {
 
   /** Returns the new quality when it changes. */
   sample(delta: number): Quality | null {
-    // A single long frame is a stall, not a trend.
-    if (delta > 0.2) return null;
-    this.total += delta;
-    if (++this.frames < WINDOW) return null;
+    // One long frame is a stall, not a trend; a second and a half of them is one.
+    this.total += Math.min(delta, 0.25);
+    this.frames++;
+    if (this.frames < WINDOW && (this.total < 1.5 || this.frames < 5)) return null;
     const mean = this.total / this.frames;
     this.frames = 0;
     this.total = 0;

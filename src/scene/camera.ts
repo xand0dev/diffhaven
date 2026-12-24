@@ -4,6 +4,7 @@ import type { CityLayout, Vec3 } from '../domain/types.ts';
 import type { Clearance } from '../layout/clearance.ts';
 import { pointAlong, type Route } from '../layout/route.ts';
 import { LONG_ROUTE, type Courier } from '../simulation/courier.ts';
+import { seenFov } from './viewpoints.ts';
 
 const PITCH: readonly [number, number] = [0.03, 1.4];
 
@@ -156,8 +157,7 @@ export class CameraRig {
     camera.position.set(eye.x, Math.max(eye.y + this.lift, 1.2), eye.z);
     camera.lookAt(this.current.x, this.current.y, this.current.z);
     camera.aspect = aspect;
-    // Narrow screens see the same width of street, not a narrower one.
-    camera.fov = aspect < 1 ? Math.min(74, this.current.fov * (1 + (1 - aspect) * 0.55)) : this.current.fov;
+    camera.fov = seenFov(this.current.fov, aspect);
     camera.setViewOffset(width, height, this.shift.x * width, this.shift.y * height, width, height);
     camera.updateMatrixWorld();
   }

@@ -1,5 +1,5 @@
 import { poseFrom, type Pose } from '../domain/pose.ts';
-import type { CityLayout, Parcel } from '../domain/types.ts';
+import type { CityLayout, Parcel, Vec3 } from '../domain/types.ts';
 import { QUAY_Y } from '../layout/metrics.ts';
 import type { Route } from '../layout/route.ts';
 
@@ -15,20 +15,51 @@ export function thresholdPose(parcel: Parcel): Pose {
   );
 }
 
+/** Narrow screens see the same width of street, not a narrower one. */
+export const seenFov = (fov: number, aspect: number): number => (aspect < 1 ? Math.min(74, fov * (1 + (1 - aspect) * 0.55)) : fov);
+
+/** Shares of the half screen that the picture may fill: the head of the page needs more room than its foot. */
+const CITY_FRAME = { side: 0.9, top: 0.66, bottom: 0.82 };
+/** A route also leaves room for the buildings at its ends and for its caption. */
+const ROUTE_FRAME = { side: 0.74, top: 0.6, bottom: 0.52 };
+
+/** Steps back and sideways until every point is in the picture and the picture is in balance. */
+function framing(points: readonly Vec3[], yaw: number, pitch: number, aspect: number, frame: typeof CITY_FRAME): Pose {
+  const fov = 40;
+  const tan = Math.tan((seenFov(fov, aspect) * Math.PI) / 360);
+  const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+  let [x, z, distance] = [0, 0, 100];
+  for (const point of points) {
+    x += point.x / points.length;
+    z += point.z / points.length;
+  }
+  for (let round = 0; round < 24; round++) {
+    let [left, right, low, high] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const point of points) {
+      const [dx, dz] = [point.x - x, point.z - z];
+      const near = dx * sin + dz * cos;
+      const depth = Math.max(1, distance - near * Math.cos(pitch) - point.y * Math.sin(pitch));
+      const across = (dx * cos - dz * sin) / (depth * tan * aspect);
+      const up = (point.y * Math.cos(pitch) - near * Math.sin(pitch)) / (depth * tan);
+      [left, right, low, high] = [Math.min(left, across), Math.max(right, across), Math.min(low, up), Math.max(high, up)];
+    }
+    const aside = ((left + right) / 2) * distance * tan * aspect;
+    const ahead = ((low + high - frame.top + frame.bottom) / 2) * ((distance * tan) / Math.sin(pitch));
+    x += (cos * aside - sin * ahead) * 0.7;
+    z += (-sin * aside - cos * ahead) * 0.7;
+    const need = Math.max((right - left) / 2 / frame.side, (high - low) / (frame.top + frame.bottom));
+    distance = Math.max(60, distance * (1 + (need - 1) * 0.8));
+  }
+  return { x, y: 0, z, yaw, pitch, distance, fov };
+}
+
 /** From across the water, high enough to read the plan. */
 export function cityPose(layout: CityLayout, aspect: number): Pose {
-  const { bounds } = layout;
-  const [width, depth] = [bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ];
-  const reach = Math.max(width / Math.min(aspect, 1.7), depth * 1.1, 60);
-  return {
-    x: (bounds.minX + bounds.maxX) / 2,
-    y: 0,
-    z: (bounds.minZ + bounds.maxZ) / 2 + depth * 0.03,
-    yaw: -0.5,
-    pitch: 0.46,
-    distance: reach * 1.02 + 24,
-    fov: 40,
-  };
+  const corners = layout.islands.flatMap(({ rect, parcels }) => {
+    const roof = QUAY_Y + Math.max(0, ...parcels.map((index) => layout.parcels[index]?.height ?? 0));
+    return [rect.minX, rect.maxX].flatMap((x) => [rect.minZ, rect.maxZ].flatMap((z) => [{ x, y: 0, z }, { x, y: roof, z }]));
+  });
+  return framing(corners, -0.5, aspect < 0.8 ? 0.66 : 0.5, aspect, CITY_FRAME);
 }
 
 /** Just above the roofs, with the invited address in the middle distance. */
@@ -56,14 +87,4 @@ export function landingPose(layout: CityLayout, aspect: number): Pose {
 }
 
 /** The travelled route from above. */
-export function routePose(route: Route, aspect: number): Pose {
-  let [minX, maxX, minZ, maxZ] = [Infinity, -Infinity, Infinity, -Infinity];
-  for (const { x, z } of route.points) {
-    minX = Math.min(minX, x);
-    maxX = Math.max(maxX, x);
-    minZ = Math.min(minZ, z);
-    maxZ = Math.max(maxZ, z);
-  }
-  const span = Math.max((maxX - minX) / Math.min(aspect, 1.6), maxZ - minZ, 40);
-  return { x: (minX + maxX) / 2, y: 0, z: (minZ + maxZ) / 2, yaw: -0.25, pitch: 0.98, distance: span * 1.5 + 45, fov: 40 };
-}
+export const routePose = (route: Route, aspect: number): Pose => framing(route.points, -0.25, 0.98, aspect, ROUTE_FRAME);

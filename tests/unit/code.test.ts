@@ -70,6 +70,13 @@ describe('reading a file', () => {
     expect(a.imports[0]?.resolution).toEqual({ status: 'resolved', path: 'src/c.tsx' });
   });
 
+  it('reads JavaScript with Flow annotations', async () => {
+    const document = await read("import type { T } from './b';\nexport function use(x: T, y?: number): T { return (x: any); }", 'src/both.js');
+    expect(document.travel).toBe('supported');
+    expect(document.imports).toHaveLength(1);
+    expect(document.exports.get('use')).toBe(2);
+  });
+
   it('keeps the text whole', async () => {
     const text = "\ufeffconst a = `one\r\n${'two'}`;\r\n\r\n// <b>end</b>\n";
     for (const path of ['src/a.ts', 'a.py', 'a.md', 'a.unknown']) {

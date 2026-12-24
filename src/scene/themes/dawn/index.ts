@@ -1,4 +1,4 @@
-import { Group } from 'three';
+import { Group, MathUtils } from 'three';
 import type { CityTheme } from '../types.ts';
 import { createBuildings } from './buildings.ts';
 import { createDressing } from './dressing.ts';
@@ -20,9 +20,10 @@ export const dawn: CityTheme = {
     const plan = drawPlan(layout, lamps);
     const { bounds } = layout;
     const reach = Math.hypot(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) / 2;
+    const haze = 1 / (Math.min(420, Math.max(110, reach)) * 3.4);
     const shared: SharedUniforms = {
       uTime: { value: 0 },
-      uHaze: { value: 1 / (Math.min(420, Math.max(110, reach)) * 3.4) },
+      uHaze: { value: haze },
       uPlan: { value: plan.texture },
       uPlanRect: { value: plan.rect },
       uSteps: { value: quality.reflectionSteps },
@@ -48,8 +49,10 @@ export const dawn: CityTheme = {
       setSelection: buildings.setSelection,
       setThread: thread.set,
       setPeople: people.set,
-      update({ time, delta, pixelsPerRadian }) {
+      update({ time, delta, eye, pixelsPerRadian }) {
         shared.uTime.value = time;
+        // Mist lies on the water. From above the harbour is seen through less of it.
+        shared.uHaze.value = haze * (1 - 0.62 * MathUtils.smoothstep(eye.y, 18, 120));
         pixels.value = pixelsPerRadian;
         buildings.update(delta, time);
       },

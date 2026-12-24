@@ -24,7 +24,7 @@ export class Labels {
 
   setCity(layout: CityLayout): void {
     this.clear();
-    for (const { rect, label, parcels } of layout.islands) {
+    for (const { rect, label, parcels } of [...layout.islands].sort((a, b) => b.parcels.length - a.parcels.length)) {
       const element = document.createElement('span');
       element.className = 'tag tag--district';
       element.textContent = label === '' ? 'wharf' : label;
@@ -71,16 +71,29 @@ export class Labels {
   }
 
   update(camera: PerspectiveCamera, width: number, height: number, showDistricts: boolean): void {
-    const taken = [...this.signs.values()].map(({ anchor }) => this.projected.copy(anchor).project(camera).clone());
+    const taken = [...this.signs.values()].map(({ element, anchor }) => this.boxOf(element, anchor, camera, width, height));
     for (const { element, anchor } of this.districts) {
-      const at = this.projected.copy(anchor).project(camera);
-      // A district steps back when its name would run into a sign.
-      const crowded = taken.some((sign) => Math.abs(sign.x - at.x) * width < 340 && Math.abs(sign.y - at.y) * height < 96);
       const distance = camera.position.distanceTo(anchor);
-      const visible = showDistricts && !crowded && distance > 55;
-      this.place(element, anchor, camera, width, height, visible ? Math.min(1, (distance - 55) / 40) * 0.85 : 0);
+      let opacity = showDistricts && distance > 55 ? Math.min(1, (distance - 55) / 40) * 0.85 : 0;
+      if (opacity > 0) {
+        // Larger districts come first; a name that would run into another steps back.
+        const box = this.boxOf(element, anchor, camera, width, height);
+        const crowded = taken.some((other) => Math.abs(other.x - box.x) < other.half + box.half && Math.abs(other.y - box.y) < other.tall + box.tall);
+        if (crowded) opacity = 0;
+        else taken.push(box);
+      }
+      this.place(element, anchor, camera, width, height, opacity);
     }
     for (const { element, anchor } of this.signs.values()) this.place(element, anchor, camera, width, height, 1);
+  }
+
+  /** An estimate from the number of letters, because measuring text every frame would force a layout. */
+  private boxOf(element: HTMLElement, anchor: Vector3, camera: PerspectiveCamera, width: number, height: number) {
+    const p = this.projected.copy(anchor).project(camera);
+    const district = element.classList.contains('tag--district');
+    const letters = district ? (element.textContent?.length ?? 0) * 7.3 : (element.firstChild?.textContent?.length ?? 0) * 9.2;
+    const tall = district ? 9 : 36;
+    return { x: ((p.x + 1) / 2) * width, y: ((1 - p.y) / 2) * height - tall, half: letters / 2 + 5, tall };
   }
 
   clear(): void {

@@ -1,6 +1,6 @@
 import { memo, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type { City, OpenFile } from '../app/state.ts';
-import { TRAVEL_EXTENSIONS } from '../domain/roles.ts';
+import { roleOf, TRAVEL_EXTENSIONS } from '../domain/roles.ts';
 import type { ImportEdge, SourceDocument, Token, UnresolvedReason } from '../domain/types.ts';
 import { useController } from './context.ts';
 
@@ -25,6 +25,7 @@ export function SourceView({ city, file, document: source }: Props) {
   const controller = useController();
   const scroller = useRef<HTMLDivElement>(null);
   const { line, scrollTop } = file;
+  const prose = roleOf(file.path) === 'document';
 
   const imports = useMemo(() => {
     const byLine = new Map<number, ImportEdge[]>();
@@ -39,7 +40,9 @@ export function SourceView({ city, file, document: source }: Props) {
   const settle = useEffectEvent(() => {
     const element = scroller.current;
     if (!element) return;
-    element.scrollTop = scrollTop ?? (line ? (line - 1) * lengthOf(element, '--line') - element.clientHeight * 0.3 : 0);
+    // Prose wraps, so the place of its lines has to be measured. Code does not.
+    const top = !line ? 0 : prose ? (element.querySelector<HTMLElement>(`[data-line="${line}"]`)?.offsetTop ?? 0) : (line - 1) * lengthOf(element, '--line');
+    element.scrollTop = scrollTop ?? top - element.clientHeight * 0.3;
     controller.reportScroll(element.scrollTop);
     // Someone who comes back stands again at the import they took.
     const origin = scrollTop === null || !line ? null : element.querySelector<HTMLElement>(`[data-imports-at="${line}"] button`);
@@ -75,7 +78,7 @@ export function SourceView({ city, file, document: source }: Props) {
 
   return (
     <>
-      <div className="source" ref={scroller} tabIndex={0} role="region" aria-label="Source" onClick={onClick}>
+      <div className={prose ? 'source source--prose' : 'source'} ref={scroller} tabIndex={0} role="region" aria-label="Source" onClick={onClick}>
         <div className="source__sheet">
           {chunks.map((lines, index) => (
             <Chunk
@@ -182,7 +185,7 @@ const NAMES = TRAVEL_EXTENSIONS.slice(0, 2).join(', ');
 
 function Footnote({ document: source }: { document: SourceDocument }) {
   const text =
-    source.travel === 'unsupported-language'
+    source.travel === 'unsupported-language' && ['source', 'test'].includes(roleOf(source.path))
       ? `Imports can be followed in JavaScript and TypeScript (${NAMES} and relatives), not in this language yet.`
       : source.travel === 'syntax-error'
         ? 'This file could not be parsed, so its imports are not offered.'
