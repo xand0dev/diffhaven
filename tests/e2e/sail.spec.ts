@@ -25,6 +25,14 @@ test('takes the boat, sails to a file, reads it and returns aboard', async ({ pa
   await expect(page.getByRole('button', { name: 'Take the boat' })).toBeVisible();
 });
 
+test('goes aboard straight from the first screen', async ({ page }) => {
+  await page.goto('./?probe');
+  await page.getByRole('button', { name: 'Take the boat' }).click();
+  await expect(helm(page)).toBeVisible();
+  await expect(page).toHaveURL(/#\/demo\/v1\?sail=1/);
+  await expect(page.getByRole('button', { name: 'Take the boat' })).toHaveCount(0);
+});
+
 test('steers by keys, gives the helm back, and leaves with Escape', async ({ page }) => {
   await page.goto('./?probe#/demo/v1?file=src%2Fsignals%2Flighthouse.ts&sail=1');
   await expect(helm(page)).toBeVisible();

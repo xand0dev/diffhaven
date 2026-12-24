@@ -31,6 +31,12 @@ const controller = new Controller({
 stillness.addEventListener('change', () => controller.setReducedMotion(stillness.matches));
 window.addEventListener('pagehide', () => controller.remember());
 
+// A frame around the whole city or the whole source helps whoever moves by keys, and nobody else.
+window.addEventListener('keydown', ({ key }) => {
+  if (key === 'Tab' || key.startsWith('Arrow')) document.documentElement.dataset.keys = 'on';
+});
+window.addEventListener('pointerdown', () => delete document.documentElement.dataset.keys);
+
 createRoot(element('root')).render(<App controller={controller} sound={new HarbourSound()} />);
 controller.start();
 void raiseCurtain();
@@ -52,6 +58,7 @@ async function raiseCurtain(): Promise<void> {
         onLost: () => controller.loseStage(),
         onReady: () => controller.sceneReady(),
         onVoyage: (report) => controller.reportVoyage(report),
+        onBoard: () => controller.sailDemo(),
       },
     });
     if (query.has('probe')) Object.assign(window, { diffhaven: { probe: () => stage.probe() } });
