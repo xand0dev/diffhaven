@@ -10,4 +10,4 @@ A box is ticked only after its check has run.
 - [x] T306 [US3] Landing, helm, chart, headers, focus · **Checked**: 1440×900 and 390×844 with touch
 - [x] T307 Frame times on the demo, `sindresorhus/ky` and `vitejs/vite` · **Checked**: 7–12 ms median, 13–16 ms p95 on the largest, at most 112 draw calls
 - [x] T308 Browser tests in CI mode, posters and README pictures
-- [ ] T309 Published and checked at the live address
+- [x] T309 Published and checked at the live address · **Checked**: together with 004

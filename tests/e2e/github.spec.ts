@@ -55,11 +55,17 @@ test('releases one city before it draws the next', async ({ page }) => {
     await page.waitForTimeout(1500);
     return (await probe(page)).geometries;
   };
-  const first = await settled('Demo port');
-  await page.goto(`./?probe#/repo/some/project/${COMMIT}`);
-  await settled('some/project');
-  await page.goto('./?probe#/demo/v1');
-  expect(await settled('Demo port')).toBe(first);
+  await settled('Demo port');
+  const back = async () => {
+    await page.goto(`./?probe#/repo/some/project/${COMMIT}`);
+    await settled('some/project');
+    await page.goto('./?probe#/demo/v1');
+    return settled('Demo port');
+  };
+  // Shapes reach the graphics card when they are first seen, and a flight from another city passes more of them than
+  // the first visit does. So the test compares two returns: whatever a city leaves behind would add up.
+  const once = await back();
+  expect(await back()).toBe(once);
 });
 
 test('opens a path with any characters from its link', async ({ page }) => {

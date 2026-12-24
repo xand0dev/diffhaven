@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { readDemoPort } from '../../build/demo-snapshot.ts';
 import type { CityLayout } from '../../src/domain/types.ts';
 import { planCity } from '../../src/layout/index.ts';
 import { pointAlong } from '../../src/layout/route.ts';
@@ -120,6 +121,26 @@ describe('the waterway', () => {
     const [from, to] = [a.berths[0], a.berths.at(-1)];
     if (!from || !to) throw new Error('No berths');
     expect(a.course(from, to)).toEqual(b.course(from, to));
+  });
+
+  it('sends a boat off with open water before the bow', async () => {
+    const demo = planCity((await readDemoPort()).snapshot);
+    for (const layout of [small, many, demo]) {
+      const waterway = new Waterway(layout);
+      const [home] = waterway.berths;
+      if (!home) throw new Error('No berths');
+      const boat = new Boat();
+      const start = waterway.departure(home);
+      expect(Math.hypot(start.x - home.x, start.z - home.z)).toBeLessThan(13);
+      boat.moor(start.x, start.z, start.heading);
+      let hardest = 0;
+      for (let t = 0; t < 4; t += STEP) {
+        boat.step(STEP, { throttle: 1, rudder: 0 }, FLAT, waterway);
+        hardest = Math.max(hardest, boat.bump);
+      }
+      expect(hardest).toBe(0);
+      expect(boat.speed).toBeGreaterThan(6);
+    }
   });
 
   it('lets a helmsman bring the boat to every pier without touching a wall hard', () => {

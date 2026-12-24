@@ -1,6 +1,6 @@
 # Feature Specification: Detail the Harbour
 
-**Feature branch**: `003-detail-the-harbour` · **Created**: 2026-12-24 · **Status**: In review
+**Feature branch**: `003-detail-the-harbour` · **Created**: 2026-12-24 · **Status**: Published
 **Builds on**: [002-sail-the-harbour](../002-sail-the-harbour/spec.md)
 
 ## Why
