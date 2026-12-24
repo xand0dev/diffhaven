@@ -43,8 +43,12 @@ export function Legend({ city, onClose }: { city: City; onClose: () => void }) {
           </div>
         )}
         <div>
-          <dt>People and lit windows</dt>
-          <dd>Simulation. They say nothing about the project.</dd>
+          <dt>Marked water</dt>
+          <dd>Your course to the file you chose</dd>
+        </div>
+        <div>
+          <dt>The rest</dt>
+          <dd>Scenery. People, boats, lit windows, weather and the northern light say nothing about the project.</dd>
         </div>
       </dl>
       <button type="button" className="button button--text" onClick={onClose}>

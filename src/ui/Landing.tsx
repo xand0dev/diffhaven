@@ -41,6 +41,7 @@ const PROBLEMS = {
 
 function AddressForm() {
   const controller = useController();
+  const { scene } = useApp();
   const [address, setAddress] = useState('');
   const [problem, setProblem] = useState<keyof typeof PROBLEMS | null>(null);
 
@@ -80,9 +81,16 @@ function AddressForm() {
           {PROBLEMS[problem]}
         </p>
       )}
-      <button type="button" className="button button--text" onClick={() => controller.openDemo()}>
-        Try the demo
-      </button>
+      <div className="address__demo">
+        {scene === 'ready' && (
+          <button type="button" className="button button--light" onClick={() => controller.sailDemo()}>
+            Take the boat
+          </button>
+        )}
+        <button type="button" className="button button--text" onClick={() => controller.openDemo()}>
+          Try the demo
+        </button>
+      </div>
     </form>
   );
 }

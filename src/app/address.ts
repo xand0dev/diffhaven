@@ -11,17 +11,23 @@ export type Address =
       readonly commitSha: string | null;
       readonly path: string | null;
       readonly line: number | null;
+      /** On the boat; the file, if there is one, is where it goes. */
+      readonly sail?: boolean;
     };
 
 const SHA = /^[0-9a-f]{40}$/i;
 
 export function formatAddress(address: Exclude<Address, { kind: 'invalid' }>): string {
   if (address.kind === 'landing') return '#/';
-  const { ref, commitSha, path, line } = address;
+  const { ref, commitSha, path, line, sail } = address;
   const root = ref.kind === 'demo' ? `demo/${ref.version}` : `repo/${encodeURIComponent(ref.owner)}/${encodeURIComponent(ref.name)}`;
   const pin = ref.kind === 'github' && commitSha ? `/${commitSha}` : '';
-  const query = path === null ? '' : `?file=${encodeURIComponent(path)}${line ? `&line=${line}` : ''}`;
-  return `#/${root}${pin}${query}`;
+  const query = [
+    ...(path === null ? [] : [`file=${encodeURIComponent(path)}`]),
+    ...(path !== null && line ? [`line=${line}`] : []),
+    ...(sail ? ['sail=1'] : []),
+  ].join('&');
+  return `#/${root}${pin}${query && `?${query}`}`;
 }
 
 export function parseAddress(hash: string): Address {
@@ -36,7 +42,8 @@ export function parseAddress(hash: string): Address {
     const query = readQuery(mark < 0 ? '' : text.slice(mark + 1));
     const path = query.get('file') || null;
     const line = Number(query.get('line'));
-    return { kind: 'city', ...target, path, line: path && Number.isSafeInteger(line) && line > 0 ? line : null };
+    const place = { kind: 'city', ...target, path, line: path && Number.isSafeInteger(line) && line > 0 ? line : null } as const;
+    return query.get('sail') === '1' ? { ...place, sail: true } : place;
   } catch {
     return { kind: 'invalid' };
   }

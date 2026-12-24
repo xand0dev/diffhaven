@@ -9,6 +9,8 @@ describe('addresses', () => {
     { kind: 'landing' },
     { kind: 'city', ref: DEMO_REF, commitSha: null, path: 'src/harbor/dispatch.ts', line: 4 },
     { kind: 'city', ref: REF, commitSha: null, path: null, line: null },
+    { kind: 'city', ref: DEMO_REF, commitSha: null, path: null, line: null, sail: true },
+    { kind: 'city', ref: REF, commitSha: COMMIT, path: 'src/a&sail=0.ts', line: null, sail: true },
     ...['a b/c.ts', 'порт/пристань.ts', '100%/#?&=+.ts', '日本/🚢.ts', "it's (1).ts", '%2F.ts'].map(
       (path) => ({ kind: 'city', ref: REF, commitSha: COMMIT, path, line: 12 }) as const,
     ),

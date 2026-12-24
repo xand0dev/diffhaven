@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Controller } from '../app/controller.ts';
 import type { AppState } from '../app/state.ts';
 import { baseName } from '../domain/paths.ts';
 import { refLabel } from '../domain/repo-ref.ts';
+import type { HarbourSound } from '../sound/harbour.ts';
 import { ControllerContext, useApp, useController } from './context.ts';
 import { FolderBrowser } from './FolderBrowser.tsx';
 import { GroupList } from './GroupList.tsx';
@@ -11,11 +12,28 @@ import { Inspector } from './Inspector.tsx';
 import { Landing } from './Landing.tsx';
 import { NoticeLine } from './Notices.tsx';
 import { SEARCH_ID } from './Search.tsx';
+import { SoundContext } from './sound.ts';
 
-export function App({ controller }: { controller: Controller }) {
+export function App({ controller, sound }: { controller: Controller; sound: HarbourSound }) {
+  const [heard, setHeard] = useState(false);
+  const toggle = useCallback(() => {
+    sound.play(!sound.playing);
+    setHeard(sound.playing);
+  }, [sound]);
+  useEffect(() => {
+    const listen = () => {
+      const { mood, voyage } = controller.store.get();
+      const report = voyage?.report;
+      sound.set({ rain: mood === 'rain', dawn: mood === 'dawn', knots: report?.knots ?? 0, power: report?.power ?? 0, aboard: voyage !== null });
+    };
+    listen();
+    return controller.store.subscribe(listen);
+  }, [controller, sound]);
   return (
     <ControllerContext value={controller}>
-      <Shell />
+      <SoundContext value={[heard, toggle]}>
+        <Shell />
+      </SoundContext>
     </ControllerContext>
   );
 }
@@ -23,7 +41,7 @@ export function App({ controller }: { controller: Controller }) {
 function Shell() {
   const app = useApp();
   const controller = useController();
-  const { phase, scene, file, panel, city, group } = app;
+  const { phase, scene, file, panel, city, group, voyage } = app;
   const open = panel && file !== null;
 
   useEffect(() => {
@@ -31,6 +49,7 @@ function Shell() {
     dataset.scene = scene;
     dataset.phase = phase;
     dataset.panel = open ? 'open' : 'closed';
+    dataset.voyage = voyage ? 'on' : 'off';
     document.title = titleOf(app);
   });
 
@@ -65,7 +84,7 @@ function Shell() {
           <Hud city={city} />
           <main>
             {scene === 'absent' && <FolderBrowser city={city} />}
-            {group && !open && <GroupList label={group.label} paths={group.paths} />}
+            {group && !open && <GroupList {...group} />}
             {open && <Inspector key={file.path} city={city} file={file} />}
           </main>
         </>
@@ -86,8 +105,12 @@ function titleOf({ phase, city, file }: AppState): string {
   return file ? `${baseName(file.path)} · ${project} · Diffhaven` : `${project} · Diffhaven`;
 }
 
-function announce({ motion, file, panel, journey, routeView, phase, city }: AppState): string {
+function announce({ motion, file, panel, journey, routeView, phase, city, voyage }: AppState): string {
   if (phase !== 'city' || !city) return '';
+  if (voyage) {
+    if (voyage.to === null) return 'You have the helm. The way is open.';
+    return voyage.report?.course === 'arrived' ? `Arrived at the pier of ${voyage.to}` : `Sailing to ${voyage.to}`;
+  }
   if (motion === 'transit' && journey) return `Following the import to ${journey.to}`;
   if (motion === 'paused') return 'Paused. You have the camera.';
   if (routeView && journey) return `Route from ${journey.from} to ${journey.to}`;

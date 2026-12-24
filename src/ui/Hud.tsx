@@ -4,13 +4,15 @@ import { baseName } from '../domain/paths.ts';
 import { githubRepoUrl } from '../domain/links.ts';
 import { refLabel } from '../domain/repo-ref.ts';
 import { useApp, useController } from './context.ts';
+import { Atmosphere } from './Atmosphere.tsx';
+import { Helm } from './Helm.tsx';
 import { Legend } from './Legend.tsx';
 import { PartialTree } from './PartialTree.tsx';
 import { Search } from './Search.tsx';
 
 export function Hud({ city }: { city: City }) {
   const controller = useController();
-  const { file, panel, motion, scene, routeView } = useApp();
+  const { file, panel, motion, scene, routeView, voyage } = useApp();
   const [legend, setLegend] = useState(false);
   const { snapshot } = city;
   const link = githubRepoUrl(snapshot);
@@ -39,14 +41,20 @@ export function Hud({ city }: { city: City }) {
         <Search city={city} />
       </header>
 
-      {!snapshot.complete && !panel && !moving && <PartialTree snapshot={snapshot} />}
+      {voyage && <Helm voyage={voyage} />}
+      {!snapshot.complete && !panel && !moving && !voyage && <PartialTree snapshot={snapshot} />}
       {(moving || routeView) && <JourneyBar />}
 
-      {!moving && !(panel && file) && (
+      {!moving && !(panel && file) && !voyage && (
         <footer className="tools">
           {(file || routeView) && (
             <button type="button" className="button button--quiet" onClick={() => controller.back()}>
               Back
+            </button>
+          )}
+          {scene === 'ready' && (
+            <button type="button" className="button button--light" onClick={() => controller.takeBoat()}>
+              Take the boat
             </button>
           )}
           {scene !== 'absent' && (
@@ -57,6 +65,7 @@ export function Hud({ city }: { city: City }) {
           <button type="button" className="button button--quiet" aria-expanded={legend} onClick={() => setLegend(!legend)}>
             Legend
           </button>
+          {scene !== 'absent' && <Atmosphere />}
           {legend && <Legend city={city} onClose={() => setLegend(false)} />}
         </footer>
       )}
