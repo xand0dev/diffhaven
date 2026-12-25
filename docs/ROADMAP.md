@@ -1,10 +1,7 @@
 # Roadmap
 
-Built so far: [the city](../specs/001-follow-import-city/spec.md), [the boat](../specs/002-sail-the-harbour/spec.md),
-[the detail](../specs/003-detail-the-harbour/spec.md), [the water](../specs/004-real-water/spec.md),
-[the blocks](../specs/005-rebuild-in-blocks/spec.md), [the pull request map](../specs/006-pull-request-map/spec.md),
-[Sicily](../specs/008-sicily-by-day/spec.md), and a badge that leads into the project's own city. The [status](STATUS.md) says what is
-live. Everything below is open. "Requests" counts GitHub API calls.
+The project is frozen at version 1.0. This is a list of what was considered, in case work goes on; nobody is building it now. What
+exists is described in [specs](../specs), and what is known to work in the [status](STATUS.md). "Requests" counts GitHub API calls.
 
 ## P0, most useful next
 

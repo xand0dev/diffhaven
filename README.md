@@ -10,7 +10,7 @@ Diffhaven draws a public GitHub repository as a 3D city in the browser. A folder
 
 It can also map a pull request. For JavaScript and TypeScript it finds the files that import something the pull request changed but are not part of it, and lists them with line numbers.
 
-Open it at **[xand0dev.github.io/diffhaven](https://xand0dev.github.io/diffhaven/)**, or start with the [demo project](https://xand0dev.github.io/diffhaven/#/demo/v1), which is bundled with the page. There is no install and no account.
+Open it at **[xand0dev.github.io/diffhaven](https://xand0dev.github.io/diffhaven/)**, or start with the [demo project](https://xand0dev.github.io/diffhaven/#/demo/v1), which is bundled with the page. There is no install and no account. The [guide](https://xand0dev.github.io/diffhaven/guide/) explains it with pictures.
 
 ## Open a repository
 
@@ -60,7 +60,7 @@ People, boats, weather, lit windows, cranes and towers on squares are decoration
 - A city has at most 1,200 buildings, 350 on a phone. The smallest files share one, and search still finds them.
 - Files over 128 KB and binary files are linked to GitHub.
 - It needs WebGL2 and is slow without a graphics card. Without WebGL2 you get the folders, search and source as text.
-- Tested in Chromium only, on one laptop. Reports from Safari, Firefox and real phones are welcome in the [issues](https://github.com/xand0dev/diffhaven/issues). If it is slow, open it with `?stats` before the `#` and add the numbers it shows.
+- Tested on one laptop, in Chromium, Firefox and WebKit (the engine of Safari), and on one phone, a Poco X8 Pro. If something is wrong elsewhere, please open an [issue](https://github.com/xand0dev/diffhaven/issues). If it is slow, open the page with `?stats` before the `#` and add the numbers it shows.
 
 The page has no server and no tracking. It talks to `api.github.com` and `raw.githubusercontent.com`, and a content security policy blocks everything else.
 
@@ -77,6 +77,8 @@ npm run e2e        # browser tests against the production build
 ```
 
 `src/code` reads imports and compares pull requests, `src/layout` turns the file tree into a city plan, `src/scene` draws it with Three.js, and `src/ui` is React. To add a language, start with [`facts.ts`](src/code/facts.ts) and [`resolve.ts`](src/code/resolve.ts). The [specs](specs) describe each feature, and [docs/STATUS.md](docs/STATUS.md) says what has been checked.
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says what a change needs.
 
 A badge that links to the city of your own repository:
 

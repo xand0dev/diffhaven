@@ -1,6 +1,6 @@
 # Feature Specification: Phones
 
-**Status**: Implemented, waiting for numbers from real devices · **Date**: 2026-12-25
+**Status**: Released · **Date**: 2026-12-25
 
 ## Why
 
@@ -17,4 +17,4 @@ On a Poco X8 Pro, a fast phone (Mali-G720, 120 Hz), the page stutters badly. Few
 
 ## Success criteria
 
-- **SC-1201** 60 frames a second aboard on the phone of the report. **Not measured yet.**
+- **SC-1201** 60 frames a second aboard on the phone of the report. Reported by its owner; a weaker laptop has not been tried.
