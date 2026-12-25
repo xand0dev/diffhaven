@@ -53,7 +53,10 @@ test('releases one city before it draws the next', async ({ page }) => {
   const settled = async (name: string) => {
     await expect(page.locator('.hud__project')).toHaveText(name);
     await expect(search).toBeVisible();
+    // Shapes reach the graphics card when they are first seen, and a slow machine needs seconds to look around.
+    const { frames } = await probe(page);
     await page.waitForTimeout(1500);
+    await expect.poll(async () => (await probe(page)).frames).toBeGreaterThan(frames + 20);
     return (await probe(page)).geometries;
   };
   await settled('Demo port');
@@ -63,8 +66,8 @@ test('releases one city before it draws the next', async ({ page }) => {
     await page.goto('./?probe#/demo/v1');
     return settled('Demo port');
   };
-  // Shapes reach the graphics card when they are first seen, so one count depends on what the camera happened to pass:
-  // a shape more or less. Whatever a city leaves behind adds up instead: two returns are four cities.
+  // One count may still differ by a shape or two that the camera happened to pass. Whatever a city leaves behind adds up
+  // instead: two returns are four cities.
   const once = await back();
   await back();
   expect(await back()).toBeLessThan(once + 3);
