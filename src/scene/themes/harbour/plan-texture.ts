@@ -16,8 +16,8 @@ const LIT_SHARE: Readonly<Record<BuildingKind, number>> = {
   group: 0.26,
 };
 
-/** Draws the city plan once into a small texture that reflections can walk over. */
-export function drawPlan(layout: CityLayout, lamps: readonly Spot[]): { texture: DataTexture; rect: Vector4 } {
+/** Draws the city plan once into a small texture that reflections can walk over. `reach` is the radius of the light of a lamp. */
+export function drawPlan(layout: CityLayout, lamps: readonly Spot[], reach = LAMP_REACH): { texture: DataTexture; rect: Vector4 } {
   const { bounds } = layout;
   const width = bounds.maxX - bounds.minX + 2 * MARGIN;
   const depth = bounds.maxZ - bounds.minZ + 2 * MARGIN;
@@ -49,9 +49,9 @@ export function drawPlan(layout: CityLayout, lamps: readonly Spot[]): { texture:
     });
   }
   for (const lamp of lamps) {
-    for (let r = row(lamp.z - LAMP_REACH); r <= row(lamp.z + LAMP_REACH); r++) {
-      for (let c = column(lamp.x - LAMP_REACH); c <= column(lamp.x + LAMP_REACH); c++) {
-        const away = Math.hypot(left + (c / size) * width - lamp.x, top + (r / size) * depth - lamp.z) / LAMP_REACH;
+    for (let r = row(lamp.z - reach); r <= row(lamp.z + reach); r++) {
+      for (let c = column(lamp.x - reach); c <= column(lamp.x + reach); c++) {
+        const away = Math.hypot(left + (c / size) * width - lamp.x, top + (r / size) * depth - lamp.z) / reach;
         const i = (r * size + c) * 4 + 2;
         data[i] = Math.max(data[i] ?? 0, 255 * Math.max(0, 1 - away) ** 1.5);
       }

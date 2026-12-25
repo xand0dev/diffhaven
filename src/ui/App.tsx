@@ -12,6 +12,7 @@ import { Hud } from './Hud.tsx';
 import { Inspector } from './Inspector.tsx';
 import { Landing } from './Landing.tsx';
 import { NoticeLine } from './Notices.tsx';
+import { savePhoto } from './photo.ts';
 import { SEARCH_ID } from './Search.tsx';
 import { SoundContext } from './sound.ts';
 
@@ -63,6 +64,8 @@ function Shell() {
       if (event.key === 'Escape' && controller.store.get().phase !== 'landing') {
         event.preventDefault();
         controller.back();
+      } else if (event.key.toLowerCase() === 'p' && !typing && !event.repeat) {
+        void savePhoto(controller);
       } else if (event.key === '/' && !typing) {
         const field = document.getElementById(SEARCH_ID);
         if (field) event.preventDefault();

@@ -8,13 +8,13 @@ import { Courier } from '../simulation/courier.ts';
 import { createPeople, PERSON, type PeopleBuffer } from '../simulation/people.ts';
 import { Residents } from '../simulation/residents.ts';
 import { Voyage } from '../simulation/voyage.ts';
-import { CameraRig, chasePose } from './camera.ts';
+import { CameraRig } from './camera.ts';
 import { listen } from './input.ts';
 import { Labels } from './labels.ts';
 import { Look } from './look.ts';
 import { Picture } from './picture.ts';
 import type { Emphasis, Stage, StageEvents, VoyageReport } from './port.ts';
-import { CROWD, QualityGovernor } from './quality.ts';
+import { CROWD, drawnRatio, QualityGovernor } from './quality.ts';
 import { bringTheme, themeNamed } from './themes/index.ts';
 import type { BoatView, CourseState, Mood, SelectionState } from './themes/types.ts';
 import { answerPose, cityPose, invitationPose, landingAnchor, landingPose, routePose, thresholdPose } from './viewpoints.ts';
@@ -39,6 +39,9 @@ export interface StageOptions {
   readonly events: StageEvents;
 }
 
+/** Pixels along the longer side of a photo. */
+const POSTER = 3840;
+
 function isSoftware(renderer: WebGLRenderer): boolean {
   const context = renderer.getContext();
   const info = context.getExtension('WEBGL_debug_renderer_info');
@@ -60,7 +63,8 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
   const scene = new Scene();
   const camera = new PerspectiveCamera(40, 1, 0.4, 5200);
   const rig = new CameraRig(camera);
-  const governor = new QualityGovernor(compact, isSoftware(renderer));
+  const software = isSoftware(renderer);
+  const governor = new QualityGovernor(compact, software);
   const labels = new Labels(labelHost, (parcel) => events.onPick(parcel), () => events.onBoard());
   const people: PeopleBuffer = createPeople(CROWD + 1);
   const clock = new FixedClock();
@@ -93,6 +97,8 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
   let offered = false;
   let size = { width: 1, height: 1 };
   let calls = 0;
+  /** Those who wait for the next picture as a file. */
+  let sitters: ((photo: Blob | null) => void)[] = [];
   let triangles = 0;
 
   const aspect = () => size.width / size.height;
@@ -105,10 +111,23 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
     fits = false;
   }
 
-  function fit(): void {
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, governor.quality.pixelRatio));
-    renderer.setSize(size.width, size.height, false);
-    picture.resize(canvas.width, canvas.height, governor.quality);
+  /** Pixels drawn for one pixel of the page. */
+  let ratio = 1;
+
+  /**
+   * The canvas keeps every pixel of the screen whatever the quality is, so that the picture and not the browser decides how it is enlarged.
+   * Only a processor that draws by itself has no time for that.
+   */
+  function fit(photo?: number): void {
+    const { width, height } = size;
+    const screen = window.devicePixelRatio || 1;
+    ratio = photo ?? (software ? governor.scale * 2 : drawnRatio(width, height, screen, governor.scale));
+    const shown = photo ?? (software ? ratio : Math.min(2, screen));
+    if (renderer.getPixelRatio() !== shown || canvas.width !== Math.floor(width * shown) || canvas.height !== Math.floor(height * shown)) {
+      renderer.setPixelRatio(shown);
+      renderer.setSize(width, height, false);
+    }
+    picture.resize(Math.max(1, Math.round(width * ratio)), Math.max(1, Math.round(height * ratio)), governor.quality);
     fits = true;
   }
 
@@ -127,7 +146,8 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
     const delta = previous === 0 ? 1 / 60 : Math.min(0.25, (now - previous) / 1000);
     previous = now;
     if (!city) return;
-    if (!fits) fit();
+    if (sitters.length > 0) fit(posterRatio());
+    else if (!fits) fit();
     const { voyage } = city;
     const moving = !still || aboard;
     if (moving) time += delta;
@@ -159,11 +179,12 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
       time,
       delta,
       eye: camera.position,
-      pixelsPerRadian: (size.height * renderer.getPixelRatio()) / ((camera.fov * Math.PI) / 180),
+      pixelsPerRadian: (size.height * ratio) / ((camera.fov * Math.PI) / 180),
     });
     renderer.info.reset();
-    city.theme.prepare({ renderer, scene, camera, width: canvas.width, height: canvas.height });
+    city.theme.prepare({ renderer, scene, camera, width: picture.canvas.width, height: picture.canvas.height });
     picture.render(scene, camera, city.theme.exposure, still ? 0 : time);
+    if (sitters.length > 0) develop();
     if (aboard) report(voyage, delta);
     calls = renderer.info.render.calls;
     triangles = renderer.info.render.triangles;
@@ -175,10 +196,25 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
       events.onReady();
     }
     // Two looks at once are slow for a few seconds, and that says nothing about the next minute.
-    if (!city.theme.changing && governor.sample(delta)) {
-      city.theme.setQuality(governor.quality);
-      fits = false;
+    if (fits && !city.theme.changing) {
+      const { quality } = governor;
+      if (governor.sample(delta)) fits = false;
+      if (governor.quality !== quality) city.theme.setQuality(governor.quality);
     }
+  }
+
+  /** Wide enough for a large screen. A phone gives as much as its own screen can show. */
+  function posterRatio(): number {
+    const now = Math.min(2, window.devicePixelRatio || 1);
+    return compact ? Math.max(now, Math.min(3, window.devicePixelRatio || 1)) : Math.max(now, Math.min(POSTER, renderer.capabilities.maxTextureSize) / Math.max(size.width, size.height));
+  }
+
+  /** Must run right after a drawing: the canvas is empty again as soon as the browser has shown it. */
+  function develop(): void {
+    const waiting = sitters;
+    sitters = [];
+    canvas.toBlob((photo) => waiting.forEach((take) => take(photo)), 'image/png');
+    fits = false;
   }
 
   /** Hands the boat and its course to the theme. */
@@ -453,7 +489,7 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
       if (cut || still) {
         embark();
       } else {
-        rig.fly(chasePose(boat), embark, 0.8);
+        rig.fly(rig.boarding(boat), embark, 0.8);
       }
     },
 
@@ -494,6 +530,7 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
       city?.theme.setThread(null);
     },
 
+    photograph: () => new Promise((resolve) => (city && request !== 0 ? sitters.push(resolve) : resolve(null))),
     pose: () => rig.settledPose,
     setInsets(right, bottom) {
       const changed = insets[0] !== right || insets[1] !== bottom;
@@ -518,13 +555,14 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
       geometries: renderer.info.memory.geometries,
       textures: renderer.info.memory.textures,
       tier: governor.quality.tier,
-      pixelRatio: renderer.getPixelRatio(),
+      pixelRatio: ratio,
       frames,
       changing: city?.theme.changing ?? false,
     }),
 
     dispose() {
       halt();
+      for (const take of sitters) take(null);
       unlisten();
       listeners.abort();
       observer.disconnect();

@@ -211,6 +211,7 @@ function mix(a: Exposure, b: Exposure, t: number): Exposure {
     brightness: between(a.brightness, b.brightness),
     glow: between(a.glow, b.glow),
     vignette: between(a.vignette, b.vignette),
+    contrast: between(a.contrast, b.contrast),
     shadows: [between(a.shadows[0], b.shadows[0]), between(a.shadows[1], b.shadows[1]), between(a.shadows[2], b.shadows[2])],
   };
 }

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { HOURS, type Look, type Mood } from '../app/state.ts';
 import { useApp, useController } from './context.ts';
+import { savePhoto } from './photo.ts';
 import { useSound } from './sound.ts';
 
 const MOODS: Readonly<Record<Mood, readonly [string, ReactNode]>> = {
@@ -40,6 +41,9 @@ export function Atmosphere() {
       })}
       <button type="button" className="icon" title={`${now}. Change to ${later}`} aria-label={`Weather: ${now}. Change to ${later}`} onClick={() => controller.setMood(next)}>
         <svg viewBox="0 0 18 18" aria-hidden="true">{picture}</svg>
+      </button>
+      <button type="button" className="icon icon--photo" title="Save a photo (P)" aria-label="Save a photo" onClick={() => void savePhoto(controller)}>
+        <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2.4 5.6h2.9l1.3-2h4.8l1.3 2h2.9v9H2.4v-9ZM11.8 9.9a2.8 2.8 0 1 1-5.6 0 2.8 2.8 0 0 1 5.6 0Z" /></svg>
       </button>
       <button type="button" className="icon" title={sound ? 'Sound is on' : 'Sound is off'} aria-label="Sound of the harbour" aria-pressed={sound} onClick={toggle}>
         <svg viewBox="0 0 18 18" aria-hidden="true">

@@ -65,6 +65,7 @@ class FakeStage implements Stage {
   engageAutopilot = () => undefined;
   hurry = () => undefined;
   setMood = () => undefined;
+  photograph = () => Promise.resolve(new Blob(['photo']));
   looks: string[] = [];
   bringLook: Stage['bringLook'] = () => Promise.resolve();
   setLook = (look: string, mood: string) => void this.looks.push(`${look} ${mood}`);
@@ -117,6 +118,13 @@ describe('Controller', () => {
     held = false;
     loads = [];
     read = async (path) => ({ kind: 'text', text: FILES[path] ?? '' });
+  });
+
+  it('names a photo after the project, the look and the hour', async () => {
+    const app = open();
+    await vi.waitFor(() => expect(app.store.get().phase).toBe('city'));
+    app.setMood('rain');
+    expect((await app.photograph())?.name).toBe('diffhaven-project-harbour-rain.png');
   });
 
   it('answers who uses a file on the whole city, and re-reads the open file with what it learned', async () => {

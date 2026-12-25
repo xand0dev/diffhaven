@@ -110,7 +110,7 @@ Three frames lead the work. *Panorama*: low over dark water, quay in front, sky 
 height, façades on both sides, a person for scale. *Threshold*: an entrance with its seam open beside the source panel.
 The shared shading model, reflections and quality ladder are described in [research.md](research.md) R5.
 
-Quality falls in this order: reflection steps, crowd density, pixel ratio. Selection and the thread never degrade.
+Quality falls in this order: pixels, reflections, crowd density (see [010](../010-any-frame/plan.md)). Selection and the thread never degrade.
 
 ## Budgets
 

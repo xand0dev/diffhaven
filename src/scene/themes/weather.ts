@@ -89,6 +89,7 @@ export class Hour<W extends Weather> {
     const then = wanted.exposure;
     this.exposure = {
       brightness: near(was.brightness, then.brightness), glow: near(was.glow, then.glow), vignette: near(was.vignette, then.vignette),
+      contrast: near(was.contrast, then.contrast),
       shadows: [near(was.shadows[0], then.shadows[0]), near(was.shadows[1], then.shadows[1]), near(was.shadows[2], then.shadows[2])],
     };
   }

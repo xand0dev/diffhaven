@@ -81,6 +81,8 @@ export interface Stage {
   bringLook(look: string): Promise<void>;
   /** Rebuilds the whole city in another look at one of its hours, from the boat or from where the visitor stands. */
   setLook(look: string, mood: Mood): void;
+  /** The next picture, larger than the screen where the device can take it, without the interface. `null` when there is none. */
+  photograph(): Promise<Blob | null>;
   pose(): Pose;
   /** Shares of the viewport covered by the interface on the right and at the bottom. */
   setInsets(right: number, bottom: number): void;

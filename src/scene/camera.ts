@@ -4,9 +4,12 @@ import type { CityLayout, Vec3 } from '../domain/types.ts';
 import type { Clearance } from '../layout/clearance.ts';
 import { pointAlong, type Route } from '../layout/route.ts';
 import { LONG_ROUTE, type Courier } from '../simulation/courier.ts';
+import { boardingPose, Operator } from './operator.ts';
 import type { BoatView } from './themes/types.ts';
 import { seenFov } from './viewpoints.ts';
 
+/** Share of the height by which the boat stands below the middle: the sky is half of the picture. */
+const LOW = -0.07;
 const PITCH: readonly [number, number] = [0.03, 1.4];
 
 type Motion =
@@ -28,21 +31,7 @@ type Motion =
       readonly rail: Rail;
       readonly done: () => void;
     }
-  | { readonly kind: 'chase'; readonly boat: Readonly<BoatView>; readonly gaze: Gaze };
-
-/** Where the visitor looks from while the boat goes its way. */
-interface Gaze {
-  /** Direction of the hull, followed with a delay. */
-  course: number;
-  yaw: number;
-  pitch: number;
-  distance: number;
-  /** Seconds since the hand last turned the view. */
-  idle: number;
-  speed: number;
-  /** Bearing of the building the boat has come for, once it lies at the pier. */
-  sight: number | null;
-}
+  | { readonly kind: 'chase'; readonly operator: Operator };
 
 /** One camera, one pose. Flights and following write the same pose that a drag of the hand changes. */
 export class CameraRig {
@@ -55,6 +44,8 @@ export class CameraRig {
   private wanted: Pose = this.current;
   private insets = { right: 0, bottom: 0 };
   private shift = { x: 0, y: 0 };
+  /** Where aboard the boat stands in the picture; the shift above only makes room for panels. */
+  private frame = { x: 0, y: 0 };
   private paused: Motion | null = null;
   /** Height added where the visitor steers the eye into a building. It grows and fades instead of jumping. */
   private lift = 0;
@@ -90,6 +81,7 @@ export class CameraRig {
     this.current = pose;
     this.wanted = pose;
     this.lift = 0;
+    this.frame = { x: 0, y: 0 };
     this.shift = { x: this.insets.right / 2, y: this.insets.bottom / 2 };
   }
 
@@ -115,21 +107,24 @@ export class CameraRig {
     this.motion = { kind: 'follow', from, to, courier, rail: layRail(courier.route, courier.distance, eyeOf(from), eyeOf(to), this.clearance), done };
   }
 
+  /** Where `chase` starts. */
+  boarding(boat: Readonly<BoatView>): Pose {
+    return boardingPose(boat, this.clearance, this.camera.aspect);
+  }
+
   /** Stays behind the boat until something else is asked of the camera. */
   chase(boat: Readonly<BoatView>): void {
     this.paused = null;
-    this.motion = { kind: 'chase', boat, gaze: { ...CHASE, course: boat.heading, idle: 9, speed: boat.speed, sight: null } };
+    this.motion = { kind: 'chase', operator: new Operator(boat, this.clearance, this.camera.aspect) };
   }
 
   /** At the pier the view turns from the way to its end, unless the visitor looks elsewhere. `cut` skips the turn. */
   sight(bearing: number | null, cut: boolean): void {
-    if (this.motion.kind !== 'chase' || (this.motion.gaze.sight === null) === (bearing === null)) return;
-    const { gaze, boat } = this.motion;
-    gaze.sight = bearing;
-    if (cut && bearing !== null) {
-      gaze.course = boat.heading;
-      gaze.yaw = wrap(bearing - gaze.course);
-    }
+    if (this.motion.kind !== 'chase') return;
+    const { operator } = this.motion;
+    if ((operator.sight === null) === (bearing === null)) return;
+    operator.sight = bearing;
+    if (cut) operator.face();
   }
 
   /** Stops the autopilot where it is. The journey can be resumed from the new viewpoint. */
@@ -150,10 +145,7 @@ export class CameraRig {
 
   turn(yaw: number, pitch: number): void {
     if (this.motion.kind === 'chase') {
-      const { gaze } = this.motion;
-      gaze.yaw += yaw;
-      gaze.pitch = clamp(gaze.pitch + pitch, 0.045, 1.1);
-      gaze.idle = 0;
+      this.motion.operator.turn(yaw, pitch);
       return;
     }
     this.wanted = { ...this.wanted, yaw: this.wanted.yaw + yaw, pitch: clamp(this.wanted.pitch + pitch, ...PITCH) };
@@ -161,7 +153,7 @@ export class CameraRig {
 
   zoom(factor: number): void {
     if (this.motion.kind === 'chase') {
-      this.motion.gaze.distance = clamp(this.motion.gaze.distance * factor, 6.5, 70);
+      this.motion.operator.zoom(factor);
       return;
     }
     this.wanted = { ...this.wanted, distance: clamp(this.wanted.distance * factor, 7, this.reach() * 2.4) };
@@ -183,12 +175,18 @@ export class CameraRig {
 
   update(delta: number, aspect: number, width: number, height: number): void {
     const { motion } = this;
+    let frame = { x: 0, y: 0 };
     if (motion.kind === 'free') this.glide(delta);
     else if (motion.kind === 'flight') this.advanceFlight(motion, delta);
-    else if (motion.kind === 'chase') this.advanceChase(motion, delta);
-    else this.advanceFollow(motion, delta);
+    else if (motion.kind === 'chase') {
+      const shot = motion.operator.step(delta, aspect);
+      this.current = this.wanted = shot.pose;
+      frame = { x: shot.aside, y: LOW * (aspect < 0.8 ? 0.5 : 1) };
+    } else this.advanceFollow(motion, delta);
 
     const ease = 1 - Math.exp(-delta * 4.5);
+    this.frame.x += (frame.x - this.frame.x) * ease;
+    this.frame.y += (frame.y - this.frame.y) * (1 - Math.exp(-delta * 1.4));
     this.shift.x += (this.insets.right / 2 - this.shift.x) * ease;
     this.shift.y += (this.insets.bottom / 2 - this.shift.y) * ease;
 
@@ -201,7 +199,7 @@ export class CameraRig {
     camera.lookAt(this.current.x, this.current.y, this.current.z);
     camera.aspect = aspect;
     camera.fov = seenFov(this.current.fov, aspect);
-    camera.setViewOffset(width, height, this.shift.x * width, this.shift.y * height, width, height);
+    camera.setViewOffset(width, height, (this.shift.x + this.frame.x) * width, (this.shift.y + this.frame.y) * height, width, height);
     camera.updateMatrixWorld();
   }
 
@@ -248,33 +246,6 @@ export class CameraRig {
     const fov = motion.from.fov + (50 - motion.from.fov) * start;
     this.current = poseFrom(eye, target, fov + (motion.to.fov - fov) * end);
     if (courier.arrived) this.arrive(motion.to, motion.done);
-  }
-
-  private advanceChase({ boat, gaze }: Extract<Motion, { kind: 'chase' }>, delta: number): void {
-    gaze.idle += delta;
-    gaze.speed += (boat.speed - gaze.speed) * (1 - Math.exp(-delta * 1.6));
-    gaze.course += wrap(boat.heading - gaze.course) * (1 - Math.exp(-delta * 1.9));
-    // Under way the view returns behind the boat; at rest it stays where the visitor left it.
-    if (gaze.idle > 2.4 && Math.abs(boat.speed) > 1.5) {
-      const ease = 1 - Math.exp(-delta * 1.3);
-      gaze.yaw += (Math.round(gaze.yaw / (2 * Math.PI)) * 2 * Math.PI - gaze.yaw) * ease;
-      gaze.pitch += (CHASE.pitch - gaze.pitch) * ease;
-    } else if (gaze.idle > 2.4 && gaze.sight !== null) {
-      gaze.yaw += wrap(gaze.sight - gaze.course - gaze.yaw) * (1 - Math.exp(-delta * 1.1));
-    }
-    const pose = chasePose(boat, this.camera.aspect < 0.8 ? { ...gaze, distance: gaze.distance * 0.92 } : gaze);
-    this.current = this.freeSight(pose);
-    this.wanted = this.current;
-  }
-
-  /** Comes closer when a building or a quay stands between the eye and the boat. */
-  private freeSight(pose: Pose): Pose {
-    const eye = eyeOf(pose);
-    for (let i = 3; i <= 14; i++) {
-      const at = mixPoint(pose, eye, i / 14);
-      if ((this.clearance?.roofAt(at.x, at.z, 1.2) ?? 0) > at.y) return { ...pose, distance: Math.max(4.5, (pose.distance * (i - 1)) / 14) };
-    }
-    return pose;
   }
 
   private arrive(pose: Pose, done: () => void): void {
@@ -358,26 +329,8 @@ function followView(route: Route, distance: number, rail: Rail, clearance: Clear
   };
 }
 
-const CHASE = { yaw: 0, pitch: 0.2, distance: 15.5 };
-
-/** Behind the stern and a little above the head of the person at the wheel; speed opens the view. */
-export function chasePose(boat: Readonly<BoatView>, gaze: Pick<Gaze, 'course' | 'yaw' | 'pitch' | 'distance' | 'speed'> = { ...CHASE, course: boat.heading, speed: 0 }): Pose {
-  const lead = 1.4 + Math.max(0, gaze.speed) * 0.06;
-  return {
-    x: boat.x + Math.sin(boat.heading) * lead * Math.cos(gaze.yaw),
-    y: 1.75 + boat.y * 0.5,
-    z: boat.z + Math.cos(boat.heading) * lead * Math.cos(gaze.yaw),
-    yaw: gaze.course + Math.PI + gaze.yaw,
-    pitch: gaze.pitch,
-    distance: gaze.distance + Math.max(0, gaze.speed) * 0.22,
-    fov: 50 + Math.min(14, Math.max(0, gaze.speed)) * 0.75,
-  };
-}
-
 /** Flights rise before they travel and land after they have arrived above the place. */
 const arc = (t: number): number => Math.sin(Math.PI * t) ** 1.2;
-/** The same angle between -π and π. */
-const wrap = (angle: number): number => Math.atan2(Math.sin(angle), Math.cos(angle));
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 const smoother = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 const mixPoint = (a: Vec3, b: Vec3, t: number): Vec3 => ({

@@ -26,7 +26,7 @@ const WORDS: Readonly<Record<Look, Words>> = {
     path: 'Line of red cubes',
     changed: 'Red top',
     course: 'Marked water',
-    scenery: 'Walking cubes, falling digits, digits on walls, waves and weather',
+    scenery: 'Walking cubes, falling digits, digits on walls, lit panes, lamps, the disc in the sky, waves and weather',
     quiet: 'Black steel',
   },
   sicily: {

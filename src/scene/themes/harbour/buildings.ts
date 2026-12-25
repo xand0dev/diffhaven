@@ -192,7 +192,12 @@ const FRAGMENT = /* glsl */ `
       color = mix(${ink('asphalt')} * light, wet, 0.18 + 0.35 * pow(1.0 - abs(dot(view, normal)), 4.0));
     } else if (part == 5) {
       color = vec3(0.0);
-      glow += mix(${ink('amber')}, ${ink('lamp')}, 0.4) * 0.42;
+      // Panes in iron bars, some of them dimmer; behind them the lamps of the hall hang in a row.
+      vec2 at = vec2(vLocal.z, vLocal.y) / vec2(0.62, 0.62);
+      vec2 edge = (0.5 - abs(fract(at) - 0.5)) * 0.62;
+      float bar = 1.0 - smoothstep(0.022, 0.03 + pixel, min(edge.x, edge.y)) * smoothstep(0.4, 0.1, pixel) - 0.12 * smoothstep(0.1, 0.4, pixel);
+      float lamp = exp(-pow(abs(fract(vLocal.z / 2.4) - 0.5) * 2.4, 2.0) * 2.2);
+      glow += mix(${ink('amber')}, ${ink('lamp')}, 0.25 + 0.4 * lamp) * (0.16 + 0.34 * lamp) * mix(0.62, 1.0, hash1(floor(at))) * (1.0 - 0.9 * bar) * min(uLamps * 0.5, 1.0);
     }
 
     // The seam: one line up the façade. Closed it marks an address, open it is the way in.

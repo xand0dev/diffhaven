@@ -93,7 +93,7 @@ export const GREEN_FRAGMENT = /* glsl */ `
       const vec3 PALE[${LEAVES.length}] = vec3[${LEAVES.length}](${LEAVES.map(([, pale]) => pale).join(', ')});
       color = mix(DARK[kind], PALE[kind], twig.r * (0.72 + 0.28 * twig.b)) * mix(vec3(0.86, 0.95, 1.1), vec3(1.16, 1.04, 0.8), vTint);
       thin = 0.55;
-      if (twig.g > 0.2) {
+      if (twig.g > 0.2 && (kind == ${GREEN.bloom} || kind == ${GREEN.oleander} || kind == ${GREEN.balcony})) {
         // Petals. Only the bougainvillea may be magenta.
         vec3 petal = vTint < 0.36 ? vec3(0.93, 0.91, 0.84) : vTint < 0.62 ? vec3(0.97, 0.78, 0.2) : vTint < 0.84 ? vec3(0.96, 0.44, 0.1) : vec3(0.95, 0.62, 0.42);
         if (kind == ${GREEN.bloom}) petal = mix(${ink('bloom')}, ${ink('petal')}, twig.b);

@@ -45,6 +45,7 @@ The comparison works on declarations and does not check types, so an entry in th
 
 - `/` searches for a file, `Escape` goes back.
 - "Take the boat" puts you at the helm: `W` `A` `S` `D` or the arrow keys, `Shift` for speed. Phones get a round pad.
+- `P` or the camera button saves the view as a PNG without the interface.
 - "Sicily" and "Blocks" at the top right rebuild the same city in another style. To link to one, put `?theme=sicily` or `?theme=blocks` before the `#`.
 - "Copy link" keeps the commit, file and line.
 

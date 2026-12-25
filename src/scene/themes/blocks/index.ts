@@ -1,5 +1,6 @@
 import { Group, MathUtils, Matrix4, Vector3, Vector4 } from 'three';
 import { Waterway } from '../../../layout/waterway.ts';
+import { placeLamps } from '../harbour/lamps.ts';
 import { layer, type Layer } from '../harbour/layer.ts';
 import { Mirror } from '../harbour/mirror.ts';
 import { drawPlan } from '../harbour/plan-texture.ts';
@@ -16,6 +17,8 @@ import { createSea } from './sea.ts';
 import { createSignals } from '../signals.ts';
 import { createSplash } from './splash.ts';
 
+/** Radius of the light around the foot of a lamp. */
+const POOL = 7.5;
 const HIGH = 260;
 const AWAY = 130;
 
@@ -29,7 +32,7 @@ export const blocks: CityTheme = {
     const reach = Math.hypot(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) / 2;
     const haze = 1 / (Math.min(420, Math.max(120, reach)) * 2.6);
     const hour = createHour(mood);
-    const plan = drawPlan(layout, []);
+    const plan = drawPlan(layout, placeLamps(layout), POOL);
     const parcels = new Parcels(layout);
     const shared: SharedUniforms = {
       ...hour.uniforms,
