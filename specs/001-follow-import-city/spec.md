@@ -225,6 +225,7 @@ Residents walk a repeating route, so the harbour reads as a place and gives huma
 - **FR-026**: The demo MUST be the bundled source of a small port project, load without the API, use the same rules as real
   repositories, and be labelled as a demo without commit hashes or GitHub links.
 - **FR-027**: Rendering quality MUST fall before smoothness does, and rendering MUST stop while the page is hidden.
+  A change of quality or of the window MUST NOT show an empty picture.
 
 ### Key Entities
 
