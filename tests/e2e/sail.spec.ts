@@ -48,6 +48,30 @@ test('steers by keys, gives the helm back, and leaves with Escape', async ({ pag
   await expect(helm(page)).toBeHidden();
 });
 
+test('keeps the names of folders clear of the search and the buttons', async ({ page }) => {
+  // From this pier, in a window of this shape, one name would lie on the buttons.
+  await page.setViewportSize({ width: 1440, height: 810 });
+  await page.goto('./?probe#/demo/v1?file=src%2Fharbor%2Fdispatch.ts&sail=1');
+  await helm(page).getByRole('button', { name: 'Skip the way' }).click();
+  await expect(helm(page).getByRole('button', { name: 'Read dispatch.ts' })).toBeVisible();
+  // The eye is still on its way to the pier, so the names are looked at for a while.
+  const covered = await page.evaluate(async () => {
+    const found = new Set<string | null>();
+    const until = performance.now() + 3000;
+    while (performance.now() < until) {
+      await new Promise(requestAnimationFrame);
+      const head = [...document.querySelectorAll('.hud button, .hud input, .hud a')].map((element) => element.getBoundingClientRect());
+      for (const name of document.querySelectorAll<HTMLElement>('#labels .tag--district')) {
+        const box = name.getBoundingClientRect();
+        const under = head.some((other) => other.left < box.right && box.left < other.right && other.top < box.bottom && box.top < other.bottom);
+        if (name.style.visibility === 'visible' && under) found.add(name.textContent);
+      }
+    }
+    return [...found];
+  });
+  expect(covered).toEqual([]);
+});
+
 test('changes the weather and switches the sound', async ({ page }) => {
   await openDemo(page);
   await page.getByRole('button', { name: /^Weather: Night/ }).click();
