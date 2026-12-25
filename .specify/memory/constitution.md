@@ -15,13 +15,17 @@ that contains a number.
 
 ### II. One Authored Place
 
-Every frame MUST read as the same harbour, whatever its hour or weather. The harbour has two looks: a northern night
-in stone and wood, and black steel blocks. A look changes the material, never the plan or a meaning. Each look
-has one saturated accent, amber in the first and red in the second, reserved for habitation, for the chosen path and
-for the answer to a question the visitor asked; no other hue competes with it. While there is an answer, the rest of the city steps back. In blocks a red sunrise is the one exception, and it stays in the sky and the haze. Moods change the sky, the air and the
-water, never the meaning of a light. In the northern look moonlight and northern light stay cool. One motif, the lit line, MUST carry the
-journey from the address field to the window, the line of code and the bridge. Colour, light and fog of
-a look live in its theme module. Decoration that explains nothing and hides something is removed.
+Every frame MUST read as the same harbour, whatever its hour or weather. The harbour has three looks: a northern night
+in stone and wood, black steel blocks, and a town in Sicily by day. A look changes the material, never the plan or a
+meaning. Each look has one accent, amber in the first, red in the second and the magenta of bougainvillea in the third,
+reserved for habitation, for the last commit, for the chosen path and for the answer to a question the visitor asked.
+In the two dark looks no other saturated hue competes with it. Sicily is full of colour, so there the rule is that
+nothing else in the town is magenta. While there is an answer, the rest of the city steps back. In blocks a red sunrise
+is the one exception, and it stays in the sky and the haze. Moods change the sky, the air and the water, never the
+meaning of the accent. In the northern look moonlight and northern light stay cool. One motif, the lit line, MUST carry
+the journey from the address field to the window, the line of code and the bridge; in Sicily it is a line in bloom.
+Colour, light and fog of a look live in its theme module. Decoration that explains nothing and hides something is
+removed.
 
 *Verified by*: captured frames of the panorama, street, inspector and route reviewed before each release;
 colour constants exist only in the theme modules and the CSS token blocks; the checklist question "does the
@@ -106,4 +110,4 @@ redefined, MINOR when one is added or widened, PATCH for wording. Every plan con
 repeated after design. An exception is recorded in the plan's complexity table with the simpler alternative
 that was rejected.
 
-**Version**: 1.3.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-25
+**Version**: 1.4.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-25

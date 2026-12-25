@@ -330,7 +330,7 @@ function domed(): BufferGeometry {
   mold.box([-0.45, 0.45], [up(0), down(3.05)], [-0.46, 0.24], WALL.wall, WALL.floor);
   course(mold, [-0.45, 0.45], [-0.46, 0.24], down(3.3), down(3.05), 0.014);
   merlons(mold, [-0.45, 0.45], [-0.46, 0.24], down, 3.05, 2.72);
-  dome(mold, [0, -0.11], 0.235, 0.3, 2.05, 0.72, 1.06);
+  dome(mold, [0, -0.11], 0.235, 0.42, 2.05, 0.6, 1.06);
   return mold.build();
 }
 
@@ -338,7 +338,7 @@ function lowDomed(): BufferGeometry {
   const mold = portico();
   mold.box([-0.45, 0.45], [up(0), down(1.6)], [-0.46, 0.24], WALL.wall, WALL.floor);
   course(mold, [-0.45, 0.45], [-0.46, 0.24], down(1.75), down(1.6), 0.014);
-  dome(mold, [0, -0.11], 0.21, 0.24, 1.12, 0.26, 1.06);
+  dome(mold, [0, -0.11], 0.21, 0.42, 1.02, 0.18, 1.06);
   return mold.build();
 }
 
@@ -434,13 +434,13 @@ function row(): BufferGeometry {
     const ridge = top - 1.32;
     mold.quad([x[0], down(top), z[1]], [x[1], down(top), z[1]], [middle, down(ridge + 0.08), z[1]], [middle, down(ridge + 0.08), z[1]], [0, 0, 1], WALL.plain);
     mold.quad([x[1], down(top), z[0]], [x[0], down(top), z[0]], [middle, down(ridge + 0.08), z[0]], [middle, down(ridge + 0.08), z[0]], [0, 0, -1], WALL.plain);
-    const [a, b, near, far] = [x[0] - 0.004, x[1] + 0.004, z[1] + 0.03, z[0] - 0.02];
+    const [a, b, near, far] = [Math.max(-0.5, x[0] - 0.004), x[1] + 0.004, z[1] + 0.03, z[0] - 0.02];
     mold.facet([a, down(top + 0.03), far], [a, down(top + 0.03), near], [middle, down(ridge), near], [middle, down(ridge), far], WALL.tiles);
     mold.facet([b, down(top + 0.03), near], [b, down(top + 0.03), far], [middle, down(ridge), far], [middle, down(ridge), near], WALL.tiles);
     mold.facet([a, down(top + 0.15), near], [middle, down(ridge + 0.12), near], [middle, down(ridge), near], [a, down(top + 0.03), near], WALL.eaves);
     mold.facet([middle, down(ridge + 0.12), near], [b, down(top + 0.15), near], [b, down(top + 0.03), near], [middle, down(ridge), near], WALL.eaves);
   }
-  plinth(mold, [-0.5, 0.5], [-0.42, 0.46]);
+  plinth(mold, [-0.492, 0.492], [-0.42, 0.46]);
   entrance(mold, 0.472, 2.8, 0.235);
   return mold.build();
 }
