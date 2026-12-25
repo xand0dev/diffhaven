@@ -1,6 +1,6 @@
 # Feature Specification: Sicily by Day
 
-**Feature branch**: `008-sicily-by-day` · **Created**: 2026-12-25 · **Status**: Built, in review
+**Feature branch**: `008-sicily-by-day` · **Created**: 2026-12-25 · **Status**: Released
 **Builds on**: [005-rebuild-in-blocks](../005-rebuild-in-blocks/spec.md), [004-real-water](../004-real-water/spec.md)
 
 ## Why
