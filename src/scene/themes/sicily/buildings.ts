@@ -196,7 +196,8 @@ const FRAGMENT = /* glsl */ `
     vec3 glow = skin.glow;
     if (part == ${WALL.sign} || part == ${WALL.iron}) color += heavens(reflect(view, normal)) * skin.gloss * (0.05 + 0.6 * pow(1.0 - clamp(ray.z, 0.0, 1.0), 4.0));
     // A house that does not answer the question fades, as if the sun had bleached it for a century.
-    float faded = vSeam.z;
+    // An answer is a map. Whoever has come down to the water sees the houses as they are.
+    float faded = vSeam.z * smoothstep(45.0, 110.0, distance(cameraPosition, vWorld));
     float grey = dot(color, vec3(0.3, 0.55, 0.15));
     color = mix(color, vec3(grey) * vec3(1.02, 1.0, 0.96) * 0.7 + 0.12, faded * 0.78);
     gl_FragColor = graded(throughAir(color + glow * (1.0 - faded * 0.7), vWorld));

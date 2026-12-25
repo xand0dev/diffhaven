@@ -133,6 +133,9 @@ const LINK_VERTEX = /* glsl */ `
     float distance = length(eye);
     vec3 aside = normalize(cross(along, eye) + 1e-5);
     float wide = max(0.16, (aLink.x > 0.5 ? 2.6 : 1.5) * distance / uPixels);
+    #ifdef COVERS
+      wide *= 1.35;
+    #endif
     p += aside * position.x * wide;
     vAt = vec2(position.x, t);
     vAlarm = aLink.x;
@@ -156,9 +159,15 @@ const LINK_FRAGMENT = /* glsl */ `
   void main() {
     if (vAt.y > uShow * 1.05) discard;
     float across = pow(max(1.0 - abs(vAt.x), 0.0), 1.3);
+    float calm = 0.42;
+    #ifdef COVERS
+      // Paint has no glow, so the line itself has to be there.
+      across = smoothstep(0.0, 0.55, 1.0 - abs(vAt.x));
+      calm = 0.74;
+    #endif
     // A spark runs the way the change does: from what was edited to what uses it.
     float spark = fract(vAt.y - uTime * 14.0 / max(vLong, 30.0) - vSeed);
-    float light = mix(0.42 * uCrowd, 1.5, vAlarm) + pow(spark, 14.0) * mix(1.7 * max(uCrowd, 0.4), 3.0, vAlarm);
+    float light = mix(calm * uCrowd, 1.5, vAlarm) + pow(spark, 14.0) * mix(1.7 * max(uCrowd, 0.4), 3.0, vAlarm);
     light *= smoothstep(0.0, 0.04, vAt.y) * smoothstep(1.0, 0.97, vAt.y);
     gl_FragColor = shown(across * light * vFade);
   }
