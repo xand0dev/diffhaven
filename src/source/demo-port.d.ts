@@ -1,7 +1,8 @@
 declare module 'virtual:demo-port' {
-  const port: {
+  interface Port {
     readonly snapshot: import('../domain/types.ts').Snapshot;
     readonly contents: Readonly<Record<string, string>>;
-  };
-  export default port;
+  }
+  const ports: { readonly port: Port; readonly change: Port };
+  export default ports;
 }

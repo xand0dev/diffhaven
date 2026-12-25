@@ -1,11 +1,16 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { City, OpenFile } from '../app/state.ts';
+import { nextStop, tourOf } from '../app/tour.ts';
+import { directUsers } from '../code/graph.ts';
+import { nameFor, reasonsOf } from '../code/impact.ts';
 import { githubFileUrl } from '../domain/links.ts';
 import { baseName, folderOf } from '../domain/paths.ts';
-import type { RefusalReason } from '../domain/types.ts';
+import { canTravelFrom, looksBinary, roleOf } from '../domain/roles.ts';
+import type { ChangedFile, RefusalReason, SourceDocument } from '../domain/types.ts';
 import { useApp, useController } from './context.ts';
 import { reasonOf } from './Notices.tsx';
-import { SourceView } from './SourceView.tsx';
+import { DiffView } from './DiffView.tsx';
+import { Footnote, SourceView } from './SourceView.tsx';
 
 const REFUSALS: Record<RefusalReason, string> = {
   'too-large': 'This file is larger than 128 KB, so it is not shown here.',
@@ -65,6 +70,7 @@ export function Inspector({ city, file }: { city: City; file: OpenFile }) {
               See the route
             </button>
           )}
+          <UsersButton path={file.path} />
           <button type="button" className="button button--quiet" onClick={() => void controller.copyLink()}>
             Copy link
           </button>
@@ -74,6 +80,7 @@ export function Inspector({ city, file }: { city: City; file: OpenFile }) {
             </a>
           )}
         </div>
+        <NextStop path={file.path} />
       </header>
       <div className="inspector__body">
         <div className="inspector__rule" ref={rule} />
@@ -87,9 +94,98 @@ export function Inspector({ city, file }: { city: City; file: OpenFile }) {
             </button>
           </div>
         )}
-        {file.status === 'ready' && file.document && <SourceView city={city} file={file} document={file.document} />}
+        {file.status === 'ready' && file.document && <Reader city={city} file={file} document={file.document} changed={snapshot.change?.files.find(({ path }) => path === file.path)} />}
       </div>
     </article>
+  );
+}
+
+/** The text, and for a file of the pull request what was done to it. */
+function Reader({ city, file, document: source, changed }: { city: City; file: OpenFile; document: SourceDocument; changed: ChangedFile | undefined }) {
+  const hunks = changed?.hunks ?? [];
+  // A link to a line outside the changes means the file, not the difference.
+  const [whole, setWhole] = useState(() => hunks.length === 0 || (file.line !== null && !hunks.some(({ lines }) => lines.some(({ line }) => line === file.line))));
+  return (
+    <div className="reader">
+      <Remark path={file.path} />
+      {changed && (
+        <div className="reader__modes">
+          {hunks.length > 0 ? (
+            <>
+              <button type="button" className="button button--quiet" aria-pressed={!whole} onClick={() => setWhole(false)}>
+                Changes
+              </button>
+              <button type="button" className="button button--quiet" aria-pressed={whole} onClick={() => setWhole(true)}>
+                Whole file
+              </button>
+            </>
+          ) : (
+            <p>{changed.status === 'renamed' ? `Moved here from ${changed.previousPath ?? 'another place'}.` : 'GitHub sent no difference for this file, only the file itself.'}</p>
+          )}
+        </div>
+      )}
+      {whole ? <SourceView city={city} file={file} document={source} /> : <DiffView city={city} file={file} document={source} hunks={hunks} />}
+      {whole && <Footnote document={source} />}
+    </div>
+  );
+}
+
+/** Why the map sends somebody to a file that the pull request does not touch. */
+function Remark({ path }: { path: string }) {
+  const { review } = useApp();
+  const mine = (review?.findings ?? []).filter((finding) => finding.path === path && finding.level !== 'inside');
+  if (mine.length === 0) return null;
+  return (
+    <ul className="reader__remark">
+      {mine.map((finding) => {
+        const { target, level, names, members, line } = finding;
+        const what = members.length > 0 ? reasonsOf([finding]).slice(0, 4).join(', ') : 'its declaration';
+        return (
+          <li key={`${target}:${level}`}>
+            Line {line} imports {names.slice(0, 4).map((name) => nameFor(name, target)).join(', ')}
+            {level === 'broken' ? ', which this pull request took away from ' : `. This pull request changed ${what} in `}
+            {baseName(target)}.
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function UsersButton({ path }: { path: string }) {
+  const controller = useController();
+  const { atlas, lens } = useApp();
+  const asked = canTravelFrom(path) || (roleOf(path) !== 'document' && !looksBinary(path));
+  if (!asked || lens) return null;
+  const users = atlas ? directUsers(atlas.graph, path).length : null;
+  return (
+    <button type="button" className="button button--quiet" onClick={() => controller.askUsers(path)}>
+      {users === null ? 'Who uses it' : `Used by ${users} ${users === 1 ? 'file' : 'files'}`}
+    </button>
+  );
+}
+
+/** Where the route goes on from here. */
+function NextStop({ path }: { path: string }) {
+  const controller = useController();
+  const app = useApp();
+  const tour = tourOf(app);
+  if (!tour) return null;
+  const next = nextStop(tour, path, app.visited);
+  const at = tour.paths.indexOf(path);
+  return (
+    <p className="inspector__route">
+      {at >= 0 && <span>Stop {at + 1} of {tour.paths.length}</span>}
+      {next ? (
+        <button type="button" className="button button--light" title={next} onClick={() => controller.openNext()}>
+          Next: {baseName(next)}
+        </button>
+      ) : (
+        <button type="button" className="button button--light" onClick={() => controller.openOverview()}>
+          All read, back to the map
+        </button>
+      )}
+    </p>
   );
 }
 

@@ -25,7 +25,10 @@ export function Landing() {
       )}
       {phase === 'loading' && target && (
         <>
-          <h1 className="landing__target">{refLabel(target.ref)}</h1>
+          <h1 className="landing__target">
+            {refLabel(target.ref)}
+            {target.pull !== null && ` #${target.pull}`}
+          </h1>
           <Stages />
         </>
       )}
@@ -42,7 +45,7 @@ export function Landing() {
 const PROBLEMS = {
   blank: 'Type the address of a public repository, for example vitejs/vite.',
   'not-github': 'Only repositories on github.com can be opened.',
-  'not-a-root': 'Use the address of the repository itself: owner/repo.',
+  'not-a-root': 'Use the address of a repository, owner/repo, or of a pull request.',
   'invalid-name': 'GitHub does not allow such a name. Check the spelling.',
 } as const;
 
@@ -54,7 +57,7 @@ function AddressForm() {
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const parsed = parseRepoAddress(address);
-    if (parsed.ok) controller.openRepository(parsed.ref);
+    if (parsed.ok) controller.openRepository(parsed.ref, parsed.pull ?? null);
     else setProblem(parsed.reason);
   };
 
@@ -62,7 +65,7 @@ function AddressForm() {
     <form className="address" onSubmit={submit} noValidate>
       <div className="address__row">
         <input
-          aria-label="Address of a public GitHub repository"
+          aria-label="Address of a public GitHub repository or pull request"
           aria-describedby={problem ? 'address-problem' : undefined}
           aria-invalid={problem !== null}
           autoCapitalize="off"
@@ -71,7 +74,7 @@ function AddressForm() {
           spellCheck={false}
           inputMode="url"
           enterKeyHint="go"
-          placeholder="github.com/owner/repo"
+          placeholder="owner/repo or a pull request link"
           value={address}
           onChange={(event) => {
             setAddress(event.target.value);
@@ -91,6 +94,9 @@ function AddressForm() {
         <button type="button" className="button button--text" onClick={() => controller.openDemo()}>
           Try the demo
         </button>
+        <button type="button" className="button button--text" onClick={() => controller.openDemoChange()}>
+          Try a pull request
+        </button>
       </div>
     </form>
   );
@@ -99,6 +105,8 @@ function AddressForm() {
 const STAGES: readonly (readonly [LoadStage, string])[] = [
   ['repository', 'Finding the repository'],
   ['commit', 'Reading its latest commit'],
+  ['pull', 'Finding the pull request'],
+  ['changes', 'Reading its changes'],
   ['tree', 'Reading the list of files'],
   ['plan', 'Laying out the streets'],
 ];
@@ -106,7 +114,9 @@ const STAGES: readonly (readonly [LoadStage, string])[] = [
 function Stages() {
   const { stage, target } = useApp();
   const controller = useController();
-  const steps = STAGES.filter(([key]) => key !== 'repository' || !target?.pinned);
+  const github = target?.ref.kind === 'github';
+  const skipped: readonly LoadStage[] = !github ? ['repository', 'commit', 'pull', 'changes'] : target?.pull ? ['repository', 'commit'] : ['pull', 'changes', ...(target?.pinned ? (['repository'] as const) : [])];
+  const steps = STAGES.filter(([key]) => !skipped.includes(key));
   const at = steps.findIndex(([key]) => key === stage);
   return (
     <div className="stages">

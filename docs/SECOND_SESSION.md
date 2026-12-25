@@ -40,7 +40,7 @@ coordinator's part. Until then change the `look` in your own copy of `src/main.t
 ## Contracts you do not change
 
 `src/scene/themes/types.ts`, `src/scene/port.ts`, `src/scene/picture.ts`, `src/scene/stage.ts`, `src/scene/look.ts`,
-`src/scene/front.ts`, `src/domain/**`,
+`src/scene/front.ts`, `src/scene/themes/signals.ts`, `src/domain/**`,
 `src/layout/**`, `src/simulation/**`, `src/app/**`, `src/ui/**`, `src/scene/themes/harbour/**`,
 `src/scene/themes/blocks/**`, dependencies and the
 lockfile, routes, workflows, Pages, global styles, `main`. Only the coordinator changes these. If one is in your way,
@@ -53,7 +53,8 @@ You may import from `harbour/` only what has no look of its own (`layer.ts`, `mi
 1. `npm run check`, `npm run build` and `npm run e2e` pass; the default theme gives the same frames as before.
 2. With `?theme=first-light` the journeys work: open `dispatch.ts`, follow the import on line 4, Back twice, take the
    boat, sail to a file, moor, read.
-3. `night`, `dawn` and `rain` differ. The accent of the theme marks only habitation and the chosen way.
+3. `night`, `dawn` and `rain` differ. The accent of the theme marks only habitation, the chosen way and answers.
+   With `#/demo/v1?pull=1` the columns and arcs are readable and the rest of the city steps back.
    A change to and from `harbour` at the helm leaves no part of either city behind.
 4. The boat floats on the drawn water in every mood. No door, name or berth is covered.
 5. At most 220 draw calls and a median frame under 16.7 ms at 1440×900. Returning to

@@ -68,6 +68,16 @@ describe('scale', () => {
     expect(layout.parcels.some((parcel) => parcel.kind === 'group' && parcel.paths.length > 1)).toBe(true);
     expect(planCity(snapshot, BUDGET.compact).parcels.length).toBeLessThanOrEqual(BUDGET.compact);
   });
+
+  it('gives every file of a pull request its own building, however small the city', () => {
+    const snapshot = snapshotOf(synthetic(3000));
+    const paths = snapshot.files.filter((_, i) => i % 60 === 0).map(({ path }) => path);
+    const files = paths.map((path) => ({ path, previousPath: null, status: 'modified', additions: 1, deletions: 1, hunks: null }) as const);
+    const layout = planCity({ ...snapshot, change: { number: 1, title: '', author: null, state: 'open', files, total: files.length, outdated: false } }, BUDGET.compact);
+    for (const path of paths) expect(layout.parcels[layout.parcelByPath.get(path) ?? -1]?.paths).toEqual([path]);
+    expect(layout.parcels.length).toBeLessThanOrEqual(BUDGET.compact);
+    expect(layout.parcelByPath.size).toBe(3000);
+  });
 });
 
 /** Pairs of overlapping buildings, found by a sweep along x. */

@@ -3,6 +3,7 @@ import type { CityLayout } from '../../domain/types.ts';
 import type { Route } from '../../layout/route.ts';
 import type { PeopleBuffer } from '../../simulation/people.ts';
 import type { Exposure } from '../picture.ts';
+import type { Emphasis } from '../port.ts';
 import type { Quality } from '../quality.ts';
 
 /** How a city looks. See specs/001-follow-import-city/contracts/theme.md for the rules. */
@@ -81,6 +82,8 @@ export interface ThemeInstance {
   readonly wind: number;
   setQuality(quality: Quality): void;
   setSelection(selection: Readonly<SelectionState>): void;
+  /** Lights an answer and lets every other building step back. */
+  setEmphasis(emphasis: Emphasis | null): void;
   setThread(thread: Readonly<ThreadState> | null): void;
   setPeople(people: PeopleBuffer): void;
   setMood(mood: Mood, cut: boolean): void;

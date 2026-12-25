@@ -1,0 +1,7 @@
+{
+  "number": 1,
+  "title": "Run fewer boats on holidays",
+  "author": null,
+  "state": "open",
+  "removed": ["src/board/flap.ts"]
+}

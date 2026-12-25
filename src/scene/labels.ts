@@ -1,6 +1,7 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import type { CityLayout, Parcel } from '../domain/types.ts';
 import { QUAY_Y } from '../layout/metrics.ts';
+import type { Emphasis } from './port.ts';
 
 interface Tag {
   readonly element: HTMLElement;
@@ -10,10 +11,14 @@ interface Tag {
 export type SignKind = 'invited' | 'hovered' | 'target';
 
 /** Addresses in the air. DOM text, positioned directly each frame and never through React. */
+/** Pixels at the top that belong to the search and the name of the project. */
+const HEADER = 84;
+
 export class Labels {
   private readonly host: HTMLElement;
   private readonly onPick: (parcel: number) => void;
-  private readonly districts: Tag[] = [];
+  private readonly districts: (Tag & { island: number; above: Vector3; before: Vector3 })[] = [];
+  private readonly pins: Tag[] = [];
   private readonly signs = new Map<SignKind, Tag & { parcel: number }>();
   private readonly onBoard: () => void;
   private offer: Tag | null = null;
@@ -27,7 +32,7 @@ export class Labels {
 
   setCity(layout: CityLayout): void {
     this.clear();
-    for (const { rect, label, parcels } of [...layout.islands].sort((a, b) => b.parcels.length - a.parcels.length)) {
+    for (const { index: island, rect, label, parcels } of [...layout.islands].sort((a, b) => b.parcels.length - a.parcels.length)) {
       const element = document.createElement('span');
       element.className = 'tag tag--district';
       element.textContent = label === '' ? 'wharf' : label;
@@ -35,9 +40,13 @@ export class Labels {
       this.host.append(element);
       this.districts.push({
         element,
-        anchor: new Vector3((rect.minX + rect.maxX) / 2, QUAY_Y + roof + 5, (rect.minZ + rect.maxZ) / 2),
+        island,
+        anchor: new Vector3(),
+        above: new Vector3((rect.minX + rect.maxX) / 2, QUAY_Y + roof + 5, (rect.minZ + rect.maxZ) / 2),
+        before: new Vector3((rect.minX + rect.maxX) / 2, 0, rect.maxZ + 6),
       });
     }
+    this.answer(null, layout.parcels);
   }
 
   /** One sign of each kind at most. The invited one is a button, because it is an offer. */
@@ -73,6 +82,35 @@ export class Labels {
     });
   }
 
+  /** Numbers over the stops of a route, a mark over what should be looked at, and a few words under the names of islands. */
+  answer(emphasis: Emphasis | null, parcels: readonly Parcel[]): void {
+    for (const { element } of this.pins) element.remove();
+    this.pins.length = 0;
+    for (const { parcel: index, text, tone } of emphasis?.pins ?? []) {
+      const parcel = parcels[index];
+      if (!parcel) continue;
+      const element = document.createElement('button');
+      element.className = tone ? `tag tag--pin tag--${tone}` : 'tag tag--pin';
+      element.textContent = text;
+      element.title = parcel.label;
+      element.setAttribute('aria-label', tone ? `Look at ${parcel.label}` : `${text}: ${parcel.label}`);
+      element.addEventListener('click', () => this.onPick(index));
+      this.host.append(element);
+      this.pins.push({ element, anchor: new Vector3(parcel.x, QUAY_Y + parcel.height + 1, parcel.z) });
+    }
+    for (const { element, island, anchor, above, before } of this.districts) {
+      // Numbers take the place above the roofs, so the names go down to the water.
+      anchor.copy(emphasis ? before : above);
+      const note = emphasis?.notes.get(island);
+      element.querySelector('.tag__note')?.remove();
+      if (!note) continue;
+      const line = document.createElement('span');
+      line.className = 'tag__note';
+      line.textContent = note;
+      element.append(line);
+    }
+  }
+
   /** An invitation that floats over the boat and rises and falls with it. */
   boat(at: { readonly x: number; readonly y: number; readonly z: number } | null): void {
     if (!at) {
@@ -105,6 +143,16 @@ export class Labels {
       }
       this.place(element, anchor, camera, width, height, opacity);
     }
+    const pinned: { x: number; y: number }[] = [];
+    for (const { element, anchor } of this.pins) {
+      const p = this.projected.copy(anchor).project(camera);
+      const [x, y] = [(p.x * width) / 2, (p.y * height) / 2];
+      // Earlier stops win where buildings stand one behind another.
+      // Nor may they lie under the search field.
+      const free = height / 2 - y > HEADER && pinned.every((other) => Math.abs(other.x - x) > 22 || Math.abs(other.y - y) > 22);
+      if (free) pinned.push({ x, y });
+      this.place(element, anchor, camera, width, height, showDistricts && free ? 1 : 0);
+    }
     if (this.offer) this.place(this.offer.element, this.offer.anchor, camera, width, height, 1);
     for (const [kind, { element, anchor }] of this.signs) this.place(element, anchor, camera, width, height, 1, kind === 'target');
   }
@@ -120,7 +168,8 @@ export class Labels {
   }
 
   clear(): void {
-    for (const { element } of [...this.districts, ...this.signs.values()]) element.remove();
+    for (const { element } of [...this.districts, ...this.pins, ...this.signs.values()]) element.remove();
+    this.pins.length = 0;
     this.boat(null);
     this.districts.length = 0;
     this.signs.clear();

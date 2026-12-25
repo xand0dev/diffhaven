@@ -1,14 +1,25 @@
-import { landingLine, readDocument } from '../code/document.ts';
+import { landingLine, readDocument, resolveAgain } from '../code/document.ts';
+import { NO_ALIASES, type Aliases } from '../code/aliases.ts';
+import { buildGraph, directUsers } from '../code/graph.ts';
+import { guide } from '../code/guide.ts';
+import { review } from '../code/impact.ts';
 import { createResolver, type Resolver } from '../code/resolve.ts';
 import { isAbort, SourceError } from '../domain/errors.ts';
+import { folderOf } from '../domain/paths.ts';
 import { DEMO_REF, refKey } from '../domain/repo-ref.ts';
 import type { ImportEdge, RepoRef, Snapshot, SnapshotSource } from '../domain/types.ts';
 import { BUDGET, planCity } from '../layout/index.ts';
 import type { Mood, Stage, VoyageReport } from '../scene/port.ts';
+import type { AnswerStore } from '../source/cache.ts';
 import { formatAddress, parseAddress, type Address } from './address.ts';
+import { nearbyAliases, survey } from './atlas.ts';
+import { emphasisOf } from './emphasis.ts';
 import { NO_VIEW, type View, type Visits } from './history.ts';
-import { INITIAL, opening, type AppState, type City, type Failure, type Look, type OpenFile, type Voyage } from './state.ts';
+import type { FactReader } from './reader.ts';
+import { IDLE, INITIAL, opening, type AppState, type City, type Failure, type Look, type OpenFile, type Voyage } from './state.ts';
 import { Store } from './store.ts';
+import { summaryOf } from './summary.ts';
+import { nextStop, tourOf } from './tour.ts';
 
 type CityAddress = Extract<Address, { kind: 'city' }>;
 type Place = Exclude<Address, { kind: 'invalid' }>;
@@ -23,6 +34,9 @@ export interface ControllerOptions {
   readonly demo: SnapshotSource;
   readonly github: SnapshotSource;
   readonly visits: Visits;
+  /** Where facts about whole projects are kept between visits. */
+  readonly store: AnswerStore;
+  readonly reader: () => FactReader;
   readonly compact: boolean;
   readonly reducedMotion: boolean;
 }
@@ -36,12 +50,15 @@ export class Controller {
   private readonly options: ControllerOptions;
   private stage: Stage | null = null;
   private inScene: City | null = null;
-  private resolver: { readonly city: City; readonly resolve: Resolver } | null = null;
+  private readonly aliases = new Map<string, Aliases>();
+  private surveying: { readonly city: City; readonly abort: AbortController } | null = null;
   private move = new AbortController();
   private readonly seen = new WeakSet<City>();
   private still: boolean;
   /** The building that the visitor was in last. The boat waits at its pier. */
   private ashore: string | null = null;
+  /** The visitor came to the open file over water, so the next stop is a voyage too. */
+  private byBoat = false;
   private scrollTop: number | null = null;
   private insets: readonly [number, number] = [0, 0];
 
@@ -57,12 +74,17 @@ export class Controller {
 
   // Intentions of the visitor
 
-  openRepository(ref: RepoRef): void {
-    this.go({ kind: 'city', ref, commitSha: null, path: null, line: null });
+  openRepository(ref: RepoRef, pull: number | null = null): void {
+    this.go({ kind: 'city', ref, commitSha: null, path: null, line: null, ...(pull !== null && { pull }) });
   }
 
   openDemo(): void {
     this.openRepository(DEMO_REF);
+  }
+
+  /** The bundled pull request, which is unfinished on purpose. */
+  openDemoChange(): void {
+    this.openRepository(DEMO_REF, 1);
   }
 
   /** The shortest way to the helm: the demo port, seen from the water. */
@@ -73,8 +95,39 @@ export class Controller {
   openFile(path: string, line: number | null = null): void {
     const { city, file, panel, voyage } = this.state;
     if (!city || (file?.path === path && panel && line === null)) return;
-    if (voyage) this.sailTo(path);
-    else this.go(placeIn(city, path, line));
+    if (voyage) return this.sailTo(path);
+    this.byBoat = false;
+    this.go(placeIn(city, path, line));
+  }
+
+  /** Shows on the whole city who imports a file. */
+  askUsers(path: string): void {
+    const { city } = this.state;
+    if (city) this.go({ ...placeIn(city, path, null), view: 'users' });
+  }
+
+  /** Shows a first walk through the project. */
+  askStart(): void {
+    const { city, lens } = this.state;
+    if (city && lens?.kind !== 'start') this.go({ ...placeIn(city, null, null), view: 'start' });
+  }
+
+  /** On to the next file of the route, the way the visitor travels already. */
+  openNext(): void {
+    const { city, file, visited } = this.state;
+    const tour = tourOf(this.state);
+    const next = tour && nextStop(tour, file?.path ?? this.ashore, visited);
+    if (!city || !next) return;
+    if (this.byBoat && this.stage) this.go({ ...placeIn(city, next, null), sail: true });
+    else this.openFile(next);
+  }
+
+  /** Reads the imports again after the network failed or GitHub asked for a pause. */
+  resurvey(): void {
+    const { city, survey: { status } } = this.state;
+    if (!city || status === 'reading') return;
+    this.surveying = null;
+    void this.learn(city);
   }
 
   /** Leaves the shore. Without a destination the way is open. */
@@ -103,7 +156,9 @@ export class Controller {
 
   goAshore(path: string): void {
     const { city } = this.state;
-    if (city) this.go(placeIn(city, path, null));
+    if (!city) return;
+    this.byBoat = true;
+    this.go(placeIn(city, path, null));
   }
 
   steer(throttle: number, rudder: number): void {
@@ -153,10 +208,10 @@ export class Controller {
 
   /** One way back for the button, the Escape key and the browser. */
   back(): void {
-    const { group, city, file } = this.state;
+    const { group, city, file, lens } = this.state;
     if (group) this.store.set({ group: null });
     else if (this.options.visits.current().view.depth > 0) this.options.visits.back();
-    else this.go(city && file ? placeIn(city, null, null) : { kind: 'landing' }, null, true);
+    else this.go(city && (file || lens) ? placeIn(city, null, null) : { kind: 'landing' }, null, true);
   }
 
   retry(): void {
@@ -208,7 +263,9 @@ export class Controller {
     try {
       const snapshot = await this.sourceOf(city.snapshot.ref).loadFolder(city.snapshot, path, signal);
       signal.throwIfAborted();
-      this.store.set({ folder: null, city: this.plan(snapshot) });
+      this.surveying?.abort.abort();
+      this.surveying = null;
+      this.store.set({ folder: null, city: this.plan(snapshot), survey: IDLE, atlas: null, guide: null, review: null });
       this.show({ ...this.options.visits.current().view, pose: null });
     } catch (error) {
       if (!isAbort(error)) this.store.set({ folder: { path, status: 'failed' } });
@@ -220,7 +277,21 @@ export class Controller {
     const link = window.location.href;
     try {
       await navigator.clipboard.writeText(link);
-      this.store.set({ notice: { kind: 'copied' } });
+      this.store.set({ notice: { kind: 'copied', what: 'link' } });
+    } catch {
+      this.store.set({ notice: { kind: 'copy-by-hand', link } });
+    }
+  }
+
+  /** The map in words, for a comment under the pull request. */
+  async copySummary(): Promise<void> {
+    const { city, review: order, atlas } = this.state;
+    const change = city?.snapshot.change;
+    if (!change || !order) return;
+    const link = `${window.location.href.split('#')[0]}${formatAddress(placeIn(city, null, null))}`;
+    try {
+      await navigator.clipboard.writeText(summaryOf(change, order, atlas, link));
+      this.store.set({ notice: { kind: 'copied', what: 'summary' } });
     } catch {
       this.store.set({ notice: { kind: 'copy-by-hand', link } });
     }
@@ -316,6 +387,7 @@ export class Controller {
     this.store.set({ group: null, notice: null, folder: null, routeView: false, failure: null, stage: null });
     const address = parseAddress(this.options.visits.current().hash);
     if (address.kind !== 'city' || !address.sail || this.state.scene === 'absent') this.store.set({ voyage: null });
+    if (address.kind !== 'city' || !this.state.city || !isIn(this.state.city, address)) this.forget();
     if (address.kind === 'invalid') {
       this.store.set({ phase: 'failed', target: null, file: null, panel: false, motion: 'still', failure: { kind: 'invalid-link', resetAt: null } });
     } else if (address.kind === 'landing') {
@@ -350,7 +422,7 @@ export class Controller {
     const { visits } = this.options;
     const pinned = address.commitSha !== null;
     this.store.set({
-      phase: 'loading', target: { ref: address.ref, pinned }, city: null, file: null, panel: false, motion: 'still', journey: null,
+      phase: 'loading', target: { ref: address.ref, pinned, pull: address.pull ?? null }, city: null, file: null, panel: false, motion: 'still', journey: null,
     });
     try {
       const report = (stage: AppState['stage']) => !signal.aborted && this.store.set({ stage });
@@ -361,7 +433,7 @@ export class Controller {
       await new Promise((resolve) => setTimeout(resolve));
       signal.throwIfAborted();
       const city = this.plan(snapshot);
-      const pin = { ...placeIn(city, address.path, address.line), ...(address.sail && { sail: true }) };
+      const pin = { ...placeIn(city, address.path, address.line), ...(address.sail && { sail: true }), ...(address.view && { view: address.view }) };
       visits.replace(formatAddress(pin), visits.current().view);
       this.store.set({ phase: 'city', city, target: null, stage: null });
       this.enter(pin, view, null);
@@ -373,18 +445,22 @@ export class Controller {
   private enter(address: CityAddress, view: View, travel: Travel | null): void {
     const { city, file, panel } = this.state;
     if (!city) return;
-    this.store.set({ phase: 'city' });
+    this.store.set({ phase: 'city', lens: null });
     const record = address.path === null ? undefined : city.snapshot.files.find((item) => item.path === address.path);
     if (address.path !== null && record && !address.sail) this.ashore = address.path;
     if (address.sail && this.state.scene !== 'absent') return this.embark(city, record?.path ?? null, view);
-    if (address.path === null || !record) {
-      this.store.set({ file: null, panel: false, motion: 'still', journey: null });
-      if (address.path !== null) {
+    if (address.path === null || !record || address.view) {
+      const lens = address.view === 'start' ? { kind: 'start' as const } : address.view === 'users' && record ? { kind: 'users' as const, path: record.path } : null;
+      this.store.set({ file: null, panel: false, motion: 'still', journey: null, lens });
+      this.answer(city);
+      if (address.path !== null && !record) {
         this.store.set({ notice: { kind: 'missing-file', path: address.path, partial: !city.snapshot.complete } });
       }
       this.place(view, false);
       return;
     }
+    this.store.set({ visited: new Set([...this.state.visited, record.path]) });
+    this.answer(city);
     const known = file?.path === record.path && file.status !== 'failed' && file.status !== 'loading';
     const previous = panel ? file?.path : undefined;
     const open = known ? { ...file, line: address.line, scrollTop: view.scrollTop } : opening(record.path, address.line, view.scrollTop);
@@ -398,9 +474,10 @@ export class Controller {
   }
 
   private embark(city: City, to: string | null, view: View): void {
-    const { voyage, file } = this.state;
-    const next: Voyage = voyage ? { ...voyage, to } : { to, choices: choicesOf(city, file, this.ashore), report: null };
+    const { voyage } = this.state;
+    const next: Voyage = voyage ? { ...voyage, to } : { to, choices: choicesOf(city, this.state, this.ashore), report: null };
     this.store.set({ file: null, panel: false, motion: 'still', journey: null, voyage: next });
+    this.answer(city);
     this.place(view, false);
   }
 
@@ -416,7 +493,7 @@ export class Controller {
       if (!record) return;
       const content = await this.sourceOf(snapshot.ref).readFile(snapshot, record, signal);
       if (content.kind === 'refused') return report({ status: 'refused', refusal: content.reason });
-      const document = await readDocument(file.path, content.text, this.resolverOf(city));
+      const document = await readDocument(file.path, content.text, (bare) => this.resolverFor(city, file.path, bare, signal));
       const last = document.lines.length;
       const wanted = file.line ?? (travel ? landingLine(document, travel.names) : null);
       const line = wanted === null ? null : Math.min(wanted, last);
@@ -444,6 +521,11 @@ export class Controller {
       const { suggestedPath, ref } = city.snapshot;
       const invited = suggestedPath === null ? null : (city.layout.parcelByPath.get(suggestedPath) ?? null);
       stage?.clearThread();
+      if (this.state.lens || city.snapshot.change) {
+        stage?.overview(null, view.pose ?? 'answer', cut);
+        if (stage) this.seen.add(city);
+        return;
+      }
       // The first sight of the demo leads down to its first door; a real project is first seen whole.
       const invitation = ref.kind === 'demo' && !this.seen.has(city);
       stage?.overview(invited, view.pose ?? (invitation ? 'invitation' : 'city'), cut);
@@ -497,6 +579,71 @@ export class Controller {
       this.stage.loadCity(city.layout, marks);
     }
     this.inScene = city;
+    this.stage.setEmphasis(this.state.phase === 'city' ? emphasisOf(this.state) : null);
+  }
+
+  // What the project says about itself as a whole
+
+  /** Prepares the answer that this place needs. Plain visits never start the long reading. */
+  private answer(city: City): void {
+    const { change } = city.snapshot;
+    if (change && !this.state.review) {
+      const nothing = buildGraph({ facts: new Map(), total: 0, resolve: createResolver(city.snapshot) });
+      this.store.set({ review: review(change, nothing) });
+    }
+    if (this.state.lens?.kind === 'start') this.plotGuide(city);
+    if (change || this.state.lens) void this.learn(city);
+  }
+
+  private plotGuide(city: City): void {
+    const { atlas, guide: known } = this.state;
+    if (atlas && !known) this.store.set({ guide: guide(city.snapshot, atlas.graph) });
+  }
+
+  private async learn(city: City): Promise<void> {
+    if (this.surveying?.city === city) return;
+    this.surveying?.abort.abort();
+    const mine = { city, abort: new AbortController() };
+    this.surveying = mine;
+    const { signal } = mine.abort;
+    const reader = this.options.reader();
+    let shown = -1;
+    this.store.set({ survey: { ...IDLE, status: 'reading' } });
+    try {
+      const source = this.sourceOf(city.snapshot.ref);
+      const atlas = await survey(city.snapshot, { source, store: this.options.store, reader }, signal, (read, total) => {
+        const step = total === 0 ? 0 : Math.floor((read / total) * 50);
+        if (signal.aborted || step === shown) return;
+        shown = step;
+        this.store.set({ survey: { status: 'reading', read, total } });
+      });
+      const { read, total } = atlas.graph;
+      if (read === 0 && total > 0) throw new SourceError('network', 'No file could be read');
+      const { change } = city.snapshot;
+      const { file } = this.state;
+      this.store.set({
+        atlas,
+        survey: { status: 'ready', read, total },
+        ...(change && { review: review(change, atlas.graph) }),
+        ...(file?.document && { file: { ...file, document: resolveAgain(file.document, atlas.resolve) } }),
+      });
+      if (this.state.lens?.kind === 'start') this.plotGuide(city);
+      this.stage?.setEmphasis(emphasisOf(this.state));
+    } catch (error) {
+      if (!isAbort(error) && !signal.aborted) this.store.set({ survey: { ...this.state.survey, status: 'failed' } });
+    } finally {
+      reader.close();
+    }
+  }
+
+  /** Another city, or none: nothing that was learned about this one holds any more. */
+  private forget(): void {
+    this.surveying?.abort.abort();
+    this.surveying = null;
+    this.byBoat = false;
+    this.ashore = null;
+    this.aliases.clear();
+    this.store.set({ survey: IDLE, atlas: null, review: null, guide: null, lens: null, visited: new Set() });
   }
 
   private plan(snapshot: Snapshot): City {
@@ -507,18 +654,30 @@ export class Controller {
     return ref.kind === 'demo' ? this.options.demo : this.options.github;
   }
 
-  private resolverOf(city: City): Resolver {
-    if (this.resolver?.city !== city) this.resolver = { city, resolve: createResolver(city.snapshot) };
-    return this.resolver.resolve;
+  /** One open file needs only the settings above it, and only if it imports something by name. */
+  private async resolverFor({ snapshot }: City, path: string, bare: boolean, signal: AbortSignal): Promise<Resolver> {
+    const { atlas } = this.state;
+    if (atlas) return atlas.resolve;
+    if (!bare) return createResolver(snapshot);
+    const folder = folderOf(path);
+    const known = this.aliases.get(folder) ?? (await nearbyAliases(snapshot, path, this.sourceOf(snapshot.ref), signal).catch(() => NO_ALIASES));
+    signal.throwIfAborted();
+    this.aliases.set(folder, known);
+    return this.state.atlas?.resolve ?? createResolver(snapshot, known);
   }
 }
 
 const MOST_CHOICES = 5;
 
 /** Where a boat could go from here. Only files that stand in this city are offered. */
-function choicesOf(city: City, file: OpenFile | null, ashore: string | null): Voyage['choices'] {
+function choicesOf(city: City, state: AppState, ashore: string | null): Voyage['choices'] {
+  const { file, lens, atlas, visited } = state;
   const { parcelByPath } = city.layout;
   const known = (paths: readonly string[]) => [...new Set(paths)].filter((path) => path !== ashore && parcelByPath.has(path)).slice(0, MOST_CHOICES);
+  if (lens?.kind === 'users' && atlas) return { why: 'users', paths: known(directUsers(atlas.graph, lens.path)) };
+  const tour = tourOf(state);
+  const ahead = tour === null ? [] : known(tour.paths.filter((path) => !visited.has(path)));
+  if (tour && ahead.length > 0) return { why: tour.kind, paths: ahead };
   const imports = known(
     (file?.document?.imports ?? []).flatMap(({ resolution }) => (resolution.status === 'resolved' ? [resolution.path] : [])),
   );
@@ -529,14 +688,14 @@ function choicesOf(city: City, file: OpenFile | null, ashore: string | null): Vo
 }
 
 function placeIn(city: City, path: string | null, line: number | null): CityAddress {
-  const { ref, id } = city.snapshot;
-  return { kind: 'city', ref, commitSha: id.kind === 'github' ? id.commitSha : null, path, line };
+  const { ref, id, change } = city.snapshot;
+  return { kind: 'city', ref, commitSha: id.kind === 'github' ? id.commitSha : null, path, line, ...(change && { pull: change.number }) };
 }
 
 /** An address without a commit asks for the current version, which only GitHub can name. */
 function isIn(city: City, address: CityAddress): boolean {
-  const { ref, id } = city.snapshot;
-  return refKey(ref) === refKey(address.ref) && (id.kind === 'github' ? id.commitSha : null) === address.commitSha;
+  const { ref, id, change } = city.snapshot;
+  return refKey(ref) === refKey(address.ref) && change?.number === address.pull && (id.kind === 'github' ? id.commitSha : null) === address.commitSha;
 }
 
 function toFailure(error: unknown): Failure {

@@ -4,7 +4,9 @@ import { NO_VIEW, type View, type Visits } from '../../src/app/history.ts';
 import { SourceError } from '../../src/domain/errors.ts';
 import { poseFrom, type Pose } from '../../src/domain/pose.ts';
 import type { FileContent, Snapshot, SnapshotSource } from '../../src/domain/types.ts';
-import type { Stage } from '../../src/scene/port.ts';
+import { plainReader } from '../../src/app/reader.ts';
+import type { Emphasis, Stage } from '../../src/scene/port.ts';
+import { MemoryStore } from '../../src/source/cache.ts';
 import { COMMIT, REF, snapshotOf } from './support.ts';
 
 const FILES: Record<string, string> = {
@@ -65,6 +67,8 @@ class FakeStage implements Stage {
   setMood = () => undefined;
   looks: string[] = [];
   setLook = (look: string) => void this.looks.push(look);
+  emphasis: Emphasis | null = null;
+  setEmphasis = (emphasis: Emphasis | null) => void (this.emphasis = emphasis);
   resume = () => void this.log.push('resume');
   showRoute = () => true;
   clearThread = () => void this.log.push('clear');
@@ -96,12 +100,13 @@ describe('Controller', () => {
         else finish(snapshot);
       }),
     readFile: (_, file, signal) => read(file.path, signal),
+    skim: (_, file, signal) => read(file.path, signal),
     loadFolder: async () => snapshotOf([...Object.keys(FILES), 'more/d.ts']),
   };
   const open = (hash = `#/repo/some/project/${COMMIT}`, withStage = true) => {
     visits = new FakeVisits(hash);
     stage = new FakeStage();
-    const controller = new Controller({ demo: source, github: source, visits, compact: false, reducedMotion: false });
+    const controller = new Controller({ demo: source, github: source, visits, store: new MemoryStore(), reader: plainReader, compact: false, reducedMotion: false });
     controller.start();
     if (withStage) controller.attachStage(stage);
     return controller;
@@ -111,6 +116,47 @@ describe('Controller', () => {
     held = false;
     loads = [];
     read = async (path) => ({ kind: 'text', text: FILES[path] ?? '' });
+  });
+
+  it('answers who uses a file on the whole city, and re-reads the open file with what it learned', async () => {
+    const app = open();
+    await settle();
+    app.askUsers('src/far/b.ts');
+    await vi.waitFor(() => expect(app.store.get().survey.status).toBe('ready'));
+    const b = app.store.get().city?.layout.parcelByPath.get('src/far/b.ts');
+    expect(visits.current().hash).toBe(`#/repo/some/project/${COMMIT}?file=src%2Ffar%2Fb.ts&view=users`);
+    expect(app.store.get()).toMatchObject({ file: null, lens: { kind: 'users', path: 'src/far/b.ts' }, survey: { status: 'ready', read: 3, total: 3 } });
+    expect(stage.emphasis?.focus.get(b ?? -1)).toBe('steady');
+    expect(stage.emphasis?.links).toEqual([expect.objectContaining({ from: b, alarm: false })]);
+    app.back();
+    expect(app.store.get().lens).toBeNull();
+    expect(stage.emphasis).toBeNull();
+  });
+
+  it('puts a change in order, sails its route and forgets it with the city', async () => {
+    const change = { number: 7, title: 'x', author: null, state: 'open', total: 2, outdated: false, files: [
+      { path: 'gone.ts', previousPath: null, status: 'removed', additions: 0, deletions: 1, hunks: null },
+      { path: 'lib/c.ts', previousPath: null, status: 'added', additions: 1, deletions: 0, hunks: null },
+      { path: 'src/far/b.ts', previousPath: null, status: 'modified', additions: 1, deletions: 1, hunks: null },
+    ] } as const;
+    const app = open(`#/repo/some/project?pull=7`);
+    held = true;
+    app.retry();
+    loads[0]?.({ ...snapshot, change });
+    await vi.waitFor(() => expect(app.store.get().survey.status).toBe('ready'));
+    expect(visits.current().hash).toBe(`#/repo/some/project/${COMMIT}?pull=7`);
+    expect(app.store.get().review).toMatchObject({ stops: [{ path: 'src/far/b.ts', reach: 1 }, { path: 'lib/c.ts' }], findings: [{ path: 'src/a.ts', line: 1, level: 'inside' }] });
+    app.sceneReady();
+    app.takeBoat('src/far/b.ts');
+    expect(app.store.get().voyage?.choices).toEqual({ why: 'review', paths: ['src/far/b.ts', 'lib/c.ts'] });
+    app.goAshore('src/far/b.ts');
+    app.openNext();
+    expect(app.store.get().voyage?.to).toBe('lib/c.ts');
+    app.goAshore('lib/c.ts');
+    app.openNext();
+    expect(app.store.get().file?.path).toBe('lib/c.ts');
+    app.openLanding();
+    expect(app.store.get()).toMatchObject({ review: null, atlas: null, survey: { status: 'idle' } });
   });
 
   it('walks to a file, follows its import and returns to the same place', async () => {

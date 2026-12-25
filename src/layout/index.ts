@@ -10,11 +10,18 @@ import { BRIDGE_WIDTH, PIER_LENGTH, QUAY_EDGE, QUAY_Y, STREET } from './metrics.
 
 export const BUDGET = { desktop: 1200, compact: 350 } as const;
 
-/** Turns a snapshot into a city. Pure: no clock, no locale, no input order, no commit in the seed. */
-export function planCity(snapshot: Pick<Snapshot, 'ref' | 'files'>, budget: number = BUDGET.desktop): CityLayout {
+/** More files than this in one pull request share buildings like all others. */
+const MOST_ALONE = 150;
+
+/**
+ * Turns a snapshot into a city. Pure: no clock, no locale, no input order, no commit in the seed. The files of a pull
+ * request are what the visitor came for, so they do not disappear in the shared building of their folder.
+ */
+export function planCity(snapshot: Pick<Snapshot, 'ref' | 'files'> & Partial<Pick<Snapshot, 'change'>>, budget: number = BUDGET.desktop): CityLayout {
   const files = [...snapshot.files].sort((a, b) => comparePaths(a.path, b.path));
   const seed = hash32(refKey(snapshot.ref));
-  const { islands: placed, bridges: crossings } = arrange(planDistricts(files, budget).map(planIsland), seed);
+  const alone = new Set((snapshot.change?.files ?? []).slice(0, Math.min(MOST_ALONE, budget / 3)).map(({ path }) => path));
+  const { islands: placed, bridges: crossings } = arrange(planDistricts(files, budget, alone).map(planIsland), seed);
 
   const graph = new GraphBuilder();
   const rings = placed.map((island) => streetsOf(island));

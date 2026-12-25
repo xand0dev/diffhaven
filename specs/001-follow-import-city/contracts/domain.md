@@ -23,11 +23,13 @@ interface Snapshot {
   complete: boolean;
   pending: readonly string[];            // folders that may be incomplete; '' is the root listing
   lastCommit: { title: string; paths: readonly string[]; partial: boolean } | null;
+  change: Change | null;                 // the pull request whose head this is (since 006)
   suggestedPath: string | null;          // an invitation, never a fact
 }
 
 interface SnapshotSource {
   load(target: SnapshotTarget, signal: AbortSignal, onStage: (s: LoadStage) => void): Promise<Snapshot>;
+  skim(snapshot: Snapshot, file: FileRecord, signal: AbortSignal): Promise<FileContent>; // never the API
   readFile(snapshot: Snapshot, file: FileRecord, signal: AbortSignal): Promise<FileContent>;
   loadFolder(snapshot: Snapshot, folder: string, signal: AbortSignal): Promise<Snapshot>;
 }
@@ -60,9 +62,11 @@ interface ImportEdge {
 }
 ```
 
-`SourceDocument.external` lists the specifiers of packages and aliases as plain text; they are not `ImportEdge`s.
+`SourceDocument.external` lists the specifiers of packages as plain text; they are not `ImportEdge`s.
 
 Errors cross module borders only as `SourceError` with `kind`: `not-found`, `empty`, `rate-limited` (with `resetAt`),
-`refused`, `network`, `snapshot-gone`, `malformed`. An aborted read rejects with the platform `AbortError`.
+`refused`, `network`, `no-pull`, `snapshot-gone`, `malformed`. An aborted read rejects with the platform `AbortError`.
+
+Facts of files and the graph of imports are in `src/domain/graph.ts`.
 
 World units are metres. `x` and `z` lie on the ground, `y` is up, water is `y = 0`.

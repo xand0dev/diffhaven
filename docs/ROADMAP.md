@@ -1,8 +1,15 @@
 # Roadmap
 
 Released: [the city](../specs/001-follow-import-city/spec.md), [the boat](../specs/002-sail-the-harbour/spec.md),
-[the detail](../specs/003-detail-the-harbour/spec.md), [the water](../specs/004-real-water/spec.md) and
-[the blocks](../specs/005-rebuild-in-blocks/spec.md). Everything below is open. "Requests" counts GitHub API calls.
+[the detail](../specs/003-detail-the-harbour/spec.md), [the water](../specs/004-real-water/spec.md),
+[the blocks](../specs/005-rebuild-in-blocks/spec.md) and [the pull request map](../specs/006-pull-request-map/spec.md). Everything below is open. "Requests" counts GitHub API calls.
+
+## P0, most useful next
+
+| Item | Value | Requests | Risk | Acceptance test |
+|---|---|---|---|---|
+| A link in every pull request | An action writes the map's link and the forgotten places under each pull request | 0 in the browser | noise in reviews | Says nothing when nothing was forgotten; one comment, updated |
+| Imports of more languages | Python and Go have the same need | 0 | invented relations | Fixture projects resolve with zero false links; doubtful ones stay unresolved |
 
 ## P1
 
@@ -21,8 +28,7 @@ Released: [the city](../specs/001-follow-import-city/spec.md), [the boat](../spe
 | Item | Value | Requests | Risk | Acceptance test |
 |---|---|---|---|---|
 | Snapshot scrubbing | Watch a project grow | 2 per snapshot, on demand | unstable plots, quota | Unchanged paths keep plots across two snapshots |
-| Compare two commits | See what a branch touches | 1–2 | renames | Added, removed and changed match the compare answer |
-| More languages | Routes beyond JavaScript | 1 per opened file | invented relations | Fixture projects resolve with zero false links; doubtful ones stay unresolved |
+| Compare two branches | The map before a pull request is opened | 2 | renames | Added, removed and changed match the compare answer |
 | Authors on request | Who to ask about a file | 1 per file | mistaken for activity | Shown only after a click, with the range it covers |
 | More transport | Trams for very long routes | 0 | decoration | Shorter median journey on a 1,200-building city |
 

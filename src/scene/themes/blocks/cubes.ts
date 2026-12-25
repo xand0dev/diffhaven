@@ -80,6 +80,8 @@ export const CUBE_VARYINGS = /* glsl */ `
   /** Metres from the axis of the door, from the front and above the street; how much of the seam is lit and open. */
   varying vec4 vDoor;
   varying float vOpen;
+  /** How far the building steps back for others. */
+  varying float vQuiet;
 `;
 
 const VERTEX = /* glsl */ `
@@ -113,11 +115,13 @@ const VERTEX = /* glsl */ `
     vec3 size = aSize;
     vDoor = vec4(99.0, 99.0, aAt.y, 0.0);
     vOpen = 0.0;
+    vQuiet = 0.0;
     if (aParcel > -0.5) {
       vec4 place = texelFetch(uParcels, ivec2(int(aParcel), 0), 0);
       vec4 state = texelFetch(uParcels, ivec2(int(aParcel), 1), 0);
       vec2 off = vec2(aAt.x - place.x, place.z - (aAt.z - place.y) * place.w);
       vOpen = state.y;
+      vQuiet = state.w;
       // The cubes around the door draw back when it opens.
       float nook = step(abs(off.x), aSize.x * 0.55) * step(off.y, aSize.z * 0.8) * step(aAt.y - aSize.y * 0.5, 4.2);
       float drawn = nook * state.y * min(aSize.z * 0.85, 1.5);
@@ -215,6 +219,8 @@ const FRAGMENT = /* glsl */ `
       glow += ${ink('paper')} * inked * hall * 0.9;
       glow += ${ink('red')} * vOpen * exp(-x * 1.5) * front * (1.0 - hall) * smoothstep(5.5, 3.0, height) * 0.22;
     }
+    color *= 1.0 - 0.78 * vQuiet;
+    glow *= 1.0 - 0.85 * vQuiet;
     gl_FragColor = vec4(max(sunk(color + glow, vWorld) + glow * 0.12, 0.0), 1.0);
   }
 `;

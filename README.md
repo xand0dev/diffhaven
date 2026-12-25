@@ -1,10 +1,38 @@
 # Diffhaven
 
-**Walk through your code.** Paste a public GitHub repository and it becomes a harbour city at night. Every folder is an island, every file is a building with its name on the wall. Take a boat between the islands, moor, open a door and read the real source. Then follow an import, on foot or over the water, to the file it names.
+**Walk through your code.** Paste a public GitHub repository and it becomes a harbour city at night. Every folder is an island, every file is a building with its name on the wall. Take a boat between the islands, moor, open a door and read the real source.
+
+Paste a **pull request** and the city shows what it changes, who depends on it, and which files it may have forgotten.
 
 **[xand0dev.github.io/diffhaven](https://xand0dev.github.io/diffhaven/)**
 
 ![A mahogany runabout lies at the pier of dispatch.ts; behind it stand buildings with lit rooms and file names on their walls](docs/media/harbour.webp)
+
+## Map a pull request
+
+GitHub shows the files that a pull request touches. The map also shows the ones it should have touched.
+
+![A city at night. Columns of light stand on the changed files, arcs lead from them to the files that import them, and exclamation marks stand on files that import a name that is gone](docs/media/pull-request.webp)
+
+1. Paste the link of a pull request into the address field, or choose **Try a pull request** for one that is unfinished on purpose.
+2. **Look at these** lists files outside the pull request. First come imports of something that is gone, then imports of something that is now declared in another way. Each opens at its line.
+3. **Start the review** opens the changes one by one. What the most other files stand on comes first, tests come late, lock files last. **Sail the route** does the same by boat.
+4. **Copy as Markdown** gives you the list for a comment, with a link to the map.
+
+Keep this as a bookmark, and it opens the repository or pull request you are looking at on GitHub:
+
+```js
+javascript:location='https://xand0dev.github.io/diffhaven/#'+location.pathname
+```
+
+![Changed lines of ferry.ts beside its open front, with the next stop of the review one press away](docs/media/review.webp)
+
+## Ask the city
+
+- **Who uses it**, in any open file, lights every file that imports it and lists the names they take.
+- **Where to start**, in any project, plans a short first walk: the readme, the way in, the files that most others import, a test. Every stop says why it was chosen.
+
+Both answers have links of their own.
 
 ## Take the boat
 
@@ -52,14 +80,19 @@ The buttons beside it change the hour and the weather (night, sunrise, rain) and
 | Name on the wall | Name on the wall | The file, or the folder of a terrace |
 | Thread of light | Line of red cubes | The import you followed |
 | Marked water | Marked water | Your course to the file you chose |
+| Column of light | Column of red light | A file of the pull request, or of the answer. In pieces: a new file. Beating: it imports something that is gone |
+| Arc | Arc | An import, from the file to its user |
+| Dark windows | Black steel | Not part of the answer |
 | People, boats, waves, lit rooms, weather, northern light | Walking cubes, digits, waves, weather | Nothing. They are scenery |
 
 The same commit always builds the same city.
 
 ## Limits
 
-- Imports can be followed in JavaScript and TypeScript, and only relative ones (`./` and `../`). Path aliases and packages are shown as text. Other languages can be read but not travelled.
-- GitHub allows 60 anonymous requests an hour from one address. A new repository takes three, and each opened file takes one. Answers for a fixed commit are cached in your browser.
+- Imports are read in JavaScript and TypeScript: relative ones, path aliases from `tsconfig.json` or `jsconfig.json`, and packages of the same repository. Other packages are shown as text. Other languages can be read but not travelled.
+- The map knows imports, not types or calls. A changed declaration is a reason to look, not an error, and an empty list is no proof. A type checker knows more.
+- To answer a question about a whole project the page reads its source files, up to 3,000 of them. That takes from one second to half a minute. The next pull request of the same project reads only what differs.
+- GitHub allows 60 anonymous requests an hour from one address. A repository or a pull request takes three; reading files takes none. Answers for a fixed commit are cached in your browser.
 - Files over 128 KB, binary files and Git LFS pointers are not shown; the page links to GitHub instead.
 - A city has at most 1,200 separate buildings, or 350 on a phone. The smallest files share buildings, and search finds all of them.
 - GitHub shortens very large trees. The page says so and loads the missing folders on request.
@@ -68,7 +101,7 @@ The same commit always builds the same city.
 
 ## Privacy
 
-There is no server, account, tracking or cookie. The page contacts only its own site and `api.github.com`, and a content security policy enforces that. Repository text is never run or treated as markup. A link you copy contains the repository, commit, path and line, but no source.
+There is no server, account, tracking or cookie. The page contacts only its own site and two hosts of GitHub, `api.github.com` and `raw.githubusercontent.com`, and a content security policy enforces that. Repository text is never run or treated as markup. A link you copy contains the repository, commit, pull request, path and line, but no source.
 
 ## Run it locally
 
@@ -86,6 +119,6 @@ npm run e2e        # browser tests against the production build
 
 Three.js draws the scene, React draws the interface, and Babel reads the imports in the browser. There are no downloaded models, textures or recordings: buildings, water, boat and sound are made in code. The waves are computed on the GPU from a wind spectrum, and the wake follows the same law that makes real water waves of different length run at different speeds.
 
-The project was planned with [Spec Kit](https://github.com/github/spec-kit) in five steps: [the city](specs/001-follow-import-city/spec.md), [the boat](specs/002-sail-the-harbour/spec.md), [the detail](specs/003-detail-the-harbour/spec.md), [the water](specs/004-real-water/spec.md) and [the blocks](specs/005-rebuild-in-blocks/spec.md). See also the [current status](docs/STATUS.md) and the [roadmap](docs/ROADMAP.md).
+The project was planned with [Spec Kit](https://github.com/github/spec-kit) in six steps: [the city](specs/001-follow-import-city/spec.md), [the boat](specs/002-sail-the-harbour/spec.md), [the detail](specs/003-detail-the-harbour/spec.md), [the water](specs/004-real-water/spec.md), [the blocks](specs/005-rebuild-in-blocks/spec.md) and [the pull request map](specs/006-pull-request-map/spec.md). See also the [current status](docs/STATUS.md) and the [roadmap](docs/ROADMAP.md).
 
 No licence has been chosen yet, so the usual copyright rules apply.

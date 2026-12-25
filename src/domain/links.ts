@@ -12,6 +12,11 @@ export function githubFileUrl(snapshot: Snapshot, path: string, line: number | n
   return `https://github.com/${owner}/${name}/blob/${snapshot.id.commitSha}/${encodePath(path)}${plain}${anchor}`;
 }
 
+/** The pull request on GitHub; with a path, the file in its list of changes. */
+export function githubPullUrl({ ref, change }: Snapshot): string | null {
+  return ref.kind === 'github' && change ? `https://github.com/${ref.owner}/${ref.name}/pull/${change.number}` : null;
+}
+
 export function githubRepoUrl(snapshot: Snapshot): string | null {
   if (snapshot.ref.kind !== 'github' || snapshot.id.kind !== 'github') return null;
   return `https://github.com/${snapshot.ref.owner}/${snapshot.ref.name}/tree/${snapshot.id.commitSha}`;

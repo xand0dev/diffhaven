@@ -1,6 +1,7 @@
 import { DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, ShaderMaterial } from 'three';
 import type { BuildingKind, CityLayout } from '../../../domain/types.ts';
 import { QUAY_Y } from '../../../layout/metrics.ts';
+import type { Emphasis } from '../../port.ts';
 import type { SelectionState } from '../types.ts';
 import { ARCHITECTURE } from './architecture.ts';
 import { FACADE } from './facade.ts';
@@ -17,8 +18,8 @@ const VERTEX = /* glsl */ `
   attribute vec3 aSize;
   attribute vec2 aTrait;
   attribute float aFacing;
-  /** How much of the seam is drawn, and how far it is open. */
-  attribute vec2 aSeam;
+  /** How much of the seam is drawn, how far it is open, and how far the building steps back for others. */
+  attribute vec3 aSeam;
   attribute vec4 aName;
   varying vec4 vName;
   varying vec3 vLocal;
@@ -27,7 +28,7 @@ const VERTEX = /* glsl */ `
   varying vec3 vWorld;
   varying vec3 vSize;
   varying vec2 vTrait;
-  varying vec2 vSeam;
+  varying vec3 vSeam;
   varying float vPart;
   void main() {
     float height = aAnchor < 0.5 ? position.y * aSize.y : aAnchor < 1.5 ? position.y : aSize.y + position.y;
@@ -50,13 +51,14 @@ const FRAGMENT = /* glsl */ `
   ${AIR}
   uniform float uKind;
   uniform float uAspect;
+  uniform float uHushed;
   varying vec3 vLocal;
   varying vec3 vFace;
   varying vec3 vNormalW;
   varying vec3 vWorld;
   varying vec3 vSize;
   varying vec2 vTrait;
-  varying vec2 vSeam;
+  varying vec3 vSeam;
   varying float vPart;
 
   varying vec4 vName;
@@ -214,7 +216,8 @@ const FRAGMENT = /* glsl */ `
       glow = mix(glow, seam, line * reach) + ${ink('amber')} * halo * reach * min(1.0, vSeam.x * 1.4);
     }
 
-    glow *= uLamps;
+    glow *= uLamps * mix(1.0 / uHushed, 0.3, vSeam.z);
+    color *= 1.0 - 0.45 * vSeam.z;
     vec3 through = throughAir(color + glow, vWorld);
     // Lights carry further through haze than walls do.
     gl_FragColor = graded(through + glow * 0.1);
@@ -223,6 +226,7 @@ const FRAGMENT = /* glsl */ `
 
 export interface Buildings extends Layer {
   setSelection(selection: Readonly<SelectionState>): void;
+  setEmphasis(emphasis: Emphasis | null): void;
   /** Eases every seam towards its wanted state. */
   update(delta: number, time: number): void;
 }
@@ -254,15 +258,15 @@ export function createBuildings(layout: CityLayout, shared: SharedUniforms): Bui
     const trait = new Float32Array(parcels.length * 2);
     const facing = new Float32Array(parcels.length);
     const plates = new Float32Array(parcels.length * 4);
-    const seams = new Float32Array(parcels.length * 2);
-    const seamAttribute = new InstancedBufferAttribute(seams, 2).setUsage(DynamicDrawUsage);
+    const seams = new Float32Array(parcels.length * 3);
+    const seamAttribute = new InstancedBufferAttribute(seams, 3).setUsage(DynamicDrawUsage);
     parcels.forEach((parcel, i) => {
       mesh.setMatrixAt(i, matrix.makeTranslation(parcel.x, QUAY_Y, parcel.z));
       size.set([parcel.width, parcel.height, parcel.depth], i * 3);
       trait.set([parcel.seed, parcel.rhythm], i * 2);
       facing[i] = parcel.facing;
       names.place(parcel).toArray(plates, i * 4);
-      seamOf.set(parcel.index, { array: seams, at: i * 2, attribute: seamAttribute });
+      seamOf.set(parcel.index, { array: seams, at: i * 3, attribute: seamAttribute });
     });
     geometry.setAttribute('aSize', new InstancedBufferAttribute(size, 3));
     geometry.setAttribute('aTrait', new InstancedBufferAttribute(trait, 2));
@@ -276,6 +280,7 @@ export function createBuildings(layout: CityLayout, shared: SharedUniforms): Bui
   }
 
   let state: Readonly<SelectionState> = { selected: null, hovered: null, invited: null, seam: 0 };
+  let answer: Emphasis | null = null;
   const active = new Set<number>();
   const wantedReach = (index: number, time: number): number => {
     if (index === state.selected) return 1;
@@ -290,6 +295,10 @@ export function createBuildings(layout: CityLayout, shared: SharedUniforms): Bui
       state = next;
       for (const index of [next.selected, next.hovered, next.invited]) if (index !== null) active.add(index);
     },
+    setEmphasis(next) {
+      answer = next;
+      for (const index of seamOf.keys()) active.add(index);
+    },
     update(delta, time) {
       for (const index of active) {
         const seam = seamOf.get(index);
@@ -303,10 +312,11 @@ export function createBuildings(layout: CityLayout, shared: SharedUniforms): Bui
         const ease = 1 - Math.exp(-delta * 7);
         array[at] = (array[at] ?? 0) + (reach - (array[at] ?? 0)) * ease;
         array[at + 1] = (array[at + 1] ?? 0) + (open - (array[at + 1] ?? 0)) * ease;
+        const quiet = answer && !answer.focus.has(index) && !answer.around.has(index) && index !== state.selected ? 1 : 0;
+        array[at + 2] = (array[at + 2] ?? 0) + (quiet - (array[at + 2] ?? 0)) * (1 - Math.exp(-delta * 3));
         attribute.needsUpdate = true;
-        if (reach === 0 && (array[at] ?? 0) < 0.002) {
-          array[at] = 0;
-          array[at + 1] = 0;
+        if (reach === 0 && (array[at] ?? 0) < 0.002 && Math.abs((array[at + 2] ?? 0) - quiet) < 0.004) {
+          array.set([0, 0, quiet], at);
           active.delete(index);
         }
       }

@@ -41,14 +41,14 @@ const KIND: Readonly<Record<FileRole, BuildingKind>> = {
   resource: 'warehouse',
 };
 
-/** Splits a snapshot into islands of blocks, grouping files when the city would exceed its budget. */
-export function planDistricts(files: readonly FileRecord[], budget: number): readonly District[] {
+/** Splits a snapshot into islands of blocks, grouping files when the city would exceed its budget. Files in `alone` always get a building. */
+export function planDistricts(files: readonly FileRecord[], budget: number, alone: ReadonlySet<string> = new Set()): readonly District[] {
   const areas = limitAreas(openDominant(splitByChild(files, ''), files.length));
   const folders = collapseFolders(areas, Math.max(areas.length, Math.floor(budget / 2)));
-  const keep = keepPerFolder(folders, budget);
+  const keep = keepPerFolder(folders, Math.max(1, budget - alone.size));
   return areas.map((area) => {
     const own = folders.filter((folder) => folder.area === area.id);
-    const units = own.map((folder) => ({ folder: folder.path, units: toUnits(folder, keep) }));
+    const units = own.map((folder) => ({ folder: folder.path, units: toUnits(folder, keep, alone) }));
     const blocks = packBlocks(units);
     return {
       id: area.id,
@@ -156,13 +156,15 @@ function keepPerFolder(folders: readonly Folder[], budget: number): number {
 
 const RANK: Readonly<Record<FileRole, number>> = { source: 0, document: 1, test: 2, resource: 3 };
 
-function toUnits(folder: Folder, keep: number): Unit[] {
+function toUnits(folder: Folder, keep: number, alone: ReadonlySet<string>): Unit[] {
   if (folder.files.length <= keep + 1) return folder.files.map(fileUnit);
   const ranked = [...folder.files].sort(
-    (a, b) => RANK[roleOf(a.path)] - RANK[roleOf(b.path)] || b.sizeBytes - a.sizeBytes || comparePaths(a.path, b.path),
+    (a, b) => Number(alone.has(b.path)) - Number(alone.has(a.path)) || RANK[roleOf(a.path)] - RANK[roleOf(b.path)] || b.sizeBytes - a.sizeBytes || comparePaths(a.path, b.path),
   );
-  const single = ranked.slice(0, keep).sort((a, b) => comparePaths(a.path, b.path));
-  const grouped = ranked.slice(keep).sort((a, b) => comparePaths(a.path, b.path));
+  const singles = keep + folder.files.filter(({ path }) => alone.has(path)).length;
+  if (folder.files.length <= singles + 1) return folder.files.map(fileUnit);
+  const single = ranked.slice(0, singles).sort((a, b) => comparePaths(a.path, b.path));
+  const grouped = ranked.slice(singles).sort((a, b) => comparePaths(a.path, b.path));
   return [
     ...single.map(fileUnit),
     {

@@ -17,8 +17,8 @@ that contains a number.
 
 Every frame MUST read as the same harbour, whatever its hour or weather. The harbour has two looks: a northern night
 in stone and wood, and black steel blocks. A look changes the material, never the plan or a meaning. Each look
-has one saturated accent, amber in the first and red in the second, reserved for habitation and for the chosen path; no
-other hue competes with it. In blocks a red sunrise is the one exception, and it stays in the sky and the haze. Moods change the sky, the air and the
+has one saturated accent, amber in the first and red in the second, reserved for habitation, for the chosen path and
+for the answer to a question the visitor asked; no other hue competes with it. While there is an answer, the rest of the city steps back. In blocks a red sunrise is the one exception, and it stays in the sky and the haze. Moods change the sky, the air and the
 water, never the meaning of a light. In the northern look moonlight and northern light stay cool. One motif, the lit line, MUST carry the
 journey from the address field to the window, the line of code and the bridge. Colour, light and fog of
 a look live in its theme module. Decoration that explains nothing and hides something is removed.
@@ -49,7 +49,8 @@ visual check at 390 and 1440 px wide.
 ### V. Spend Frames and Requests Like Money
 
 A cold public repository MUST need at most three API requests before geometry and one more for each file
-opened. No request is ever made per building. Immutable objects MUST be cached by SHA, concurrent reads
+opened. No API request is ever made per building. The files of a whole project MAY be read from the raw file host, only when the
+visitor asks for an answer that needs them, outside the main thread, and with the progress in view. Immutable objects MUST be cached by SHA, concurrent reads
 deduplicated, stale reads aborted, and rate limits reported without automatic retry loops. Buildings are
 instanced, windows are shaded rather than modelled, a second scene pass (mirror) and light passes (glow) are
 allowed only where the quality governor can give them up, the pixel ratio is capped, hidden tabs stop rendering,
@@ -63,7 +64,7 @@ renderer memory counters to their baseline.
 
 Repository names, paths, code and commit messages are hostile input. They MUST be rendered as text only:
 no HTML injection, no `eval`, no execution, no following of links or symlinks found in content. The browser
-MUST contact only this site and `api.github.com`. No accounts, tokens, trackers or analytics exist. Source
+MUST contact only this site, `api.github.com` and `raw.githubusercontent.com`. No accounts, tokens, trackers or analytics exist. Source
 code MUST NOT be placed in URLs.
 
 *Verified by*: a content security policy in the built page; a lint rule against raw HTML sinks; a browser
@@ -105,4 +106,4 @@ redefined, MINOR when one is added or widened, PATCH for wording. Every plan con
 repeated after design. An exception is recorded in the plan's complexity table with the simpler alternative
 that was rejected.
 
-**Version**: 1.2.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-25
+**Version**: 1.3.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-25

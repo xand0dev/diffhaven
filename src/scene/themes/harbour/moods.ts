@@ -82,6 +82,8 @@ export class Moods {
   haze = 1;
   exposure: Exposure;
   private wanted: Weather;
+  /** The street lights go down when the city answers a question. The shader of the buildings that answer takes it back. */
+  private hushed = 1;
 
   constructor(mood: Mood) {
     const now = WEATHER[mood];
@@ -90,6 +92,7 @@ export class Moods {
     this.exposure = exposureOf(now);
     for (const name of COLOURS) this.uniforms[NAMES[name]] = { value: linear(now[name]) };
     for (const name of SCALARS) this.uniforms[NUMBERS[name]] = { value: now[name] };
+    this.uniforms.uHushed = { value: 1 };
     this.uniforms.uKey = { value: new Vector3(...now.key) };
   }
 
@@ -101,6 +104,10 @@ export class Moods {
     this.wanted = WEATHER[mood];
   }
 
+  hush(on: boolean): void {
+    this.hushed = on ? 0.32 : 1;
+  }
+
   update(delta: number): void {
     const { wanted, uniforms } = this;
     const ease = 1 - Math.exp((-delta * 3) / SECONDS);
@@ -108,8 +115,9 @@ export class Moods {
     for (const name of COLOURS) (uniforms[NAMES[name]]?.value as Color).lerp(linear(wanted[name]), ease);
     for (const name of SCALARS) {
       const uniform = uniforms[NUMBERS[name]];
-      if (uniform) uniform.value = near(uniform.value as number, wanted[name]);
+      if (uniform) uniform.value = near(uniform.value as number, wanted[name] * (name === 'lamps' ? this.hushed : 1));
     }
+    if (uniforms.uHushed) uniforms.uHushed.value = near(uniforms.uHushed.value as number, this.hushed);
     (uniforms.uKey?.value as Vector3).lerp(new Vector3(...wanted.key), ease).normalize();
     this.haze = near(this.haze, wanted.haze);
     const { brightness, glow, vignette, shadows } = this.exposure;

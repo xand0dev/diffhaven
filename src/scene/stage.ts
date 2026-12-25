@@ -13,11 +13,11 @@ import { listen } from './input.ts';
 import { Labels } from './labels.ts';
 import { Look } from './look.ts';
 import { Picture } from './picture.ts';
-import type { Stage, StageEvents, VoyageReport } from './port.ts';
+import type { Emphasis, Stage, StageEvents, VoyageReport } from './port.ts';
 import { CROWD, QualityGovernor } from './quality.ts';
 import { themeNamed } from './themes/index.ts';
 import type { BoatView, CourseState, Mood, SelectionState } from './themes/types.ts';
-import { cityPose, invitationPose, landingAnchor, landingPose, routePose, thresholdPose } from './viewpoints.ts';
+import { answerPose, cityPose, invitationPose, landingAnchor, landingPose, routePose, thresholdPose } from './viewpoints.ts';
 
 interface City {
   readonly layout: CityLayout;
@@ -42,6 +42,9 @@ function isSoftware(renderer: WebGLRenderer): boolean {
   const info = context.getExtension('WEBGL_debug_renderer_info');
   return info !== null && /swiftshader|llvmpipe|softpipe|basic render/i.test(String(context.getParameter(info.UNMASKED_RENDERER_WEBGL)));
 }
+
+/** Everything of an answer that can be seen, as text. */
+const keyOf = (answer: Emphasis | null): string => (answer ? JSON.stringify([[...answer.focus], [...answer.around], answer.links, answer.pins, [...answer.notes]]) : '');
 
 /** Owns the renderer, the frame loop and everything that must be released. Knows nothing about files or history. */
 export function createStage({ canvas, labels: labelHost, look: firstLook, compact, reducedMotion, mood: firstMood, events }: StageOptions): Stage {
@@ -73,6 +76,10 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
   let look = firstLook;
   let lastReport: VoyageReport | null = null;
   let sinceReport = 0;
+  let answer: Emphasis | null = null;
+  /** The camera shows the answer and nobody has moved it since. */
+  let framed = false;
+  let insets: readonly [number, number] = [0, 0];
   let still = reducedMotion;
   let time = 0;
   let previous = 0;
@@ -264,11 +271,27 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
     },
     onLeave: () => selection.hovered !== null && select({ hovered: null }),
     onGrab: () => {
+      framed = false;
       if (!rig.release()) return;
       if (!courier && selection.selected !== null) select({ seam: 1 });
       events.onTakeover();
     },
   });
+
+  /** The answer as a picture. Neighbours come into it only while they are few. */
+  const viewOfAnswer = (layout: CityLayout) => {
+    const pick = (indices: Iterable<number>) => [...indices].flatMap((index) => layout.parcels[index] ?? []);
+    const focus = pick(answer?.focus.keys() ?? []);
+    const around = pick(answer?.around ?? []);
+    const shown = around.length <= 40 ? [...focus, ...around] : focus;
+    return shown.length === 0 ? cityPose(layout, aspect()) : answerPose(shown, aspect(), insets);
+  };
+
+  const reframe = () => {
+    if (!framed || !city) return;
+    if (still) rig.cut(viewOfAnswer(city.layout));
+    else rig.fly(viewOfAnswer(city.layout), undefined, 1.15);
+  };
 
   const dropCity = () => {
     if (!city) return;
@@ -276,6 +299,7 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
     city.theme.dispose();
     labels.clear();
     city = null;
+    answer = null;
     courier = null;
     thread = null;
   };
@@ -302,8 +326,18 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
       instance.setSelection(selection);
     },
 
+    setEmphasis(next) {
+      // The same answer comes again with every step of the visitor. Its light must not start anew.
+      if (!city || keyOf(answer) === keyOf(next)) return;
+      answer = next;
+      city.theme.setEmphasis(next);
+      labels.answer(next, city.layout.parcels);
+      if (next) reframe();
+    },
+
     landing(cut) {
       if (!city) return;
+      framed = false;
       endJourney();
       goAshore();
       offered = true;
@@ -324,8 +358,11 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
       showDistricts = true;
       select({ selected: null, invited, seam: 0 });
       const parcel = invited === null ? undefined : city.layout.parcels[invited];
+      framed = view === 'answer';
       const pose =
-        typeof view === 'object' ? view : view === 'invitation' && parcel ? invitationPose(parcel) : cityPose(city.layout, aspect());
+        typeof view === 'object' ? view
+          : view === 'answer' ? viewOfAnswer(city.layout)
+            : view === 'invitation' && parcel ? invitationPose(parcel) : cityPose(city.layout, aspect());
       if (cut || still) rig.cut(pose);
       else rig.fly(pose, undefined, 1.15);
     },
@@ -333,6 +370,7 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
     approach(index, pose, cut, done) {
       const parcel = city?.layout.parcels[index];
       if (!parcel) return done();
+      framed = false;
       endJourney();
       goAshore();
       showDistricts = false;
@@ -355,6 +393,7 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
       const target = city.layout.parcels[to];
       const route = routeBetween(city.layout, city.clearance, from, to);
       if (!route || !target || route.length < 1) return false;
+      framed = false;
       endJourney();
       showDistricts = false;
       courier = new Courier(route);
@@ -378,6 +417,7 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
 
     sail(from, to, cut) {
       if (!city) return;
+      framed = false;
       const { voyage, layout: { parcels } } = city;
       const [start, target] = [from === null ? undefined : parcels[from], to === null ? undefined : parcels[to]];
       endJourney();
@@ -442,7 +482,12 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
     },
 
     pose: () => rig.settledPose,
-    setInsets: (right, bottom) => rig.setInsets(right, bottom),
+    setInsets(right, bottom) {
+      const changed = insets[0] !== right || insets[1] !== bottom;
+      insets = [right, bottom];
+      rig.setInsets(right, bottom);
+      if (changed) reframe();
+    },
     setReducedMotion: (reduced) => (still = reduced),
 
     seamOnScreen() {

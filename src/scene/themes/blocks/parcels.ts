@@ -1,8 +1,9 @@
 import { DataTexture, FloatType, NearestFilter, RGBAFormat } from 'three';
 import type { CityLayout } from '../../../domain/types.ts';
+import type { Emphasis } from '../../port.ts';
 import type { SelectionState } from '../types.ts';
 
-/** What the shaders know about each building: where its front is, and how much of its seam is lit and open. */
+/** What the shaders know about each building: where its front is, and how much of its seam is lit and open, how far it steps back. */
 export class Parcels {
   readonly texture: DataTexture;
   private readonly data: Float32Array;
@@ -23,6 +24,13 @@ export class Parcels {
     this.texture.needsUpdate = true;
   }
 
+  private answer: Emphasis | null = null;
+
+  emphasise(emphasis: Emphasis | null): void {
+    this.answer = emphasis;
+    for (let index = 0; index < this.size; index++) this.active.add(index);
+  }
+
   select(state: Readonly<SelectionState>): void {
     this.state = state;
     for (const index of [state.selected, state.hovered, state.invited]) if (index !== null) this.active.add(index);
@@ -36,10 +44,14 @@ export class Parcels {
       const at = (this.size + index) * 4;
       const reach = index === selected ? 1 : index === hovered ? 0.92 : index === invited ? 0.86 + 0.08 * Math.sin(time * 1.7) : 0;
       const open = index === selected ? seam : 0;
-      const [was = 0, opened = 0] = this.data.subarray(at, at + 2);
+      const [was = 0, opened = 0, , quiet = 0] = this.data.subarray(at, at + 4);
+      const { answer } = this;
+      const back = answer && !answer.focus.has(index) && !answer.around.has(index) && index !== selected ? 1 : 0;
+      this.data[at + 3] = quiet + (back - quiet) * (1 - Math.exp(-delta * 3));
       this.data.set([was + (reach - was) * ease, opened + (open - opened) * ease], at);
-      if (reach === 0 && was < 0.002) {
+      if (reach === 0 && was < 0.002 && Math.abs(back - quiet) < 0.004) {
         this.data.set([0, 0], at);
+        this.data[at + 3] = back;
         this.active.delete(index);
       }
     }

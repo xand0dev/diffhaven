@@ -6,7 +6,7 @@ import { RUSH } from '../simulation/boat.ts';
 import { Chart } from './Chart.tsx';
 import { useApp, useController } from './context.ts';
 
-const WHY = { imports: 'Sail along an import', changes: 'Changed in the last commit', start: 'A good place to start' } as const;
+const WHY = { imports: 'Sail along an import', changes: 'Changed in the last commit', start: 'A good place to start', review: 'Next on the review route', guide: 'Next on the first walk', users: 'Files that use it' } as const;
 
 /** What the person at the wheel needs: where the way leads, how to steer, when to moor. */
 export function Helm({ voyage }: { voyage: Voyage }) {

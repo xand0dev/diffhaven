@@ -13,4 +13,4 @@ A box is ticked only after its check has run.
 - [x] T509 [US3] Frame times in blocks, with a game running on the same GPU · **Checked**: demo 5–8 ms median, `vitejs/vite` 6–8 ms, top tier, 71 draw calls; three requests
 - [x] T510 [US3] Nothing is left behind · **Checked**: 60 geometries in the harbour before and after the visit to blocks, 20 in blocks
 - [x] T511 Browser tests on a GPU and in CI mode · **Checked**: 34 of 34 in both
-- [ ] T512 Published and checked at the live address
+- [x] T512 Published and checked at the live address · **Checked**: 2026-12-25, commit `469bf53`

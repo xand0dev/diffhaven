@@ -4,6 +4,7 @@ import { useApp, useController } from './context.ts';
 
 const REASONS: Record<FailureKind, string> = {
   'not-found': 'GitHub has no public repository at this address. It may be private, renamed or misspelled.',
+  'no-pull': 'There is no pull request with this number here, or the repository is private.',
   empty: 'This repository has no files yet, so there is nothing to build.',
   'rate-limited': 'GitHub allows 60 anonymous requests an hour, and they are used up.',
   refused: 'GitHub does not give access to this repository.',
@@ -63,7 +64,7 @@ export function NoticeLine() {
   if (!notice) return null;
   return (
     <div className="notice" role="status">
-      {notice.kind === 'copied' && <p>Link copied</p>}
+      {notice.kind === 'copied' && <p>{notice.what === 'link' ? 'Link copied' : 'Copied as Markdown'}</p>}
       {notice.kind === 'copy-by-hand' && (
         <p>
           The browser did not allow copying. Take the link from here:
