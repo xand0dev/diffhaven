@@ -72,12 +72,13 @@ export class Look implements ThemeInstance {
     return this.change && this.change.seconds < 1 ? this.change.before.wind : this.now.wind;
   }
 
-  /** Starts a change at a place, or makes it at once. */
-  become(theme: CityTheme, from: { readonly x: number; readonly z: number }, cut: boolean, workshop: Workshop): void {
-    if (theme === this.theme) return;
+  /** Starts a change at a place, or makes it at once. The look that goes keeps its hour. */
+  become(theme: CityTheme, mood: Mood, from: { readonly x: number; readonly z: number }, cut: boolean, workshop: Workshop): void {
+    if (theme === this.theme) return this.setMood(mood, cut);
     this.finish();
     const before = this.now;
     this.theme = theme;
+    this.mood = mood;
     this.now = theme.create({ ...this.input, quality: this.quality, mood: this.mood });
     this.root.add(this.now.root);
     this.brief(this.now);
@@ -131,7 +132,7 @@ export class Look implements ThemeInstance {
 
   setMood(mood: Mood, cut: boolean): void {
     this.mood = mood;
-    this.each((look) => look.setMood(mood, cut));
+    this.now.setMood(mood, cut);
   }
 
   setBoat(boat: Readonly<BoatView> | null): void {

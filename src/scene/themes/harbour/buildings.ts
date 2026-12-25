@@ -1,7 +1,8 @@
-import { DoubleSide, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, ShaderMaterial } from 'three';
+import { DoubleSide, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, ShaderMaterial } from 'three';
 import type { BuildingKind, CityLayout } from '../../../domain/types.ts';
 import { QUAY_Y } from '../../../layout/metrics.ts';
 import type { Emphasis } from '../../port.ts';
+import { Seams } from '../seams.ts';
 import type { SelectionState } from '../types.ts';
 import { ARCHITECTURE } from './architecture.ts';
 import { FACADE } from './facade.ts';
@@ -234,7 +235,7 @@ export interface Buildings extends Layer {
 export function createBuildings(layout: CityLayout, shared: SharedUniforms): Buildings {
   const root = new Group();
   const owned: { dispose(): void }[] = [];
-  const seamOf = new Map<number, { array: Float32Array; at: number; attribute: InstancedBufferAttribute }>();
+  const seams = new Seams();
   const matrix = new Matrix4();
   const names = drawNames(layout.parcels);
   owned.push(names.texture);
@@ -258,20 +259,17 @@ export function createBuildings(layout: CityLayout, shared: SharedUniforms): Bui
     const trait = new Float32Array(parcels.length * 2);
     const facing = new Float32Array(parcels.length);
     const plates = new Float32Array(parcels.length * 4);
-    const seams = new Float32Array(parcels.length * 3);
-    const seamAttribute = new InstancedBufferAttribute(seams, 3).setUsage(DynamicDrawUsage);
     parcels.forEach((parcel, i) => {
       mesh.setMatrixAt(i, matrix.makeTranslation(parcel.x, QUAY_Y, parcel.z));
       size.set([parcel.width, parcel.height, parcel.depth], i * 3);
       trait.set([parcel.seed, parcel.rhythm], i * 2);
       facing[i] = parcel.facing;
       names.place(parcel).toArray(plates, i * 4);
-      seamOf.set(parcel.index, { array: seams, at: i * 3, attribute: seamAttribute });
     });
     geometry.setAttribute('aSize', new InstancedBufferAttribute(size, 3));
     geometry.setAttribute('aTrait', new InstancedBufferAttribute(trait, 2));
     geometry.setAttribute('aFacing', new InstancedBufferAttribute(facing, 1));
-    geometry.setAttribute('aSeam', seamAttribute);
+    geometry.setAttribute('aSeam', seams.attribute(parcels.map(({ index }) => index)));
     geometry.setAttribute('aName', new InstancedBufferAttribute(plates, 4));
     mesh.frustumCulled = false;
     root.add(mesh);
@@ -279,47 +277,10 @@ export function createBuildings(layout: CityLayout, shared: SharedUniforms): Bui
     });
   }
 
-  let state: Readonly<SelectionState> = { selected: null, hovered: null, invited: null, seam: 0 };
-  let answer: Emphasis | null = null;
-  const active = new Set<number>();
-  const wantedReach = (index: number, time: number): number => {
-    if (index === state.selected) return 1;
-    if (index === state.hovered) return 0.92;
-    if (index === state.invited) return 0.86 + 0.08 * Math.sin(time * 1.7);
-    return 0;
-  };
-
   return {
     ...layer(root, ...owned),
-    setSelection(next) {
-      state = next;
-      for (const index of [next.selected, next.hovered, next.invited]) if (index !== null) active.add(index);
-    },
-    setEmphasis(next) {
-      answer = next;
-      for (const index of seamOf.keys()) active.add(index);
-    },
-    update(delta, time) {
-      for (const index of active) {
-        const seam = seamOf.get(index);
-        if (!seam) {
-          active.delete(index);
-          continue;
-        }
-        const { array, at, attribute } = seam;
-        const reach = wantedReach(index, time);
-        const open = index === state.selected ? state.seam : 0;
-        const ease = 1 - Math.exp(-delta * 7);
-        array[at] = (array[at] ?? 0) + (reach - (array[at] ?? 0)) * ease;
-        array[at + 1] = (array[at + 1] ?? 0) + (open - (array[at + 1] ?? 0)) * ease;
-        const quiet = answer && !answer.focus.has(index) && !answer.around.has(index) && index !== state.selected ? 1 : 0;
-        array[at + 2] = (array[at + 2] ?? 0) + (quiet - (array[at + 2] ?? 0)) * (1 - Math.exp(-delta * 3));
-        attribute.needsUpdate = true;
-        if (reach === 0 && (array[at] ?? 0) < 0.002 && Math.abs((array[at + 2] ?? 0) - quiet) < 0.004) {
-          array.set([0, 0, quiet], at);
-          active.delete(index);
-        }
-      }
-    },
+    setSelection: (selection) => seams.select(selection),
+    setEmphasis: (emphasis) => seams.emphasise(emphasis),
+    update: (delta, time) => seams.update(delta, time),
   };
 }

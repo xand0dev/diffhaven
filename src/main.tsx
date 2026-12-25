@@ -42,7 +42,8 @@ window.addEventListener('keydown', ({ key }) => {
 window.addEventListener('pointerdown', () => delete document.documentElement.dataset.keys);
 
 createRoot(element('root')).render(<App controller={controller} sound={new HarbourSound()} />);
-if (query.get('theme') === 'blocks') controller.setLook('blocks');
+const look = query.get('theme');
+if (look === 'blocks' || look === 'sicily') controller.setLook(look);
 controller.start();
 void raiseCurtain();
 

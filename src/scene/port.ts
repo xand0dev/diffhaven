@@ -77,8 +77,8 @@ export interface Stage {
   /** Ends the voyage at the pier without the way there. */
   hurry(): void;
   setMood(mood: Mood): void;
-  /** Rebuilds the whole city in another look, from the boat or from where the visitor stands. */
-  setLook(look: string): void;
+  /** Rebuilds the whole city in another look at one of its hours, from the boat or from where the visitor stands. */
+  setLook(look: string, mood: Mood): void;
   pose(): Pose;
   /** Shares of the viewport covered by the interface on the right and at the bottom. */
   setInsets(right: number, bottom: number): void;

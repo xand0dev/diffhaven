@@ -30,8 +30,11 @@ export interface Water extends Layer {
   prepare(eye: Vector3, inputs: WaterInputs): void;
 }
 
-/** The surface of the harbour: waves in the mesh and in the light, foam on it, the city standing in it upside down. */
-export function createWater(shelter: Rect, shared: SharedUniforms): Water {
+/**
+ * The surface of the harbour: waves in the mesh and in the light, foam on it, the city standing in it upside down. Another look gives
+ * the same waves a colour of its own with `fragmentShader`.
+ */
+export function createWater(shelter: Rect, shared: SharedUniforms, fragmentShader: string = FRAGMENT): Water {
   const [fine, coarse] = [mesh(FINE), mesh(COARSE)];
   const empty = () => ({ value: null as Texture | null });
   const [moves, slopes] = [SETS.map(empty), SETS.map(empty)];
@@ -55,7 +58,7 @@ export function createWater(shelter: Rect, shared: SharedUniforms): Water {
     named[`uMove${i}`] = moves[i] ?? empty();
     named[`uSlope${i}`] = slopes[i] ?? empty();
   });
-  const material = new ShaderMaterial({ uniforms: named, vertexShader: VERTEX, fragmentShader: FRAGMENT });
+  const material = new ShaderMaterial({ uniforms: named, vertexShader: VERTEX, fragmentShader });
   const surface = new Mesh(fine, material);
   surface.frustumCulled = false;
   // After everything solid and before the sky: water under the islands then costs nothing.
@@ -116,10 +119,12 @@ function mesh([rings, spokes]: readonly [number, number]): BufferGeometry {
 }
 
 const f = (value: number): string => value.toFixed(5);
-const each = (line: (set: number, tile: number, turn: number) => string, count: number = SETS.length) =>
+/** Lines of a shader for each set of waves. */
+export const each = (line: (set: number, tile: number, turn: number) => string, count: number = SETS.length) =>
   SETS.slice(0, count).map(({ tile, turn }, i) => line(i, tile, turn)).join('\n    ');
 
-const SURFACE = /* glsl */ `
+/** Waves, wake and gusts as every shader of the sea reads them. */
+export const SURFACE = /* glsl */ `
   ${each((i) => `uniform sampler2D uMove${i};\n  uniform sampler2D uSlope${i};`)}
   uniform sampler2D uWake;
   uniform vec4 uWakeRect;

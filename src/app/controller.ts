@@ -16,7 +16,7 @@ import { nearbyAliases, survey } from './atlas.ts';
 import { emphasisOf } from './emphasis.ts';
 import { NO_VIEW, type View, type Visits } from './history.ts';
 import type { FactReader } from './reader.ts';
-import { IDLE, INITIAL, opening, type AppState, type City, type Failure, type Look, type OpenFile, type Voyage } from './state.ts';
+import { HOURS, IDLE, INITIAL, opening, type AppState, type City, type Failure, type Look, type OpenFile, type Voyage } from './state.ts';
 import { Store } from './store.ts';
 import { summaryOf } from './summary.ts';
 import { nextStop, tourOf } from './tour.ts';
@@ -180,8 +180,10 @@ export class Controller {
   }
 
   setLook(look: Look): void {
-    this.store.set({ look });
-    this.stage?.setLook(look);
+    const { look: before, mood: hour } = this.state;
+    const mood = HOURS[look][HOURS[before].indexOf(hour)] ?? HOURS[look][0];
+    this.store.set({ look, mood });
+    this.stage?.setLook(look, mood);
   }
 
   follow(edge: ImportEdge, path: string): void {

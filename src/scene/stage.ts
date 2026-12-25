@@ -463,12 +463,13 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
       city?.theme.setMood(next, still);
     },
 
-    setLook(next) {
+    setLook(next, hour) {
       look = next;
+      mood = hour;
       if (!city) return;
       const { x, z } = aboard || offered ? boat : rig.settledPose;
       const weak = governor.quality.tier === 0;
-      city.theme.become(themeNamed(next), { x, z }, still || weak, { renderer, scene, camera, target: picture.canvas });
+      city.theme.become(themeNamed(next), hour, { x, z }, still || weak, { renderer, scene, camera, target: picture.canvas });
     },
 
     resume: () => rig.resume(),

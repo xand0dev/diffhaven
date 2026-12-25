@@ -22,8 +22,8 @@ export interface ThemeInput {
   readonly mood: Mood;
 }
 
-/** The hour and the weather. Every theme answers all three, even if two of them look alike. */
-export type Mood = 'night' | 'dawn' | 'rain';
+/** The hour and the weather. Each look has some of them, see `hours.ts`. */
+export type Mood = 'night' | 'dawn' | 'rain' | 'noon' | 'sunset' | 'shower';
 
 /** Where the boat is and what it does. Angles as in `Boat`. */
 export interface BoatView {

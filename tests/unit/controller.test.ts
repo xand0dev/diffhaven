@@ -66,7 +66,7 @@ class FakeStage implements Stage {
   hurry = () => undefined;
   setMood = () => undefined;
   looks: string[] = [];
-  setLook = (look: string) => void this.looks.push(look);
+  setLook = (look: string, mood: string) => void this.looks.push(`${look} ${mood}`);
   emphasis: Emphasis | null = null;
   setEmphasis = (emphasis: Emphasis | null) => void (this.emphasis = emphasis);
   resume = () => void this.log.push('resume');
@@ -368,10 +368,23 @@ describe('Controller', () => {
     const { file, panel } = app.store.get();
     const { hash } = visits.current();
     app.setLook('blocks');
-    expect(stage.looks).toEqual(['blocks']);
+    expect(stage.looks).toEqual(['blocks night']);
     expect(app.store.get()).toMatchObject({ look: 'blocks', file, panel });
     expect(visits.current().hash).toBe(hash);
     expect(stage.log.filter((entry) => entry === 'build')).toHaveLength(1);
+  });
+
+  it('keeps the place in the list of hours when the new look has hours of its own', async () => {
+    const app = open();
+    await settle();
+    app.setMood('rain');
+    app.setLook('sicily');
+    expect(app.store.get()).toMatchObject({ look: 'sicily', mood: 'shower' });
+    app.setMood('sunset');
+    app.setLook('harbour');
+    expect(app.store.get()).toMatchObject({ look: 'harbour', mood: 'dawn' });
+    app.setLook('blocks');
+    expect(stage.looks).toEqual(['sicily shower', 'harbour dawn', 'blocks dawn']);
   });
 
   it('redraws the city when a folder is loaded', async () => {

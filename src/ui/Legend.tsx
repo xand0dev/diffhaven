@@ -29,6 +29,14 @@ const WORDS: Readonly<Record<Look, Words>> = {
     scenery: 'Walking cubes, falling digits, digits on walls, waves and weather',
     quiet: 'Black steel',
   },
+  sicily: {
+    kinds: { tower: 'House with a tiled roof', library: 'Arcade with a red dome', workshop: 'Boat sheds', warehouse: 'White cube with a blue door', group: 'Row of narrow houses' },
+    path: 'Carpet of petals',
+    changed: 'Flag on the roof',
+    course: 'Paper lanterns on the water',
+    scenery: 'People, boats, trees, flowers, laundry, waves, weather, the volcano and its smoke',
+    quiet: 'Faded walls',
+  },
 };
 
 const MEANINGS: readonly (readonly [BuildingKind, string])[] = [
