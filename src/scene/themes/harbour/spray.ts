@@ -12,7 +12,7 @@ export interface Spray extends Layer {
 }
 
 /** Drops that the bow throws up. More way, more of them. */
-export function createSpray(shared: SharedUniforms, pixels: { value: number }): Spray {
+export function createSpray(shared: SharedUniforms, pixels: { value: number }, air = AIR): Spray {
   const random = createRandom(0x59a);
   const place = new Float32Array(DROPS * 3);
   const state = new Float32Array(DROPS * 2);
@@ -40,7 +40,7 @@ export function createSpray(shared: SharedUniforms, pixels: { value: number }): 
       }
     `,
     fragmentShader: /* glsl */ `
-      ${AIR}
+      ${air}
       varying float vLeft;
       varying vec3 vWorld;
       void main() {

@@ -16,7 +16,7 @@ import { nearbyAliases, survey } from './atlas.ts';
 import { emphasisOf } from './emphasis.ts';
 import { NO_VIEW, type View, type Visits } from './history.ts';
 import type { FactReader } from './reader.ts';
-import { IDLE, INITIAL, opening, type AppState, type City, type Failure, type Look, type OpenFile, type Voyage } from './state.ts';
+import { HOURS, IDLE, INITIAL, opening, type AppState, type City, type Failure, type Look, type OpenFile, type Voyage } from './state.ts';
 import { Store } from './store.ts';
 import { summaryOf } from './summary.ts';
 import { nextStop, tourOf } from './tour.ts';
@@ -54,6 +54,8 @@ export class Controller {
   private surveying: { readonly city: City; readonly abort: AbortController } | null = null;
   private move = new AbortController();
   private readonly seen = new WeakSet<City>();
+  /** The look that was asked for last. */
+  private wanted: Look | null = null;
   private still: boolean;
   /** The building that the visitor was in last. The boat waits at its pier. */
   private ashore: string | null = null;
@@ -179,9 +181,19 @@ export class Controller {
     this.stage?.setMood(mood);
   }
 
-  setLook(look: Look): void {
-    this.store.set({ look });
-    this.stage?.setLook(look);
+  /** The scene may have to fetch a look first. Until it is here nothing changes, and without a network nothing will. */
+  async setLook(look: Look): Promise<void> {
+    this.wanted = look;
+    try {
+      await this.stage?.bringLook(look);
+    } catch {
+      return;
+    }
+    if (this.wanted !== look) return;
+    const { look: before, mood: hour } = this.state;
+    const mood = HOURS[look][HOURS[before].indexOf(hour)] ?? HOURS[look][0];
+    this.store.set({ look, mood });
+    this.stage?.setLook(look, mood);
   }
 
   follow(edge: ImportEdge, path: string): void {

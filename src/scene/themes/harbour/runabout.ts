@@ -1,5 +1,5 @@
 import type { BufferGeometry } from 'three';
-import { BOW, CHINE, deckAt, deckHeight, skinAt, STERN, type Point } from './hull.ts';
+import { BOW, CHINE, deckAt, deckHeight, hullHalf, skinAt, STERN, type Point } from './hull.ts';
 import { Joinery } from './joinery.ts';
 
 /** What the surfaces of the boat are made of. The number travels to the shader with every vertex. */
@@ -38,15 +38,18 @@ export function buildPanes(): BufferGeometry {
   return panes.build();
 }
 
+/** What the person at the wheel has on the head. */
+export type Hat = 'cap' | 'straw';
+
 /** An open runabout of eight metres in varnished mahogany, with someone at the wheel. */
-export function buildRunabout(): BufferGeometry {
+export function buildRunabout(hat: Hat): BufferGeometry {
   const boat = new Joinery();
   hull(boat);
   deck(boat);
   well(boat);
   windscreen(boat, false);
   fittings(boat);
-  person(boat);
+  person(boat, hat);
   return boat.build();
 }
 
@@ -79,15 +82,15 @@ function hull(boat: Joinery): void {
       boat.tube([0.72, 0.78, 0.84].map((v): Point => { const [x, y, z] = skinAt(t + (v - 0.78) * 0.1, v); return [side * (x + 0.006), y, z]; }), 0.009, MADE_OF.chrome, 6);
     }
   });
-  // The transom is a little rounded; its lower edge follows the vee of the bottom.
+  // The transom is a little rounded; its lower edge follows the vee of the bottom, its upper edge the crown of the deck.
   const across = span(-1, 1, 28);
   const transom = across.map((s) => span(0, 1, 12).map((k): Point => {
     const v = CHINE * Math.abs(s) + (1 - CHINE * Math.abs(s)) * k;
     const [half, y, z] = skinAt(0, v);
     const x = v < CHINE ? skinAt(0, CHINE * Math.abs(s))[0] : Math.abs(s) * half;
-    return [Math.sign(s) * x, y, z - 0.11 * (1 - s * s) * Math.min(1, v * 2)];
+    return [Math.sign(s) * x, y + (deckHeight(x, STERN) - deckAt(STERN).up) * k, z - 0.11 * (1 - s * s) * Math.min(1, v * 2)];
   }));
-  boat.skin(transom, MADE_OF.transom, { place: (r, c) => { const p = transom[r]?.[c] ?? [0, 0, 0]; return [p[0], p[1]]; } });
+  boat.skin(transom, MADE_OF.transom, { turned: true, place: (r, c) => { const p = transom[r]?.[c] ?? [0, 0, 0]; return [p[0], p[1]]; } });
   // Chrome on the stem, where the water is cut.
   boat.tube(span(0.1, 1, 22).map((v): Point => { const [, y, z] = skinAt(1, v); return [0, y, z + 0.004]; }), (s) => 0.014 + 0.014 * s, MADE_OF.chrome, 8);
   boat.both((side) => {
@@ -126,13 +129,15 @@ function well(boat: Joinery): void {
   const { trim, hide, chrome, floor, gauge, ivory, rubber } = MADE_OF;
   const FLOOR = 0.06;
   const rim = around(96);
+  /** The bow narrows before the well ends. */
+  const inside = ([x, y, z]: Point): Point => [Math.sign(x) * Math.min(Math.abs(x), hullHalf(z, y) - 0.04), y, z];
   const lining = (from: number, to: number, part: number) =>
-    boat.skin(rim.map(([x, y, z]) => [from, (from + to) / 2, to].map((d): Point => [x * (1 - d * 0.03), y + (FLOOR - y) * d, z + (WELL.middle - z) * d * 0.02])), part, { turned: false, place: (r, c) => [r / 96, c] });
+    boat.skin(rim.map(([x, y, z]) => span(from, to, 5).map((d): Point => inside([x * (1 - d * 0.03), y + (FLOOR - y) * d, z + (WELL.middle - z) * d * 0.02]))), part, { turned: false, place: (r, c) => [r / 96, c / 2.5] });
   lining(0, 0.2, trim);
   lining(0.2, 1, hide);
   boat.tube(around(96, 0.012).map(([x, y, z]): Point => [x, y + 0.012, z]), 0.026, trim, 8, false);
   boat.tube(around(96, 0.04).map(([x, y, z]): Point => [x, y + 0.006, z]), 0.009, chrome, 6, false);
-  boat.skin(span(-1, 1, 20).map((u) => { const z = WELL.middle + WELL.half * Math.sin((u * Math.PI) / 2); return span(-1, 1, 8).map((s): Point => [s * wellHalf(z) * 0.98, FLOOR, z]); }), floor);
+  boat.skin(span(-1, 1, 20).map((u) => { const z = WELL.middle + WELL.half * Math.sin((u * Math.PI) / 2); return span(-1, 1, 8).map((s): Point => inside([s * wellHalf(z) * 0.98, FLOOR, z])); }), floor);
 
   // Two benches with bolsters. The front one is split, so that the person at the wheel has a seat of their own.
   const lean = (y0: number) => ([x, y, z]: Point): Point => [x, y, z - (y - y0) * 0.24];
@@ -227,8 +232,8 @@ function fittings(boat: Joinery): void {
   boat.skin(span(0, 1, 16).map((s) => [0, 0.5, 1].map((k): Point => [-0.64, 1.59 - k * 0.27 * (1 - s) - s * 0.12, -3.86 - s * 0.62 + k * 0.035 * (1 - s)])), cloth, { place: (r, c) => [r / 16, c / 2] });
 }
 
-/** Someone in a pea coat and a knitted cap, seated, both hands on the wheel, a scarf loose in the wind. */
-function person(boat: Joinery): void {
+/** Someone seated, both hands on the wheel, a scarf loose in the wind. */
+function person(boat: Joinery, hat: Hat): void {
   const { coat, skin, cloth, boot, trousers, knit } = MADE_OF;
   const [x, z, low] = [WHEEL[0], 0.3, -0.42];
   const body = (rows: readonly (readonly [y: number, width: number, depth: number, lean: number])[], part: number, sides = 22) =>
@@ -245,7 +250,11 @@ function person(boat: Joinery): void {
   body([[1.58, 0.05, 0.055, 0.06], [1.63, 0.062, 0.078, 0.078], [1.67, 0.073, 0.094, 0.08], [1.72, 0.079, 0.1, 0.077], [1.78, 0.08, 0.101, 0.072], [1.84, 0.074, 0.094, 0.066]], skin);
   boat.pad([x, 1.715 + low, z + 0.182], [0.013, 0.02, 0.018], 2, skin, undefined, 6);
   body([[1.62, 0.058, 0.046, 0.008], [1.68, 0.083, 0.07, 0.022], [1.77, 0.087, 0.085, 0.04]], boot);
-  body([[1.752, 0.09, 0.11, 0.066], [1.76, 0.099, 0.12, 0.066], [1.806, 0.1, 0.121, 0.064], [1.816, 0.091, 0.111, 0.062], [1.87, 0.079, 0.098, 0.054], [1.915, 0.052, 0.066, 0.046], [1.935, 0.018, 0.022, 0.043], [1.937, 0.0, 0.0, 0.043]], knit, 26);
+  if (hat === 'cap') body([[1.752, 0.09, 0.11, 0.066], [1.76, 0.099, 0.12, 0.066], [1.806, 0.1, 0.121, 0.064], [1.816, 0.091, 0.111, 0.062], [1.87, 0.079, 0.098, 0.054], [1.915, 0.052, 0.066, 0.046], [1.935, 0.018, 0.022, 0.043], [1.937, 0.0, 0.0, 0.043]], knit, 26);
+  else {
+    body([[1.768, 0.086, 0.108, 0.066], [1.774, 0.2, 0.222, 0.066], [1.784, 0.203, 0.225, 0.066], [1.796, 0.15, 0.17, 0.064], [1.8, 0.096, 0.117, 0.064]], knit, 34);
+    body([[1.798, 0.096, 0.117, 0.064], [1.868, 0.088, 0.108, 0.06], [1.896, 0.074, 0.093, 0.058], [1.902, 0.05, 0.062, 0.058], [1.892, 0.0, 0.0, 0.058]], knit, 34);
+  }
   boat.both((side) => {
     const [shoulder, elbow, hand]: [Point, Point, Point] = [[x + side * 0.19, 1.43 + low, z + 0.03], [x + side * 0.265, 1.17 + low, z + 0.22], [x + side * 0.165, 1.2 + low, z + 0.68]];
     const bent = span(0, 1, 12).map((s): Point => [0, 1, 2].map((i) => (1 - s) ** 2 * (shoulder[i] ?? 0) + 2 * s * (1 - s) * ((elbow[i] ?? 0) * 1.16 - ((shoulder[i] ?? 0) + (hand[i] ?? 0)) * 0.08) + s * s * (hand[i] ?? 0)) as Point);

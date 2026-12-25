@@ -99,7 +99,7 @@ function sow(size: number): DataTexture {
   const width = SETS.length * size;
   const peak = 22 * (GRAVITY ** 2 / (WIND * FETCH)) ** (1 / 3);
   const strength = 0.076 * (WIND ** 2 / (FETCH * GRAVITY)) ** 0.22;
-  const gauss = () => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+  const gauss = (far: number, way: number) => Math.sqrt(-2 * Math.log(1 - far)) * Math.cos(2 * Math.PI * way);
 
   SETS.forEach(({ tile, turn }, set) => {
     const unit = (2 * Math.PI) / tile;
@@ -111,10 +111,12 @@ function sow(size: number): DataTexture {
     const wave = (i: number) => (i < size / 2 ? i : i - size);
     for (let row = 0; row < size; row++) {
       for (let column = 0; column < size; column++) {
-        const [a, b] = [gauss(), gauss()];
+        // Every wave takes its share of luck, so that one that is left out changes no other.
+        const luck = [random(), random(), random(), random()] as const;
         const [kx, kz] = [wave(column) * unit, wave(row) * unit];
         const k = Math.hypot(kx, kz);
         if (k < 1e-6 || k < least || k >= most) continue;
+        const [a, b] = [gauss(luck[0], luck[1]), gauss(luck[2], luck[3])];
         const pace = Math.sqrt(GRAVITY * k + TENSION * k ** 3);
         const slowdown = (GRAVITY + 3 * TENSION * k * k) / (2 * pace);
         const sigma = pace <= peak ? 0.07 : 0.09;

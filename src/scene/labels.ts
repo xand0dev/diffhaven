@@ -10,10 +10,10 @@ interface Tag {
 
 export type SignKind = 'invited' | 'hovered' | 'target';
 
-/** Addresses in the air. DOM text, positioned directly each frame and never through React. */
-/** Pixels at the top that belong to the search and the name of the project. */
-const HEADER = 84;
+/** Pixels at the top that belong to the name of the project, the search and the buttons; on a narrow or upright screen they take two lines. */
+const header = (width: number, height: number): number => (width < 900 || width <= height ? 124 : 84);
 
+/** Addresses in the air. DOM text, positioned directly each frame and never through React. */
 export class Labels {
   private readonly host: HTMLElement;
   private readonly onPick: (parcel: number) => void;
@@ -130,16 +130,18 @@ export class Labels {
   }
 
   update(camera: PerspectiveCamera, width: number, height: number, showDistricts: boolean): void {
+    const top = header(width, height);
     const taken = [...this.signs.values()].map(({ element, anchor }) => this.boxOf(element, anchor, camera, width, height));
     for (const { element, anchor } of this.districts) {
       const distance = camera.position.distanceTo(anchor);
       let opacity = showDistricts && distance > 55 ? Math.min(1, (distance - 55) / 40) * 0.85 : 0;
       if (opacity > 0) {
-        // Larger districts come first; a name that would run into another steps back.
+        // Larger districts come first; a name that would run into another steps back, and one that nears the header fades.
         const box = this.boxOf(element, anchor, camera, width, height);
+        opacity *= Math.min(1, Math.max(0, (box.y - top) / 24));
         const crowded = taken.some((other) => Math.abs(other.x - box.x) < other.half + box.half && Math.abs(other.y - box.y) < other.tall + box.tall);
         if (crowded) opacity = 0;
-        else taken.push(box);
+        else if (opacity > 0) taken.push(box);
       }
       this.place(element, anchor, camera, width, height, opacity);
     }
@@ -149,7 +151,7 @@ export class Labels {
       const [x, y] = [(p.x * width) / 2, (p.y * height) / 2];
       // Earlier stops win where buildings stand one behind another.
       // Nor may they lie under the search field.
-      const free = height / 2 - y > HEADER && pinned.every((other) => Math.abs(other.x - x) > 22 || Math.abs(other.y - y) > 22);
+      const free = height / 2 - y > top && pinned.every((other) => Math.abs(other.x - x) > 22 || Math.abs(other.y - y) > 22);
       if (free) pinned.push({ x, y });
       this.place(element, anchor, camera, width, height, showDistricts && free ? 1 : 0);
     }

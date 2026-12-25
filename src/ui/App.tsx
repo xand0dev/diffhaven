@@ -25,7 +25,7 @@ export function App({ controller, sound }: { controller: Controller; sound: Harb
     const listen = () => {
       const { mood, voyage, look } = controller.store.get();
       const report = voyage?.report;
-      sound.set({ rain: mood === 'rain', dawn: mood === 'dawn', knots: report?.knots ?? 0, power: report?.power ?? 0, aboard: voyage !== null, look });
+      sound.set({ rain: mood === 'rain' || mood === 'shower', dawn: mood === 'dawn' || mood === 'sunset', knots: report?.knots ?? 0, power: report?.power ?? 0, aboard: voyage !== null, look });
     };
     listen();
     return controller.store.subscribe(listen);

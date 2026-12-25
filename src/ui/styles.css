@@ -58,9 +58,19 @@
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   --hairline: rgb(170 184 188 / 0.28);
   --shade: rgb(9 12 16 / 0.62);
+  /* Red, green and blue of the sheet that text is printed on; how much of it lies over the picture differs. */
+  --sheet: 9 12 16;
+  --halo: rgb(9 12 16 / 0.7);
   --line: 21px;
   --added: rgb(94 142 130 / 0.3);
   --removed: rgb(150 98 76 / 0.24);
+  --keyword: #9fb6c9;
+  --string: #b9c8a6;
+  --comment: #7f8f97;
+  --number: #d6b7a6;
+  --type: #a8cdc7;
+  --call: #dcd3bd;
+  --punctuation: #8d9ba2;
 
   color-scheme: dark;
   background: var(--graphite);
@@ -83,6 +93,49 @@
   --shade: rgb(5 5 6 / 0.72);
   --added: rgb(242 243 245 / 0.13);
   --removed: rgb(255 42 42 / 0.1);
+}
+
+/* The same city in the south, at noon. Words in the air are white, as on a poster of the sixties. */
+:root[data-look='sicily'] {
+  --graphite: #0f3f66;
+  --graphite-soft: #0f3f66;
+  --sheet: 15 63 102;
+  --halo: rgb(15 63 102 / 0.6);
+  --blue: #2f72a4;
+  --mist: #e6f0f6;
+  --mist-deep: #cddde8;
+  --paper: #fff;
+  --amber: #e0116f;
+  --hairline: rgb(255 255 255 / 0.4);
+  --shade: rgb(15 63 102 / 0.58);
+
+  color-scheme: light;
+}
+
+/* What has to be read is printed on cream paper. */
+[data-look='sicily'] :is(.address__row, .address__problem, .search ul, .legend, .partial, .group, .brief, .inspector, .helm, .journey, .tools > .button--quiet) {
+  --graphite: #fdf9ef;
+  --graphite-soft: #fdf9ef;
+  --sheet: 253 249 239;
+  --blue: #ead9b4;
+  --mist: #46606f;
+  --mist-deep: #5f7684;
+  --paper: #12314a;
+  --amber: #c80d62;
+  --hairline: rgb(18 49 74 / 0.18);
+  --shade: rgb(253 249 239 / 0.9);
+  --added: rgb(46 146 98 / 0.2);
+  --removed: rgb(214 92 48 / 0.16);
+  --keyword: #1c49a0;
+  --string: #4c7015;
+  --comment: #5f7684;
+  --number: #a5481c;
+  --type: #0d6c72;
+  --call: #7a5310;
+  --punctuation: #566c7b;
+
+  color: var(--paper);
+  text-shadow: none;
 }
 
 *,
@@ -137,7 +190,7 @@ a {
 }
 
 ::selection {
-  background: #45566380;
+  background: color-mix(in srgb, var(--mist-deep) 50%, transparent);
 }
 
 .hidden {
@@ -196,8 +249,23 @@ a {
   transition: opacity 700ms ease-out;
 }
 
-[data-scene='waiting']:not([data-phase='landing']) #poster img,
-[data-scene='absent'] #poster img {
+/* Whoever opens another look sees no picture of the first one. */
+[data-poster] #poster img {
+  display: none;
+}
+
+[data-poster='sicily'] #poster {
+  background: url('/poster-sicily.webp') center / cover;
+}
+
+@media (max-aspect-ratio: 4/5) {
+  [data-poster='sicily'] #poster {
+    background-image: url('/poster-sicily-portrait.webp');
+  }
+}
+
+[data-scene='waiting']:not([data-phase='landing']) #poster,
+[data-scene='absent'] #poster {
   opacity: 0.35;
 }
 
@@ -356,6 +424,26 @@ a {
   background: color-mix(in srgb, var(--blue) 60%, transparent);
 }
 
+.icon__word {
+  display: none;
+}
+
+/* Where there is room, a look has a name. */
+@media (min-width: 1100px) {
+  .icon--look {
+    grid-auto-flow: column;
+    gap: 7px;
+    width: auto;
+    padding: 0 10px;
+  }
+
+  .icon__word {
+    display: inline;
+    font-weight: 500;
+    text-shadow: 0 0 4px var(--graphite), 0 1px 12px var(--graphite);
+  }
+}
+
 .atmosphere {
   display: flex;
   margin-left: auto;
@@ -387,7 +475,7 @@ a {
 .button--text {
   color: var(--mist);
   text-decoration: underline;
-  text-decoration-color: #aab8bc66;
+  text-decoration-color: color-mix(in srgb, var(--mist) 40%, transparent);
   text-underline-offset: 5px;
 }
 
@@ -406,6 +494,7 @@ a {
 .landing {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   padding: calc(var(--edge) * 0.8 + env(safe-area-inset-top)) var(--edge) 0;
   pointer-events: none;
@@ -423,12 +512,8 @@ a {
   text-shadow: 0 1px 12px var(--graphite);
 }
 
-.landing__head .button {
-  margin-left: auto;
-}
-
 .landing__head .atmosphere {
-  margin: 0 -9px 0 0;
+  margin-right: -9px;
 }
 
 .landing h1,
@@ -466,6 +551,7 @@ a {
 
 .address {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: 16px;
   max-width: 500px;
@@ -475,7 +561,7 @@ a {
 .address__row {
   display: flex;
   width: 100%;
-  background: rgb(9 12 16 / 0.72);
+  background: rgb(var(--sheet) / 0.72);
   border-radius: 8px;
   box-shadow: 0 0 0 1px var(--hairline);
   transition: box-shadow 140ms var(--ease);
@@ -509,14 +595,15 @@ a {
 
 .address__problem {
   padding: 8px 12px;
-  background: #090c10d9;
+  background: rgb(var(--sheet) / 0.85);
   border-radius: 3px;
 }
 
 .address__demo {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 20px;
+  gap: 0 clamp(12px, 4vw, 20px);
 }
 
 .address .button--text {
@@ -582,7 +669,7 @@ a {
   padding: calc(var(--edge) * 0.8 + env(safe-area-inset-top)) var(--edge) 40px;
   pointer-events: none;
   text-shadow: 0 1px 14px var(--graphite);
-  background: linear-gradient(rgb(9 12 16 / 0.72), transparent);
+  background: linear-gradient(rgb(var(--sheet) / 0.72), transparent);
 }
 
 .hud .atmosphere {
@@ -707,7 +794,7 @@ a {
 .legend,
 .group,
 .partial {
-  background: rgb(12 17 22 / 0.94);
+  background: color-mix(in srgb, var(--graphite-soft) 94%, transparent);
   border-radius: 8px;
   box-shadow: 0 0 0 1px var(--hairline);
   text-shadow: none;
@@ -826,7 +913,7 @@ a {
   max-width: calc(100vw - var(--edge) * 2);
   padding-left: 16px;
   border-left: 2px solid var(--amber);
-  text-shadow: 0 0 4px #090c10b3, 0 1px 14px var(--graphite);
+  text-shadow: 0 0 4px var(--halo), 0 1px 14px var(--graphite);
 }
 
 [data-phase='city'] .journey:has(+ .tools) {
@@ -900,7 +987,7 @@ a {
   max-width: min(520px, calc(100vw - var(--edge) * 2));
   padding-left: 16px;
   border-left: 2px solid var(--amber);
-  text-shadow: 0 0 4px #090c10b3, 0 1px 14px var(--graphite);
+  text-shadow: 0 0 4px var(--halo), 0 1px 14px var(--graphite);
   animation: rise 240ms var(--ease);
 }
 
@@ -965,7 +1052,7 @@ a {
   display: inline-block;
   min-width: 20px;
   padding: 0 4px;
-  border: 1px solid #aab8bc66;
+  border: 1px solid color-mix(in srgb, var(--mist) 40%, transparent);
   border-radius: 4px;
   text-align: center;
   font: 400 12px/18px var(--address);
@@ -979,7 +1066,7 @@ a {
   display: grid;
   justify-items: end;
   pointer-events: none;
-  text-shadow: 0 0 4px #090c10b3, 0 1px 14px var(--graphite);
+  text-shadow: 0 0 4px var(--halo), 0 1px 14px var(--graphite);
   animation: rise 240ms var(--ease);
 }
 
@@ -1013,7 +1100,7 @@ a {
 }
 
 .chart rect {
-  fill: #8fa0a873;
+  fill: color-mix(in srgb, var(--mist-deep) 45%, transparent);
 }
 
 .chart rect[data-target] {
@@ -1021,7 +1108,7 @@ a {
 }
 
 .chart line {
-  stroke: #8fa0a873;
+  stroke: color-mix(in srgb, var(--mist-deep) 45%, transparent);
 }
 
 .chart__boat {
@@ -1038,8 +1125,8 @@ a {
   width: 128px;
   aspect-ratio: 1;
   border-radius: 50%;
-  border: 1px solid #aab8bc66;
-  background: #090c1059;
+  border: 1px solid color-mix(in srgb, var(--mist) 40%, transparent);
+  background: rgb(var(--sheet) / 0.35);
   touch-action: none;
 }
 
@@ -1109,8 +1196,8 @@ a {
   outline: 0;
   background: linear-gradient(
     to right,
-    rgb(9 12 16 / calc(0.62 * var(--page))),
-    rgb(9 12 16 / calc(0.955 * var(--page))) var(--gutter)
+    rgb(var(--sheet) / calc(0.62 * var(--page))),
+    rgb(var(--sheet) / calc(0.955 * var(--page))) var(--gutter)
   );
 }
 
@@ -1158,7 +1245,7 @@ a {
   left: var(--gutter);
   width: 2px;
   background: var(--amber);
-  box-shadow: 0 0 18px #ffb15b59;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--amber) 35%, transparent);
   transform-origin: 0 0;
   pointer-events: none;
 }
@@ -1178,7 +1265,7 @@ a {
   overscroll-behavior: contain;
   font: 400 13.5px/var(--line) var(--address);
   tab-size: 2;
-  scrollbar-color: #45566399 transparent;
+  scrollbar-color: color-mix(in srgb, var(--mist-deep) 50%, transparent) transparent;
   scrollbar-width: thin;
 }
 
@@ -1249,20 +1336,20 @@ a {
 }
 
 .line[data-selected] {
-  background: linear-gradient(to right, transparent var(--gutter), #ffb15b24 0, #ffb15b12);
+  background: linear-gradient(to right, transparent var(--gutter), color-mix(in srgb, var(--amber) 14%, transparent) 0, color-mix(in srgb, var(--amber) 7%, transparent));
 }
 
 .line[data-selected]::before {
   color: var(--amber);
 }
 
-[data-kind='keyword'] { color: #9fb6c9; }
-[data-kind='string'] { color: #b9c8a6; }
-[data-kind='comment'] { color: #7f8f97; font-style: italic; }
-[data-kind='number'] { color: #d6b7a6; }
-[data-kind='type'] { color: #a8cdc7; }
-[data-kind='call'] { color: #dcd3bd; }
-[data-kind='punctuation'] { color: #8d9ba2; }
+[data-kind='keyword'] { color: var(--keyword); }
+[data-kind='string'] { color: var(--string); }
+[data-kind='comment'] { color: var(--comment); font-style: italic; }
+[data-kind='number'] { color: var(--number); }
+[data-kind='type'] { color: var(--type); }
+[data-kind='call'] { color: var(--call); }
+[data-kind='punctuation'] { color: var(--punctuation); }
 
 .crossing {
   display: inline-flex;
@@ -1415,7 +1502,7 @@ a {
   border-radius: 8px;
   box-shadow: 0 0 0 1px var(--hairline);
   scrollbar-width: thin;
-  scrollbar-color: #45566399 transparent;
+  scrollbar-color: color-mix(in srgb, var(--mist-deep) 50%, transparent) transparent;
   animation: rise 240ms var(--ease);
   font-size: 15px;
 }
@@ -1646,7 +1733,7 @@ a {
 
 .browser__path button {
   text-decoration: underline;
-  text-decoration-color: #aab8bc66;
+  text-decoration-color: color-mix(in srgb, var(--mist) 40%, transparent);
   text-underline-offset: 4px;
 }
 
@@ -1766,7 +1853,7 @@ a {
     width: auto;
     max-width: none;
     height: 62dvh;
-    background: rgb(9 12 16 / calc(0.955 * var(--page)));
+    background: rgb(var(--sheet) / calc(0.955 * var(--page)));
   }
 
   .inspector__head {
@@ -1787,7 +1874,7 @@ a {
 
   .line::before {
     padding-right: 11px;
-    background: #0b0f13;
+    background: rgb(var(--sheet));
   }
 
   .line code {
@@ -1808,7 +1895,7 @@ a {
     right: 0;
     margin-left: auto;
     padding: 0 12px 0 26px;
-    background: linear-gradient(to right, transparent, #0b0f13 20px);
+    background: linear-gradient(to right, transparent, rgb(var(--sheet)) 20px);
   }
 
   .crossing button span {
@@ -1916,6 +2003,84 @@ a {
 /* Red letters are hard to read on steel, so names are white and the line beside them is red. */
 [data-look='blocks'] .helm__choices button {
   color: var(--paper);
+}
+
+/* Sicily: majolica. Buttons are cobalt, and the names of places are written on tiles at the corner of a street. */
+[data-look='sicily'] :is(.button--light, .tag--boat) {
+  background: #1c49a0;
+  color: #fff;
+}
+
+[data-look='sicily'] :is(.button--light, .tag--boat):hover {
+  background: #163a82;
+}
+
+[data-look='sicily'] .tag--boat::after {
+  background: #1c49a0;
+}
+
+[data-look='sicily'] :is(.tag--district, .tag--hovered, .tag--target, .tag--invited) {
+  text-shadow: none;
+}
+
+[data-look='sicily'] :is(.tag--district, .tag__address, .tag__hint) {
+  padding: 1px 7px;
+  background: #fdf9ef;
+  color: #1c49a0;
+}
+
+[data-look='sicily'] .tag--district {
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px #1c49a0, 0 2px 8px rgb(15 63 102 / 0.25);
+}
+
+[data-look='sicily'] .tag__address {
+  border-radius: 3px 3px 0 0;
+}
+
+[data-look='sicily'] :is(.tag__address:last-child, .tag__hint) {
+  border-radius: 3px;
+}
+
+[data-look='sicily'] :is(.tag__hint, .tag__note) {
+  color: #12314a;
+}
+
+[data-look='sicily'] .tag--alarm {
+  background: var(--amber);
+  color: #fff;
+}
+
+[data-look='sicily'] .landing::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(rgb(15 63 102 / 0.5), transparent 150px),
+    radial-gradient(ellipse 64% 66% at 12% 40%, rgb(15 63 102 / 0.52), transparent);
+}
+
+/* These words lie on white pavement at noon. */
+[data-look='sicily'] .address .button--text {
+  text-shadow: 0 0 2px var(--graphite), 0 0 6px var(--graphite), 0 1px 14px var(--graphite);
+}
+
+[data-look='sicily'] :is(.address__row, .helm, .journey) {
+  background: color-mix(in srgb, var(--graphite-soft) 94%, transparent);
+}
+
+[data-look='sicily'] :is(.helm, .journey) {
+  padding: 12px 18px 12px 16px;
+  border-radius: 0 8px 8px 0;
+}
+
+[data-look='sicily'] .tools > .button--quiet {
+  background: color-mix(in srgb, var(--graphite-soft) 90%, transparent);
+}
+
+[data-look='sicily'] .tools > .button--quiet:hover {
+  background: var(--blue);
 }
 
 @media (prefers-reduced-motion: reduce) {

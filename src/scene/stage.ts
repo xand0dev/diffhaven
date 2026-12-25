@@ -15,9 +15,11 @@ import { Look } from './look.ts';
 import { Picture } from './picture.ts';
 import type { Emphasis, Stage, StageEvents, VoyageReport } from './port.ts';
 import { CROWD, QualityGovernor } from './quality.ts';
-import { themeNamed } from './themes/index.ts';
+import { bringTheme, themeNamed } from './themes/index.ts';
 import type { BoatView, CourseState, Mood, SelectionState } from './themes/types.ts';
 import { answerPose, cityPose, invitationPose, landingAnchor, landingPose, routePose, thresholdPose } from './viewpoints.ts';
+
+export { bringTheme };
 
 interface City {
   readonly layout: CityLayout;
@@ -50,7 +52,7 @@ const keyOf = (answer: Emphasis | null): string => (answer ? JSON.stringify([[..
 export function createStage({ canvas, labels: labelHost, look: firstLook, compact, reducedMotion, mood: firstMood, events }: StageOptions): Stage {
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false });
   // The check waits for the whole queue of the graphics process, which freezes the picture for a second.
-  renderer.debug.checkShaderErrors = import.meta.env.DEV && !location.search.includes('theme');
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   // A frame is several passes; the numbers are those of all of them together.
   renderer.info.autoReset = false;
   renderer.autoClear = false;
@@ -463,12 +465,15 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
       city?.theme.setMood(next, still);
     },
 
-    setLook(next) {
+    bringLook: bringTheme,
+
+    setLook(next, hour) {
       look = next;
+      mood = hour;
       if (!city) return;
       const { x, z } = aboard || offered ? boat : rig.settledPose;
       const weak = governor.quality.tier === 0;
-      city.theme.become(themeNamed(next), { x, z }, still || weak, { renderer, scene, camera, target: picture.canvas });
+      city.theme.become(themeNamed(next), hour, { x, z }, still || weak, { renderer, scene, camera, target: picture.canvas });
     },
 
     resume: () => rig.resume(),

@@ -1,6 +1,6 @@
-import { Color, Matrix4, Vector3, Vector4, type DataTexture, type IUniform } from 'three';
-import type { Exposure } from '../../picture.ts';
+import { Color, type DataTexture, type IUniform, type Matrix4, type Vector3, type Vector4 } from 'three';
 import type { Mood } from '../types.ts';
+import { declared, Hour, type Hours, type Light, type Weather } from '../weather.ts';
 
 /** Greys of steel and one red. Every colour of the blocks is named here. */
 export const PALETTE = {
@@ -36,86 +36,40 @@ export interface SharedUniforms {
 }
 
 /** One hour and weather. The wind is that of the harbour, so that the boat floats the same in both looks. */
-interface Weather {
-  readonly void: readonly [string, number];
-  /** Glow behind the city, on the side of `key`. */
-  readonly horizon: readonly [string, number];
-  readonly key: readonly [string, number];
-  readonly fill: readonly [string, number];
-  readonly from: readonly [number, number, number];
-  readonly haze: number;
+interface Dark extends Weather {
+  readonly void: Light;
+  /** Glow behind the city, on the side of the key light. */
+  readonly horizon: Light;
+  readonly key: Light;
+  readonly fill: Light;
   /** Share of the falling digits that are there. */
   readonly digits: number;
   readonly wind: number;
-  readonly exposure: Exposure;
 }
 
-const WEATHER: Readonly<Record<Mood, Weather>> = {
-  night: {
-    void: ['#050506', 1], horizon: ['#24262a', 0.9], key: ['#dfe5ee', 1.35], fill: ['#7a8088', 0.5], from: [-0.46, 0.8, 0.38],
+const WEATHER: Hours<Dark> = [
+  ['night', {
+    void: ['#050506', 1], horizon: ['#24262a', 0.9], key: ['#dfe5ee', 1.35], fill: ['#7a8088', 0.5], towards: [-0.46, 0.8, 0.38],
     haze: 1, digits: 0.42, wind: 0.66, exposure: { brightness: 1.1, glow: 0.13, vignette: 0.5, shadows: [0.0008, 0.0008, 0.001] },
-  },
-  dawn: {
-    void: ['#0a0708', 1], horizon: ['#e0101a', 0.4], key: ['#ffe0d0', 1.3], fill: ['#7d7475', 0.52], from: [0.5, 0.42, -0.76],
+  }],
+  ['dawn', {
+    void: ['#0a0708', 1], horizon: ['#e0101a', 0.4], key: ['#ffe0d0', 1.3], fill: ['#7d7475', 0.52], towards: [0.5, 0.42, -0.76],
     haze: 0.85, digits: 0.16, wind: 0.62, exposure: { brightness: 1.12, glow: 0.15, vignette: 0.4, shadows: [0.0016, 0.0008, 0.0009] },
-  },
-  rain: {
-    void: ['#060607', 1], horizon: ['#2f3236', 0.8], key: ['#b4b9c0', 0.95], fill: ['#7a8088', 0.5], from: [-0.3, 0.92, 0.25],
+  }],
+  ['rain', {
+    void: ['#060607', 1], horizon: ['#2f3236', 0.8], key: ['#b4b9c0', 0.95], fill: ['#7a8088', 0.5], towards: [-0.3, 0.92, 0.25],
     haze: 1.5, digits: 1, wind: 1.45, exposure: { brightness: 1.12, glow: 0.17, vignette: 0.48, shadows: [0.001, 0.001, 0.0012] },
-  },
-};
+  }],
+];
 
 const COLOURS = { void: 'uVoid', horizon: 'uHorizon', key: 'uKeyLight', fill: 'uFill' } as const;
-const NAMES = Object.keys(COLOURS) as (keyof typeof COLOURS)[];
-const linear = ([name, gain]: readonly [string, number]): Color => new Color(name).multiplyScalar(gain);
+const NUMBERS = { digits: 'uDigits', wind: 'uWind' } as const;
 
-/** Eases from one weather into another. */
-export class Moods {
-  readonly uniforms = {
-    uVoid: { value: new Color() }, uHorizon: { value: new Color() }, uKeyLight: { value: new Color() }, uFill: { value: new Color() },
-    uKey: { value: new Vector3() }, uDigits: { value: 0 }, uWind: { value: 0 },
-  };
-  haze = 1;
-  exposure: Exposure;
-  private wanted: Weather;
-
-  constructor(mood: Mood) {
-    this.wanted = WEATHER[mood];
-    this.exposure = this.wanted.exposure;
-    this.ease(1);
-  }
-
-  set(mood: Mood): void {
-    this.wanted = WEATHER[mood];
-  }
-
-  update(delta: number): void {
-    this.ease(1 - Math.exp(-delta * 1.2));
-  }
-
-  private ease(share: number): void {
-    const { wanted, uniforms, exposure: was } = this;
-    const near = (now: number, then: number) => now + (then - now) * share;
-    for (const name of NAMES) uniforms[COLOURS[name]].value.lerp(linear(wanted[name]), share);
-    uniforms.uKey.value.lerp(new Vector3(...wanted.from).normalize(), share).normalize();
-    uniforms.uDigits.value = near(uniforms.uDigits.value, wanted.digits);
-    uniforms.uWind.value = near(uniforms.uWind.value, wanted.wind);
-    this.haze = near(this.haze, wanted.haze);
-    const then = wanted.exposure;
-    this.exposure = {
-      brightness: near(was.brightness, then.brightness), glow: near(was.glow, then.glow), vignette: near(was.vignette, then.vignette),
-      shadows: [near(was.shadows[0], then.shadows[0]), near(was.shadows[1], then.shadows[1]), near(was.shadows[2], then.shadows[2])],
-    };
-  }
-}
+export const createHour = (mood: Mood): Hour<Dark> => new Hour(WEATHER, mood, COLOURS, NUMBERS, 0.83);
 
 /** Light and dark for everything in this look. */
 export const LIGHT = /* glsl */ `
-  uniform vec3 uVoid;
-  uniform vec3 uHorizon;
-  uniform vec3 uKeyLight;
-  uniform vec3 uFill;
-  uniform vec3 uKey;
+  ${declared(COLOURS, {})}
   uniform float uTime;
   uniform float uHaze;
   uniform vec4 uBoat;

@@ -111,7 +111,8 @@ export function createThread(shared: SharedUniforms, pixels: { value: number }):
   };
 }
 
-function ribbon(route: Route): BufferGeometry {
+/** A flat band along a route. `aSide` points across it, `aAlong` holds the metres from the start and the side, -1 or 1. */
+export function ribbon(route: Route): BufferGeometry {
   const { points, distances } = route;
   const position = new Float32Array(points.length * 6);
   const side = new Float32Array(points.length * 4);

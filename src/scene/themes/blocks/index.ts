@@ -9,7 +9,7 @@ import { createAgents, createTrail } from './agents.ts';
 import { createDigitRain, createSigns, createVoid } from './air.ts';
 import { createBoat } from './boat.ts';
 import { pile, steelMaterial, type Cube } from './cubes.ts';
-import { Moods, PALETTE, type SharedUniforms } from './light.ts';
+import { createHour, PALETTE, type SharedUniforms } from './light.ts';
 import { Parcels } from './parcels.ts';
 import { buildingCubes, groundCubes } from './plan.ts';
 import { createSea } from './sea.ts';
@@ -28,11 +28,11 @@ export const blocks: CityTheme = {
     const { bounds } = layout;
     const reach = Math.hypot(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) / 2;
     const haze = 1 / (Math.min(420, Math.max(120, reach)) * 2.6);
-    const moods = new Moods(mood);
+    const hour = createHour(mood);
     const plan = drawPlan(layout, []);
     const parcels = new Parcels(layout);
     const shared: SharedUniforms = {
-      ...moods.uniforms,
+      ...hour.uniforms,
       uTime: { value: 0 },
       uHaze: { value: haze },
       uPlan: { value: plan.texture },
@@ -75,10 +75,10 @@ export const blocks: CityTheme = {
     return {
       root,
       get exposure() {
-        return moods.exposure;
+        return hour.exposure;
       },
       get wind() {
-        return moods.uniforms.uWind.value;
+        return hour.wind;
       },
       setQuality(next) {
         quality = next;
@@ -93,8 +93,8 @@ export const blocks: CityTheme = {
       setThread: trail.setThread,
       setPeople: agents.set,
       setMood(next, cut) {
-        moods.set(next);
-        if (cut) moods.update(1000);
+        hour.set(next);
+        if (cut) hour.update(1000);
       },
       setBoat(next) {
         boat = next;
@@ -102,10 +102,10 @@ export const blocks: CityTheme = {
       },
       setCourse: trail.setCourse,
       update({ time, delta, eye, pixelsPerRadian }) {
-        moods.update(delta);
+        hour.update(delta);
         shared.uTime.value = time;
         // From above the dark is thinner.
-        shared.uHaze.value = haze * moods.haze * (1 - 0.72 * MathUtils.smoothstep(eye.y, 18, 120));
+        shared.uHaze.value = haze * hour.haze * (1 - 0.72 * MathUtils.smoothstep(eye.y, 18, 120));
         sinceLast = delta;
         parcels.update(delta, time);
         signals.update(delta, pixelsPerRadian);

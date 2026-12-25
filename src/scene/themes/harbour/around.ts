@@ -10,7 +10,7 @@ const FACES = [
   { look: [0, 0, -1], up: [0, 1, 0], face: 5 },
 ] as const;
 
-/** The harbour as the boat sees it, for varnish and chrome. One side of the cube is drawn anew every frame. */
+/** The harbour as the boat sees it, for varnish and chrome. One side of the cube is drawn anew every frame, never all of them at once. */
 export class Around {
   private readonly target = new WebGLCubeRenderTarget(SIDE, {
     type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true,
@@ -22,36 +22,39 @@ export class Around {
     return camera;
   });
   private next = 0;
-  private complete = false;
+  private drawn = 0;
 
   get texture(): CubeTexture {
     return this.target.texture;
+  }
+
+  /** Whether every side has been drawn since the last leap. */
+  get ready(): boolean {
+    return this.drawn >= FACES.length;
   }
 
   /** Pixels per radian in the middle of a side. */
   static readonly PIXELS = SIDE / 2;
 
   draw(renderer: WebGLRenderer, scene: Scene, x: number, y: number, z: number, hidden: readonly Object3D[]): void {
+    const camera = this.cameras[this.next];
+    const face = FACES[this.next]?.face ?? 0;
+    this.next = (this.next + 1) % FACES.length;
+    this.drawn++;
+    if (!camera) return;
     const seen = hidden.map((object) => object.visible);
     for (const object of hidden) object.visible = false;
-    for (let i = 0; i < (this.complete ? 1 : FACES.length); i++) {
-      const camera = this.cameras[this.next];
-      const face = FACES[this.next]?.face ?? 0;
-      this.next = (this.next + 1) % FACES.length;
-      if (!camera) continue;
-      camera.position.set(x, y, z);
-      camera.updateMatrixWorld();
-      renderer.setRenderTarget(this.target, face);
-      renderer.clear();
-      renderer.render(scene, camera);
-    }
-    this.complete = true;
+    camera.position.set(x, y, z);
+    camera.updateMatrixWorld();
+    renderer.setRenderTarget(this.target, face);
+    renderer.clear();
+    renderer.render(scene, camera);
     hidden.forEach((object, i) => (object.visible = seen[i] ?? true));
   }
 
   /** After a leap to another place every side is out of date. */
   forget(): void {
-    this.complete = false;
+    this.drawn = 0;
   }
 
   dispose(): void {

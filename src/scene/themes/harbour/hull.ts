@@ -71,6 +71,14 @@ const lines = Array.from({ length: SAMPLES + 1 }, (_, i) => {
   return chine > 1 ? [0, 1, 0.9] : [chineHalf(Math.max(0, chine)), chineUp(Math.max(0, chine)), keelDown(Math.max(0, keel))];
 });
 
+/** Half width of the hull at a height in its own frame, up to the chine: whatever is built into it must be narrower. */
+export function hullHalf(z: number, y: number): number {
+  const at = Math.min(SAMPLES - 1e-6, Math.max(0, ((z - STERN) / (BOW - STERN)) * SAMPLES));
+  const [here, next] = [lines[Math.floor(at)] ?? [], lines[Math.floor(at) + 1] ?? []];
+  const [chine, up, keel] = [0, 1, 2].map((i) => mix(here[i] ?? 0, next[i] ?? 0, at % 1)) as Point;
+  return chine * Math.min(1, Math.max(0, (y - keel) / Math.max(up - keel, 0.05)));
+}
+
 const f = (value: number) => value.toFixed(4);
 
 /**

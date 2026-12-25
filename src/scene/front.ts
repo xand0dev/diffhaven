@@ -61,6 +61,7 @@ function split(material: ShaderMaterial, side: Side, front: FrontUniforms): Shad
     blending: material.blending,
     depthTest: material.depthTest,
     depthWrite: material.depthWrite,
+    alphaToCoverage: material.alphaToCoverage,
     polygonOffset: material.polygonOffset,
     polygonOffsetFactor: material.polygonOffsetFactor,
     polygonOffsetUnits: material.polygonOffsetUnits,

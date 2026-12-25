@@ -108,6 +108,8 @@ const FRAGMENT = /* glsl */ `
 `;
 
 export interface Props extends Layer {
+  /** Where every copy stands, also those that are not drawn. */
+  readonly matrices: Float32Array;
   /** Keeps only the copies that can be made out from here. Does nothing while the eye stays about where it was. */
   near(eye: { readonly x: number; readonly y: number; readonly z: number }): void;
   /** Leaves the whole kind out. */
@@ -120,6 +122,12 @@ const STRIDE = 12;
 /** Many copies of one small object in a single draw call. Those farther away than `reach` metres are not drawn. */
 export function createProps(geometry: BufferGeometry, places: readonly Placement[], shared: SharedUniforms, reach = Infinity): Props {
   const material = new ShaderMaterial({ side: DoubleSide, uniforms: shared, vertexShader: VERTEX, fragmentShader: FRAGMENT });
+  const props = createCopies(geometry, material, places, reach);
+  return { ...props, ...layer(props.object, geometry, material) };
+}
+
+/** The same for any material. It learns the tint and the float of a copy from `aVary` and is not owned by the copies. */
+export function createCopies(geometry: BufferGeometry, material: ShaderMaterial, places: readonly Placement[], reach = Infinity): Props {
   const mesh = new InstancedMesh(geometry, material, places.length);
   const varied = new Float32Array(places.length * 2);
   const matrix = new Matrix4();
@@ -134,20 +142,21 @@ export function createProps(geometry: BufferGeometry, places: readonly Placement
   geometry.setAttribute('aVary', vary);
   mesh.frustumCulled = false;
   // Every copy as it was placed; the buffers of the mesh hold a selection of them.
-  const all = reach === Infinity ? null : { matrices: Float32Array.from(mesh.instanceMatrix.array), varied: varied.slice() };
+  const all = { matrices: Float32Array.from(mesh.instanceMatrix.array), varied: varied.slice() };
   // Layers take turns, so that they never all sort in one frame.
   const stride = STRIDE + (places.length % 7);
   let omitted = false;
   let last: { x: number; y: number; z: number } | null = null;
   return {
-    ...layer(mesh, geometry, material),
+    ...layer(mesh, geometry),
+    matrices: all.matrices,
     omit(value) {
       omitted = value;
       mesh.visible = !value;
       last = null;
     },
     near(eye) {
-      if (!all || omitted || (last && Math.hypot(eye.x - last.x, eye.y - last.y, eye.z - last.z) < stride)) return;
+      if (reach === Infinity || omitted || (last && Math.hypot(eye.x - last.x, eye.y - last.y, eye.z - last.z) < stride)) return;
       last = { x: eye.x, y: eye.y, z: eye.z };
       let count = 0;
       const far = (reach + stride) ** 2;

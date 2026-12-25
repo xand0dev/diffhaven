@@ -6,20 +6,16 @@ import { layer, type Layer } from './layer.ts';
 import { ink } from './palette.ts';
 import { AIR, MIRROR, type SharedUniforms } from './shading.ts';
 
-/** What a surface is made of. */
-const ASPHALT = 0;
-const PAVING = 1;
-const QUAY = 2;
-const DECK = 3;
-const RAIL = 4;
-const LINE = 5;
-const TIMBER = 6;
+/** What a surface is made of. The number travels to the shader with every vertex. */
+export const GROUND = { asphalt: 0, paving: 1, quay: 2, deck: 3, rail: 4, line: 5, timber: 6 } as const;
+const { asphalt: ASPHALT, paving: PAVING, quay: QUAY, deck: DECK, rail: RAIL, line: LINE, timber: TIMBER } = GROUND;
 
 const CHAMFER = 3.4;
 const KERB = 0.09;
 const PAVEMENT = 2.1;
 
-class Surface {
+/** Collects flat pieces of ground, each with its kind. */
+export class Ground {
   private readonly positions: number[] = [];
   private readonly normals: number[] = [];
   private readonly kinds: number[] = [];
@@ -72,9 +68,9 @@ class Surface {
   }
 }
 
-/** Quays, streets, pavements, piers and bridges in one draw call. */
-export function createGround(layout: CityLayout, shared: SharedUniforms): Layer {
-  const surface = new Surface();
+/** Quays, streets, pavements, piers and bridges. `aKind` tells what a surface is made of. A look may add pieces of its own. */
+export function groundGeometry(layout: CityLayout, add: (surface: Ground) => void = () => undefined): BufferGeometry {
+  const surface = new Ground();
   for (const island of layout.islands) {
     surface.slab(island.rect, -3, QUAY_Y, ASPHALT, QUAY, CHAMFER);
     for (const { rect } of island.blocks) {
@@ -104,8 +100,12 @@ export function createGround(layout: CityLayout, shared: SharedUniforms): Layer 
     }
   }
   for (const bridge of layout.bridges) addBridge(surface, bridge);
+  add(surface);
+  return surface.build();
+}
 
-  const geometry = surface.build();
+export function createGround(layout: CityLayout, shared: SharedUniforms): Layer {
+  const geometry = groundGeometry(layout);
   const material = new ShaderMaterial({
     uniforms: shared,
     side: DoubleSide,
@@ -216,7 +216,7 @@ export function createGround(layout: CityLayout, shared: SharedUniforms): Layer 
 }
 
 /** A raised coping stone around the island, open at the bridge heads by being low enough to step over. */
-function quayEdge(surface: Surface, rect: Rect): void {
+function quayEdge(surface: Ground, rect: Rect): void {
   const w = 0.55;
   const y0 = QUAY_Y - 0.1;
   const y1 = QUAY_Y + 0.14;
@@ -237,7 +237,7 @@ const haunch = (t: number): number => {
   return 0.42 + 1.15 * Math.max(0, 1 - near / 0.12) ** 2;
 };
 
-function addBridge(surface: Surface, { a, b, axis, width }: Bridge): void {
+function addBridge(surface: Ground, { a, b, axis, width }: Bridge): void {
   const half = width / 2;
   const flip = axis === 'z';
   const point = (t: number, across: number, lift: number): [number, number, number] => {

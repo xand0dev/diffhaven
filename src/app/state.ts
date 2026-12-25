@@ -7,8 +7,15 @@ import type { CityLayout, LoadStage, RefusalReason, RepoRef, Snapshot, SourceDoc
 
 export type { Mood, VoyageReport } from '../scene/port.ts';
 
-/** How the city is built: as a northern harbour, or out of black blocks. */
-export type Look = 'harbour' | 'blocks';
+/** How the city is built: as a northern harbour, out of black blocks, or by a southern sea. */
+export type Look = 'harbour' | 'blocks' | 'sicily';
+
+/** The hours of each look. Whoever changes the look keeps the place in this list. */
+export const HOURS: Readonly<Record<Look, readonly [Mood, Mood, Mood]>> = {
+  harbour: ['night', 'dawn', 'rain'],
+  blocks: ['night', 'dawn', 'rain'],
+  sicily: ['noon', 'sunset', 'shower'],
+};
 
 export interface City {
   readonly snapshot: Snapshot;

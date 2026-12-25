@@ -3,7 +3,7 @@
     <picture>
       <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/diffhaven.webp">
       <source type="image/avif" srcset="docs/media/diffhaven.avif">
-      <img src="docs/media/diffhaven.webp" width="100%" alt="A film of 23 seconds. The camera rises from the water over the city of React, which turns into VS Code, three.js and Svelte. A boat passes under lit towers. The lights go down, and arcs of light join the files of a pull request. The camera stops at the door of transform.ts, a file that the pull request did not touch. A ring of red cubes rebuilds the whole city.">
+      <img src="docs/media/diffhaven.webp" width="100%" alt="A film of less than half a minute. The camera rises from the water over the city of React, which turns into VS Code, three.js and Svelte. A boat passes under lit towers. The lights go down, and arcs of light join the files of a pull request. The camera stops at the door of transform.ts, a file that the pull request did not touch. Then the boat races along a quay at night, and behind a ring of pink squares it is noon in Sicily: ochre and rose houses, palms, turquoise water. It ends in the middle of React on a summer day, as the boat runs under a bridge towards the town below a volcano.">
     </picture>
   </a>
 </p>
@@ -12,12 +12,13 @@
 
 **Paste a pull request and see which files it may have forgotten.**
 
-Diffhaven turns any public GitHub repository into a harbour city at night. Folders are islands, files are buildings, imports are paths you can follow. Open a pull request, and light runs from every changed file to the files that use it. The ones that use what changed, but were left as they were, get a mark. You can walk in and read them, or take the boat.
+Diffhaven turns any public GitHub repository into a city by the sea. Folders are islands, files are buildings, imports are paths you can follow. Open a pull request, and light runs from every changed file to the files that use it. The ones that use what changed, but were left as they were, get a mark. You can walk in and read them, take the boat, or press one button and have the same city in Sicily at noon.
 
 <p align="center">
   <a href="https://xand0dev.github.io/diffhaven/"><img src="docs/media/button-open.svg" height="44" alt="Open Diffhaven"></a>&nbsp;&nbsp;
   <a href="https://xand0dev.github.io/diffhaven/#/demo/v1?pull=1"><img src="docs/media/button-pull.svg" height="44" alt="Try a pull request"></a>&nbsp;&nbsp;
-  <a href="https://xand0dev.github.io/diffhaven/#/demo/v1?sail=1"><img src="docs/media/button-boat.svg" height="44" alt="Take the boat"></a>
+  <a href="https://xand0dev.github.io/diffhaven/#/demo/v1?sail=1"><img src="docs/media/button-boat.svg" height="44" alt="Take the boat"></a>&nbsp;&nbsp;
+  <a href="https://xand0dev.github.io/diffhaven/?theme=sicily#/demo/v1?sail=1"><img src="docs/media/button-sicily.svg" height="44" alt="Sail to Sicily"></a>
 </p>
 
 It runs in the browser. There is nothing to install, no account and no tracking. Imports are read in JavaScript and TypeScript; a project in any language can be explored.
@@ -125,7 +126,7 @@ It is a still picture with no numbers in it. In the description of a pull reques
 
 <p align="center">
   <img src="docs/media/harbour.webp" width="49%" alt="A mahogany runabout lies at the pier of dispatch.ts; behind it stand buildings with lit rooms and file names on their walls">
-  <img src="docs/media/under-way.webp" width="49%" alt="At sunrise the runabout passes two floating lanterns on its way to lighthouse.ts and leaves a long wake">
+  <img src="docs/media/under-way.webp" width="49%" alt="At sunrise the runabout comes out from under a bridge between floating lanterns, on its way to lighthouse.ts">
 </p>
 
 1. Open the site and choose **Take the boat** over the runabout at the quay. The demo is a small port project bundled with the page, so it needs no GitHub requests.
@@ -133,22 +134,32 @@ It is a still picture with no numbers in it. In the description of a pull reques
 3. Take the helm whenever you like: `W` `A` `S` `D` or the arrow keys, `Shift` to rush, drag to look around. On a phone, use the round pad.
 4. At the pier, choose **Read** to open the source.
 
-The buttons at the top right change the hour and the weather, from night to sunrise and rain, and switch on the sound of the harbour. The page makes that sound itself.
+The buttons at the top right change the hour and the weather, and switch on the sound: water, wind, the motor, and a slow tune. The page makes all of it itself.
 
 ## Rebuild the city
 
+[![One pier, cut in three. At the left it is night in the harbour, in the middle noon in Sicily, and at the right the houses are stacks of black cubes. The boat lies across the cut: one half is mahogany, the other half is cubes](docs/media/three-looks.webp)](https://xand0dev.github.io/diffhaven/?theme=sicily#/demo/v1?file=src%2Fharbor%2Fdispatch.ts&sail=1)
+
+One pier, three looks. Press **Sicily** or **Blocks** at the top right, and a ring runs from your boat to the horizon in seven seconds while you keep sailing. In front of it stands the old city, behind it the new one. Every building, bridge and door stays where it was.
+
+[![The runabout under way between quays in full sun: ochre and rose houses with green shutters, bell towers, umbrella pines, clear turquoise water](docs/media/sicily-noon.webp)](https://xand0dev.github.io/diffhaven/?theme=sicily#/repo/react/react/599f5cd016e136d27f191af4312be13d20284397?sail=1)
+
+This is React, by day. Sicily has lime wash and limestone, bougainvillea on the open house, laundry between the balconies, a sea that shows its bottom, and a volcano that smokes. Blocks has black steel, red agents and falling digits.
+
 <p align="center">
-  <img src="docs/media/rebuild.webp" width="49%" alt="A ring of burning red cubes spreads from the boat; behind it the water is steel columns, ahead of it the lamps of the old harbour are still lit">
-  <img src="docs/media/blocks.webp" width="49%" alt="The same pier in blocks: stacks of brushed steel with file names, a red line up the wall of dispatch.ts, red cubes walking on the quay">
+  <img src="docs/media/sicily-ring.webp" width="49%" alt="Half of the change: a sunny quay with palms stands under a night sky with northern light, and a ring of pink squares crosses the sky above the boat">
+  <img src="docs/media/sicily-gold.webp" width="49%" alt="The golden hour: the runabout heads for the low sun, its light lies on the water, and the first windows are lit">
+  <img src="docs/media/sicily-shower.webp" width="49%" alt="A sun shower: a double rainbow stands over the pastel town while the boat sails in">
+  <img src="docs/media/blocks.webp" width="49%" alt="React in blocks: black stacks with digits on their walls, red figures rain from the sky, and the boat of cubes throws up more cubes">
 </p>
 
-The cube at the top right takes the harbour apart and builds it again out of black steel, red agents and falling digits. The change starts under your boat and runs to the horizon in seven seconds, while you keep sailing. Every building, bridge and door stays where it was. Press again and the harbour comes back.
+Each look has its own hours, its own sound and its own words in the legend. Add `?theme=sicily` or `?theme=blocks` before the `#` of any link, and it opens that way.
 
 ## Follow an import
 
 <p align="center">
   <img src="docs/media/inspect.webp" width="49%" alt="The front of dispatch.ts is open beside its source; the seam of light becomes the rule along the line numbers">
-  <img src="docs/media/follow-import.webp" width="49%" alt="Two figures with lanterns cross a bridge; a thread of light under their feet leads to src/transit/ferry.ts">
+  <img src="docs/media/follow-import.webp" width="49%" alt="A figure with a lantern crosses a bridge at night; a line of light behind it marks the way to src/transit/ferry.ts, and a lighthouse sweeps the harbour">
 </p>
 
 1. Choose **Try the demo** and open the marked building, `src/harbor/dispatch.ts`.
@@ -162,25 +173,25 @@ The cube at the top right takes the harbour apart and builds it again out of bla
 ![The demo city with names on its parts: an island is a folder, a building of glass and concrete is a source file and taller means larger, a saw-tooth roof is a test, a colonnade is documentation, a warehouse holds settings, data and images](docs/media/city-map.webp)
 
 <details>
-<summary><b>Everything the city shows, in both looks</b></summary>
+<summary><b>Everything the city shows, in all three looks</b></summary>
 
-| In the harbour | In blocks | In the repository |
-|---|---|---|
-| Island | Island | Folder. Files at the top level stand on the wharf |
-| Glass and concrete building | Stack with a broken top | Source file |
-| Colonnade | Steps on all sides | Documentation |
-| Saw-tooth roof | Top like a comb | Tests |
-| Warehouse | Plain block | Settings, data, images |
-| Terrace with many doors | Row of small stacks | Many small files of one folder |
-| Height | Height | File size, on a logarithmic scale |
-| Light on the roof | Red top | Changed in the last commit |
-| Name on the wall | Name on the wall | The file, or the folder of a terrace |
-| Thread of light | Line of red cubes | The import you followed |
-| Marked water | Marked water | Your course to the file you chose |
-| Column of light | Column of red light | A file of the pull request, or of the answer. In pieces: a new file. Beating: it imports something that is gone |
-| Arc | Arc | An import, from the file to its user |
-| Dark windows | Black steel | Not part of the answer |
-| People, boats, waves, lit rooms, weather, northern light | Walking cubes, digits, waves, weather | Nothing. They are scenery |
+| In the harbour | In Sicily | In blocks | In the repository |
+|---|---|---|---|
+| Island | Island | Island | Folder. Files at the top level stand on the wharf |
+| Glass and concrete building | House with a tiled roof | Stack with a broken top | Source file |
+| Colonnade | Arcade with a red dome | Steps on all sides | Documentation |
+| Saw-tooth roof | Boat sheds | Top like a comb | Tests |
+| Warehouse | White cube with a blue door | Plain block | Settings, data, images |
+| Terrace with many doors | Row of narrow houses | Row of small stacks | Many small files of one folder |
+| Height | Height | Height | File size, on a logarithmic scale |
+| Light on the roof | Flag on the roof | Red top | Changed in the last commit |
+| Name on the wall | Name on the wall | Name on the wall | The file, or the folder of a row |
+| Thread of light | Carpet of petals | Line of red cubes | The import you followed |
+| Marked water | Paper lanterns on the water | Marked water | Your course to the file you chose |
+| Column of light | Column of light | Column of light | A file of the pull request, or of the answer. In pieces: a new file. Beating: it imports something that is gone |
+| Arc | Arc | Arc | An import, from the file to its user |
+| Dark windows | Faded walls | Black steel | Not part of the answer |
+| People, boats, waves, lit rooms, weather, northern light | People, boats, trees, flowers, laundry, market stalls, lamps, waves, weather, the volcano and its smoke | Walking cubes, digits, waves, weather | Nothing. They are scenery |
 
 </details>
 
@@ -210,11 +221,13 @@ There is no server. Three.js draws the scene, React draws the interface, and not
 | [`ocean.ts`](src/scene/themes/harbour/ocean.ts), [`fourier.ts`](src/scene/themes/harbour/fourier.ts) | Waves from a wind spectrum, by a Fourier transform on the graphics card |
 | [`wake.ts`](src/scene/themes/harbour/wake.ts) | The wake: every wave of the boat runs at the pace that deep water gives to its length |
 | [`facade.ts`](src/scene/themes/harbour/facade.ts) | Rooms behind the windows without a single polygon |
+| [`sea.ts`](src/scene/themes/sicily/sea.ts), [`caustics.ts`](src/scene/themes/sicily/caustics.ts) | A sea with a bottom: light is lost on the way down and back, and the same waves focus it into the net that plays on the sand |
+| [`shadows.ts`](src/scene/themes/sicily/shadows.ts) | Shadows of the sun, drawn again only when the sun or the visitor has moved |
 | [`front.ts`](src/scene/front.ts) | The ring that replaces one city by another while both are running |
 | [`quality.ts`](src/scene/quality.ts) | What a slow device gives up first, so that motion stays smooth |
-| [`harbour.ts`](src/sound/harbour.ts) | The sound: water, wind, rain, a motor and four slow chords |
+| [`voice.ts`](src/sound/voice.ts), [`siciliana.ts`](src/sound/siciliana.ts) | The sound: water, wind, rain and a motor; for the South cicadas, gulls, bells and a tune for mandolin |
 
-The project was planned with [Spec Kit](https://github.com/github/spec-kit) in six steps: [the city](specs/001-follow-import-city/spec.md), [the boat](specs/002-sail-the-harbour/spec.md), [the detail](specs/003-detail-the-harbour/spec.md), [the water](specs/004-real-water/spec.md), [the blocks](specs/005-rebuild-in-blocks/spec.md) and [the pull request map](specs/006-pull-request-map/spec.md). See also the [current status](docs/STATUS.md) and the [roadmap](docs/ROADMAP.md).
+The project was planned with [Spec Kit](https://github.com/github/spec-kit) in seven steps: [the city](specs/001-follow-import-city/spec.md), [the boat](specs/002-sail-the-harbour/spec.md), [the detail](specs/003-detail-the-harbour/spec.md), [the water](specs/004-real-water/spec.md), [the blocks](specs/005-rebuild-in-blocks/spec.md), [the pull request map](specs/006-pull-request-map/spec.md) and [Sicily](specs/008-sicily-by-day/spec.md). See also the [current status](docs/STATUS.md) and the [roadmap](docs/ROADMAP.md).
 
 ## Limits
 

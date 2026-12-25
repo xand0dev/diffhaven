@@ -42,14 +42,20 @@ window.addEventListener('keydown', ({ key }) => {
 window.addEventListener('pointerdown', () => delete document.documentElement.dataset.keys);
 
 createRoot(element('root')).render(<App controller={controller} sound={new HarbourSound()} />);
-if (query.get('theme') === 'blocks') controller.setLook('blocks');
+const look = query.get('theme');
+if (look === 'blocks' || look === 'sicily') {
+  // The still that waits for the live city has to be of the same look.
+  document.documentElement.dataset.poster = look;
+  void controller.setLook(look);
+}
 controller.start();
 void raiseCurtain();
 
 /** The scene comes after the interface. Without WebGL2 it never comes, and nothing else changes. */
 async function raiseCurtain(): Promise<void> {
   try {
-    const { createStage } = await import('./scene/stage.ts');
+    const { bringTheme, createStage } = await import('./scene/stage.ts');
+    await bringTheme(controller.store.get().look).catch(() => controller.setLook('harbour'));
     const stage: Stage = createStage({
       canvas: element<HTMLCanvasElement>('scene'),
       labels: element('labels'),
@@ -61,7 +67,11 @@ async function raiseCurtain(): Promise<void> {
         onPick: (parcel) => controller.pick(parcel),
         onTakeover: () => controller.takenOver(),
         onLost: () => controller.loseStage(),
-        onReady: () => controller.sceneReady(),
+        onReady: () => {
+          controller.sceneReady();
+          // The first seconds belong to the city on the screen. After them the button of a look has nothing to wait for.
+          window.setTimeout(() => void bringTheme('sicily').catch(() => undefined), 3000);
+        },
         onVoyage: (report) => controller.reportVoyage(report),
         onBoard: () => controller.sailDemo(),
       },

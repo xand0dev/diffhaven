@@ -13,17 +13,18 @@ import { Heaven } from './heaven.ts';
 import { placeLamps } from './lamps.ts';
 import { createLaunch } from './launch.ts';
 import { Mirror } from './mirror.ts';
-import { Moods } from './moods.ts';
+import { createHour } from './moods.ts';
 import { Ocean } from './ocean.ts';
 import { PALETTE } from './palette.ts';
 import { createPeople } from './people.ts';
 import { drawPlan } from './plan-texture.ts';
+import { createProps } from './props.ts';
 import { createRain } from './rain.ts';
 import type { SharedUniforms } from './shading.ts';
 import { createSky } from './sky.ts';
 import { createSpray } from './spray.ts';
 import { createThread } from './thread.ts';
-import { createTraffic } from './traffic.ts';
+import { createGulls, createTraffic, crewed, FERRIES, steamer } from './traffic.ts';
 import { Wake } from './wake.ts';
 import { createWater } from './water.ts';
 
@@ -43,9 +44,9 @@ export const harbour: CityTheme = {
     const { bounds } = layout;
     const reach = Math.hypot(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) / 2;
     const haze = 1 / (Math.min(420, Math.max(110, reach)) * 3.4);
-    const moods = new Moods(mood);
+    const hour = createHour(mood);
     const shared: SharedUniforms = {
-      ...moods.uniforms,
+      ...hour.uniforms,
       uTime: { value: 0 },
       uHaze: { value: haze },
       uPlan: { value: plan.texture },
@@ -82,7 +83,8 @@ export const harbour: CityTheme = {
     const course = createCourse(bounds, (x, z) => waterway.clear(x, z), shared, pixels);
     const rain = createRain(shared);
     const spray = createSpray(shared, pixels);
-    const traffic = createTraffic(layout, shared);
+    const ferries = { ships: createProps(steamer().build(), crewed(FERRIES), shared), rounds: FERRIES };
+    const traffic = createTraffic(layout, [ferries], createGulls(layout, shared));
     const dressing = createDressing(layout, marks, lamps, shared, pixels);
     const layers = [
       sky, water, createFjord(layout, shared), traffic, createGround(layout, shared), buildings, ...dressing.layers, people, thread, launch, course, spray, rain, signals,
@@ -111,16 +113,16 @@ export const harbour: CityTheme = {
       if (!on || !boat) return around.forget();
       const { x, y, z } = boat;
       withPixels(Around.PIXELS, () => around.draw(renderer, scene, x, y + 1.3, z, [water.object, launch.object, rain.object, spray.object, ...dressing.small]));
-      shared.uAroundOn.value = 1;
+      shared.uAroundOn.value = around.ready ? 1 : 0;
     };
 
     return {
       root,
       get exposure() {
-        return moods.exposure;
+        return hour.exposure;
       },
       get wind() {
-        return moods.wind;
+        return hour.wind;
       },
       setQuality(next) {
         quality = next;
@@ -131,15 +133,15 @@ export const harbour: CityTheme = {
       },
       setSelection: buildings.setSelection,
       setEmphasis(emphasis) {
-        moods.hush(emphasis !== null);
+        hour.hush(emphasis !== null);
         buildings.setEmphasis(emphasis);
         signals.set(emphasis);
       },
       setThread: thread.set,
       setPeople: people.set,
       setMood(next, cut) {
-        moods.set(next);
-        if (cut) moods.update(1000);
+        hour.set(next);
+        if (cut) hour.update(1000);
       },
       setBoat(next) {
         boat = next;
@@ -147,11 +149,11 @@ export const harbour: CityTheme = {
       },
       setCourse: course.set,
       update({ time, delta, eye, pixelsPerRadian }) {
-        moods.update(delta);
+        hour.update(delta);
         shared.uTime.value = time;
         // Mist lies on the water. From above the harbour is seen through less of it.
-        shared.uHaze.value = haze * moods.haze * (1 - 0.62 * MathUtils.smoothstep(eye.y, 18, 120));
-        rain.object.visible = (moods.uniforms.uRain?.value as number) > 0.01;
+        shared.uHaze.value = haze * hour.haze * (1 - 0.62 * MathUtils.smoothstep(eye.y, 18, 120));
+        rain.object.visible = (hour.uniforms.uRain?.value as number) > 0.01;
         pixels.value = pixelsPerRadian;
         sinceLast = delta;
         buildings.update(delta, time);

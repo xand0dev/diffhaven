@@ -23,8 +23,9 @@ export class ScreenPass {
     this.scene.add(mesh);
   }
 
-  draw(renderer: WebGLRenderer, target: WebGLRenderTarget | null): void {
-    renderer.setRenderTarget(target);
+  /** `slice` is the number of a layer when the target has several. */
+  draw(renderer: WebGLRenderer, target: WebGLRenderTarget | null, slice = 0): void {
+    renderer.setRenderTarget(target, slice);
     renderer.render(this.scene, this.camera);
   }
 

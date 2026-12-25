@@ -4,13 +4,13 @@ import { BufferAttribute, BufferGeometry } from 'three';
 export const PART = { wall: 0, concrete: 1, metal: 2, portal: 3, roof: 4, light: 5, glass: 6, dark: 7, sign: 8 } as const;
 export type Part = number;
 
-/** How a height is read: a share of the building, metres from the ground, or metres from the roof. */
-export type Level = number | { readonly up: number } | { readonly down: number };
+/** How a height is read: a share of the building, metres from the ground, from the roof, or from the step where a lower part of it ends. */
+export type Level = number | { readonly up: number } | { readonly down: number } | { readonly step: number };
 
 const toLevel = (level: Level): [value: number, anchor: number] =>
-  typeof level === 'number' ? [level, 0] : 'up' in level ? [level.up, 1] : [-level.down, 2];
+  typeof level === 'number' ? [level, 0] : 'up' in level ? [level.up, 1] : 'down' in level ? [-level.down, 2] : [level.step, 3];
 
-type Corner = readonly [x: number, y: Level, z: number];
+export type Corner = readonly [x: number, y: Level, z: number];
 
 /** Collects simple solids into one geometry with a material index per vertex. */
 export class Mold {
@@ -18,6 +18,16 @@ export class Mold {
   private readonly normals: number[] = [];
   private readonly parts: number[] = [];
   private readonly anchors: number[] = [];
+
+  /** A flat piece whose normal follows from its corners. They run counter-clockwise, seen from where it is seen. */
+  facet(a: Corner, b: Corner, c: Corner, d: Corner, part: Part): this {
+    const [p, q, r, s] = [a, b, c, d].map(([x, level, z]) => [x, toLevel(level)[0], z] as const);
+    if (!p || !q || !r || !s) return this;
+    // Diagonals, so that two corners may fall together.
+    const [ux, uy, uz] = [r[0] - p[0], r[1] - p[1], r[2] - p[2]];
+    const [vx, vy, vz] = [s[0] - q[0], s[1] - q[1], s[2] - q[2]];
+    return this.quad(a, b, c, d, [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], part);
+  }
 
   quad(a: Corner, b: Corner, c: Corner, d: Corner, normal: readonly [number, number, number], part: Part): this {
     for (const [x, level, z] of [a, b, c, a, c, d]) {
@@ -46,8 +56,8 @@ export class Mold {
     return this;
   }
 
-  /** A curved skin through rows of points, with soft shading. Its front is where `rows × columns` points. */
-  skin(rows: readonly (readonly (readonly [number, number, number])[])[], part: Part): this {
+  /** A curved skin through rows of points, with soft shading. Its front is where `rows × columns` points. Heights are read as `anchor` says. */
+  skin(rows: readonly (readonly (readonly [number, number, number])[])[], part: Part, anchor = 0): this {
     const at = (r: number, c: number): readonly [number, number, number] => {
       const row = rows[Math.min(rows.length - 1, Math.max(0, r))] ?? [];
       return row[Math.min(row.length - 1, Math.max(0, c))] ?? [0, 0, 0];
@@ -67,7 +77,7 @@ export class Mold {
           this.positions.push(...at(i, j));
           this.normals.push(...normal(i, j));
           this.parts.push(part);
-          this.anchors.push(0);
+          this.anchors.push(anchor);
         }
       }
     }

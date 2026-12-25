@@ -25,15 +25,8 @@ export interface SharedUniforms {
   uAroundOn: IUniform<number>;
 }
 
-/** Air, sky and light. One light for everything, so nothing looks pasted in. */
-export const AIR = /* glsl */ `
-  ${MOOD}
-  uniform float uTime;
-  uniform float uHaze;
-  uniform sampler2D uHeaven;
-  uniform vec4 uBoat;
-  uniform vec3 uBeam;
-
+/** Noise, relief and stone, whatever the light is. */
+export const TOOLS = /* glsl */ `
   float hash1(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
     q += dot(q, q.yzx + 33.33);
@@ -48,6 +41,54 @@ export const AIR = /* glsl */ `
       mix(hash1(i), hash1(i + vec2(1.0, 0.0)), f.x),
       mix(hash1(i + vec2(0.0, 1.0)), hash1(i + vec2(1.0, 1.0)), f.x), f.y);
   }
+
+  /** Tilts a normal by the relief of a surface. The height is in metres and must be known for the whole pixel block. */
+  vec3 embossed(vec3 normal, vec3 world, float height) {
+    vec3 dx = dFdx(world);
+    vec3 dy = dFdy(world);
+    vec3 across = cross(dy, normal);
+    vec3 along = cross(normal, dx);
+    float area = dot(dx, across);
+    vec3 slope = sign(area) * (dFdx(height) * across + dFdy(height) * along);
+    return normalize(abs(area) * normal - slope);
+  }
+
+  /** Dark joints between stones laid in running bond. Returns the depth of the joint and a number for the stone. */
+  vec2 masonry(vec2 at, vec2 stone, float joint, float pixel) {
+    vec2 grid = at / stone;
+    grid.x += mod(floor(grid.y), 2.0) * 0.5;
+    vec2 edge = (0.5 - abs(fract(grid) - 0.5)) * stone;
+    float gap = 1.0 - smoothstep(joint * 0.5, joint * 0.5 + 0.012 + pixel, min(edge.x, edge.y));
+    float seen = smoothstep(stone.y * 0.7, stone.y * 0.18, pixel);
+    return vec2(gap * seen, mix(0.5, hash1(floor(grid) + 0.5), seen));
+  }
+
+  /** The same where the eye looks along the ground: \`pixel\` is what one pixel covers along each axis. */
+  vec2 masonry(vec2 at, vec2 stone, float joint, vec2 pixel) {
+    vec2 grid = at / stone;
+    grid.x += mod(floor(grid.y), 2.0) * 0.5;
+    vec2 edge = (0.5 - abs(fract(grid) - 0.5)) * stone;
+    vec2 gap = 1.0 - smoothstep(vec2(joint * 0.5), joint * 0.5 + 0.012 + pixel, edge);
+    // A joint thinner than a pixel keeps its share of the pixel.
+    gap *= min((joint + 0.012) / (pixel + 1e-4), 1.0) * smoothstep(stone * 0.8, stone * 0.2, pixel);
+    return vec2(max(gap.x, gap.y), mix(0.5, hash1(floor(grid) + 0.5), smoothstep(0.7, 0.2, max(pixel.x / stone.x, pixel.y / stone.y))));
+  }
+
+  /** Materials write linear light; \`picture.ts\` develops it. */
+  vec4 graded(vec3 color) {
+    return vec4(max(color, 0.0), 1.0);
+  }
+`;
+
+/** Air, sky and light. One light for everything, so nothing looks pasted in. */
+export const AIR = /* glsl */ `
+  ${TOOLS}
+  ${MOOD}
+  uniform float uTime;
+  uniform float uHaze;
+  uniform sampler2D uHeaven;
+  uniform vec4 uBoat;
+  uniform vec3 uBeam;
 
   vec3 skyColor(vec3 dir) {
     float up = max(dir.y, 0.0);
@@ -83,10 +124,18 @@ export const AIR = /* glsl */ `
     return mix(color, air, clamp(amount, 0.0, 1.0));
   }
 
+  /** Light of the open sky and of the ground. */
+  vec3 ambient(vec3 normal) { return mix(uBelow, uAbove, normal.y * 0.5 + 0.5); }
+
+  /** The same in one place. Under an overcast sky it is the same everywhere. */
+  vec3 shade(vec3 world, vec3 normal) { return ambient(normal); }
+
+  /** How squarely the moon or the morning meets a surface. Nothing in the north throws a shadow. */
+  float sunAt(vec3 world, vec3 normal) { return max(dot(normal, uKey), 0.0); }
+
   /** Soft light of the dome with a brighter side towards the moon or the morning. */
   vec3 domeLight(vec3 normal) {
-    vec3 light = mix(uBelow, uAbove, normal.y * 0.5 + 0.5);
-    return light + uLight * max(dot(normal, uKey), 0.0);
+    return ambient(normal) + uLight * max(dot(normal, uKey), 0.0);
   }
 
   /** Lamps and windows light the streets around them, and less the higher one looks. From above they add up to the glow of a city. */
@@ -107,31 +156,6 @@ export const AIR = /* glsl */ `
     return (lantern + head) * facing * uBoat.w;
   }
 
-  /** Tilts a normal by the relief of a surface. The height is in metres and must be known for the whole pixel block. */
-  vec3 embossed(vec3 normal, vec3 world, float height) {
-    vec3 dx = dFdx(world);
-    vec3 dy = dFdy(world);
-    vec3 across = cross(dy, normal);
-    vec3 along = cross(normal, dx);
-    float area = dot(dx, across);
-    vec3 slope = sign(area) * (dFdx(height) * across + dFdy(height) * along);
-    return normalize(abs(area) * normal - slope);
-  }
-
-  /** Dark joints between stones laid in running bond. Returns the depth of the joint and a number for the stone. */
-  vec2 masonry(vec2 at, vec2 stone, float joint, float pixel) {
-    vec2 grid = at / stone;
-    grid.x += mod(floor(grid.y), 2.0) * 0.5;
-    vec2 edge = (0.5 - abs(fract(grid) - 0.5)) * stone;
-    float gap = 1.0 - smoothstep(joint * 0.5, joint * 0.5 + 0.012 + pixel, min(edge.x, edge.y));
-    float seen = smoothstep(stone.y * 0.7, stone.y * 0.18, pixel);
-    return vec2(gap * seen, mix(0.5, hash1(floor(grid) + 0.5), seen));
-  }
-
-  /** Materials write linear light; \`picture.ts\` develops it. */
-  vec4 graded(vec3 color) {
-    return vec4(max(color, 0.0), 1.0);
-  }
 `;
 
 /**

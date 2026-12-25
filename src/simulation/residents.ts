@@ -32,6 +32,8 @@ interface Resident {
 
 const PAVEMENT_SIDE = 2.9;
 const BRIDGE_SIDE = 1.2;
+/** Metres before a bridge at which people come away from the kerb, so that they pass between its railings. */
+const NARROWS = 4.5;
 
 /**
  * People with errands: from a door to the pier, a wait by the water, over a bridge to a neighbour, and home again.
@@ -48,7 +50,9 @@ export class Residents {
     const wanted = Math.min(capacity, Math.round(12 + layout.parcels.length * 0.4));
     for (let i = 0; i < wanted; i++) {
       const person = settle(layout, clearance, random);
-      if (person) this.people.push(person);
+      if (!person) continue;
+      person.offset = this.aside(person);
+      this.people.push(person);
     }
   }
 
@@ -109,17 +113,23 @@ export class Residents {
     person.gait = approach(person.gait, 1, seconds * 4);
     person.presence = approach(person.presence, 1, seconds * 1.6);
 
-    const remaining = leg.route.length - person.distance;
-    pointAlong(leg.route, person.distance, this.point);
-    const onBridge = this.clearance.groundAt(this.point.x, this.point.z) > QUAY_Y + 0.02;
-    const nearEnd = Math.min(person.distance, remaining) < 5;
-    const wanted = nearEnd ? 0 : onBridge ? BRIDGE_SIDE : PAVEMENT_SIDE + person.side * 0.8;
-    person.offset = approach(person.offset, wanted, seconds * 0.9);
+    person.offset = approach(person.offset, this.aside(person), seconds * 0.9);
     person.heading = turn(person.heading, headingAlong(leg.route, person.distance), seconds * 5);
-    if (remaining <= 0) {
+    if (person.distance >= leg.route.length) {
       person.distance = leg.route.length;
       person.pause = leg.seconds;
     }
+  }
+
+  /** How far from the middle of the way somebody wants to walk. */
+  private aside({ legs, leg, distance, side }: Resident): number {
+    const route = legs[leg]?.route;
+    if (!route || Math.min(distance, route.length - distance) < 5) return 0;
+    const onBridge = [distance, Math.min(route.length, distance + NARROWS)].some((at) => {
+      pointAlong(route, at, this.point);
+      return this.clearance.groundAt(this.point.x, this.point.z) > QUAY_Y + 0.02;
+    });
+    return onBridge ? BRIDGE_SIDE : PAVEMENT_SIDE + side * 0.8;
   }
 }
 
@@ -167,7 +177,6 @@ function settle(layout: CityLayout, clearance: Clearance, random: () => number):
   // The morning is already under way when the visitor arrives.
   person.leg = Math.floor(random() * person.legs.length);
   person.distance = random() * (person.legs[person.leg]?.route.length ?? 0);
-  person.offset = PAVEMENT_SIDE;
   person.heading = headingAlong(person.legs[person.leg]?.route ?? toPier, person.distance);
   return person;
 }

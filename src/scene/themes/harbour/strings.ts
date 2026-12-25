@@ -14,7 +14,7 @@ export interface Span {
 const BULB_EVERY = 1.35;
 
 /** Small bulbs on a slack wire between the lamps, and loose ones that sit in the trees. They swing with the wind that moves the sea. */
-export function createStrings(spans: readonly Span[], sparks: readonly Point[], seed: number, shared: SharedUniforms, pixels: { value: number }): Layer {
+export function createStrings(spans: readonly Span[], sparks: readonly Point[], seed: number, shared: SharedUniforms, pixels: { value: number }, air = AIR): Layer {
   const random = createRandom(seed ^ 0x17a9);
   const [wire, wireSway, bulbs, traits]: [number[], number[], number[], number[]] = [[], [], [], []];
   for (const { from, to, sag } of spans) {
@@ -62,7 +62,7 @@ export function createStrings(spans: readonly Span[], sparks: readonly Point[], 
       }
     `,
     fragmentShader: /* glsl */ `
-      ${AIR}
+      ${air}
       varying vec3 vWorld;
       void main() { gl_FragColor = graded(throughAir(vec3(0.012, 0.014, 0.016), vWorld)); }
     `,

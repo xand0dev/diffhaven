@@ -1,9 +1,10 @@
 # Roadmap
 
-Released: [the city](../specs/001-follow-import-city/spec.md), [the boat](../specs/002-sail-the-harbour/spec.md),
+Built so far: [the city](../specs/001-follow-import-city/spec.md), [the boat](../specs/002-sail-the-harbour/spec.md),
 [the detail](../specs/003-detail-the-harbour/spec.md), [the water](../specs/004-real-water/spec.md),
-[the blocks](../specs/005-rebuild-in-blocks/spec.md) and [the pull request map](../specs/006-pull-request-map/spec.md), and a badge that leads
-into the project's own city. Everything below is open. "Requests" counts GitHub API calls.
+[the blocks](../specs/005-rebuild-in-blocks/spec.md), [the pull request map](../specs/006-pull-request-map/spec.md),
+[Sicily](../specs/008-sicily-by-day/spec.md), and a badge that leads into the project's own city. The [status](STATUS.md) says what is
+live. Everything below is open. "Requests" counts GitHub API calls.
 
 ## P0, most useful next
 
@@ -17,6 +18,7 @@ into the project's own city. Everything below is open. "Requests" counts GitHub 
 | Item | Value | Requests | Risk | Acceptance test |
 |---|---|---|---|---|
 | Drafting table | The same view as an architectural drawing; explains the plan and prints well | 0 | two looks drift apart | Toggle in any state: pose and selection unchanged, no new geometry |
+| Daylight for those who like it light | The look that opens first follows the light or dark setting of the system | 0 | two first impressions to keep good | Decides the first visit only; a choice of the visitor and `?theme` win |
 | Ferry with a timetable | A queue gathers and thins; gives the harbour a clock. Today's ferry only passes by | 0 | reads as real activity | Queue length follows the timetable from a seed; legend calls it simulation |
 | One change | Paths of one commit lit, each opens its source | 1 per commit | the file list may be cut | Marked set equals the API list; partial lists are labelled |
 | Vertical tour | A short automatic pass for 9:16 video | 0 | fights with manual control | Any input stops it without a jump; same path every run |

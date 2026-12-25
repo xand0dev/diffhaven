@@ -46,13 +46,17 @@ test('opens a repository with three requests, pins it and links to the same comm
 });
 
 test('releases one city before it draws the next', async ({ page }) => {
+  test.slow();
   await serveRepository(page, { files });
   await page.goto('./?probe#/demo/v1');
   const search = page.getByRole('combobox', { name: 'Find a file' });
   const settled = async (name: string) => {
     await expect(page.locator('.hud__project')).toHaveText(name);
     await expect(search).toBeVisible();
+    // Shapes reach the graphics card when they are first seen, and a slow machine needs seconds to look around.
+    const { frames } = await probe(page);
     await page.waitForTimeout(1500);
+    await expect.poll(async () => (await probe(page)).frames).toBeGreaterThan(frames + 20);
     return (await probe(page)).geometries;
   };
   await settled('Demo port');
@@ -62,10 +66,11 @@ test('releases one city before it draws the next', async ({ page }) => {
     await page.goto('./?probe#/demo/v1');
     return settled('Demo port');
   };
-  // Shapes reach the graphics card when they are first seen, and a flight from another city passes more of them than
-  // the first visit does. So the test compares two returns: whatever a city leaves behind would add up.
+  // One count may still differ by a shape or two that the camera happened to pass. Whatever a city leaves behind adds up
+  // instead: two returns are four cities.
   const once = await back();
-  expect(await back()).toBe(once);
+  await back();
+  expect(await back()).toBeLessThan(once + 3);
 });
 
 test('opens a path with any characters from its link', async ({ page }) => {

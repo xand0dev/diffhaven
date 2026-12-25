@@ -2,15 +2,18 @@ import { test as base, expect, type Page } from '@playwright/test';
 
 export { expect };
 
-/** Every test fails on a page error, a console error or a request to an unexpected host. */
+/** Every test fails on a page error, a console error, a drawing that the graphics card refused or a request to an unexpected host. */
 export const test = base.extend<{ trouble: string[] }>({
   trouble: [
     async ({ page }, use) => {
       const trouble: string[] = [];
       page.on('pageerror', (error) => trouble.push(error.message));
       page.on('console', (message) => {
+        const [type, text] = [message.type(), message.text()];
         // The browser itself reports every answer that is not 200; tests that provoke one check the page instead.
-        if (message.type() === 'error' && !message.text().startsWith('Failed to load resource')) trouble.push(message.text());
+        if (type === 'error' && !text.startsWith('Failed to load resource')) trouble.push(text);
+        // A shader with a mistake in it is no error for the browser. The thing is just not there.
+        if (type === 'warning' && text.includes('INVALID_')) trouble.push(text);
       });
       page.on('request', (request) => {
         const { hostname, protocol } = new URL(request.url());
@@ -49,8 +52,11 @@ interface Probe {
   readonly pose: { readonly x: number; readonly z: number };
 }
 
-export const probe = (page: Page) =>
-  page.evaluate(() => (window as unknown as { diffhaven: { probe(): Probe } }).diffhaven.probe());
+/** The page reports on itself as soon as it has a picture. */
+export async function probe(page: Page): Promise<Probe> {
+  await page.waitForFunction(() => 'diffhaven' in window);
+  return page.evaluate(() => (window as unknown as { diffhaven: { probe(): Probe } }).diffhaven.probe());
+}
 
 /** What has to be the same after going away and coming back. */
 export const viewpoint = (page: Page) =>
