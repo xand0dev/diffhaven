@@ -130,4 +130,8 @@ Three.js draws the scene, React draws the interface, and Babel reads the imports
 
 The project was planned with [Spec Kit](https://github.com/github/spec-kit) in six steps: [the city](specs/001-follow-import-city/spec.md), [the boat](specs/002-sail-the-harbour/spec.md), [the detail](specs/003-detail-the-harbour/spec.md), [the water](specs/004-real-water/spec.md), [the blocks](specs/005-rebuild-in-blocks/spec.md) and [the pull request map](specs/006-pull-request-map/spec.md). See also the [current status](docs/STATUS.md) and the [roadmap](docs/ROADMAP.md).
 
-No licence has been chosen yet, so the usual copyright rules apply.
+## Licence
+
+[MIT](LICENSE) © 2026 Oleksandr Riasnyi. Use it, change it, build on it.
+
+The work of others keeps its own licence. The fonts, Familjen Grotesk and Commit Mono, are under the SIL Open Font License, and the site lists everything it carries in [licenses.txt](https://xand0dev.github.io/diffhaven/licenses.txt). The templates, scripts and skills of Spec Kit in `.specify` and `.claude/skills` are © GitHub, Inc., under MIT as well.

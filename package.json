@@ -4,6 +4,7 @@
   "private": true,
   "description": "See what a pull request changes and what it may have forgotten, in a 3D city made from a public GitHub repository.",
   "homepage": "https://xand0dev.github.io/diffhaven/",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=24.11"

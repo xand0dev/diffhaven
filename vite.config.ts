@@ -6,6 +6,7 @@ import { demoSnapshot } from './build/demo-snapshot.ts';
 export default defineConfig({
   base: '/diffhaven/',
   plugins: [react(), demoSnapshot(), contentPolicy()],
-  build: { target: 'es2023', assetsInlineLimit: 0, chunkSizeWarningLimit: 900 },
+  // The bundle carries other people's work, so their licences go with it.
+  build: { target: 'es2023', assetsInlineLimit: 0, chunkSizeWarningLimit: 900, license: { fileName: 'licenses.txt' } },
   test: { include: ['tests/unit/**/*.test.ts'], environment: 'node' },
 });

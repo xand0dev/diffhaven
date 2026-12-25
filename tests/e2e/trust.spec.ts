@@ -21,3 +21,8 @@ test('the page may talk only to itself and GitHub', async ({ page, trouble }) =>
   expect(blocked).toBe(true);
   trouble.length = 0;
 });
+
+test('carries the licences of the work it is built from', async ({ request }) => {
+  const text = await (await request.get('./licenses.txt')).text();
+  for (const name of ['three', 'react', '@babel/parser', 'familjen-grotesk', 'commit-mono']) expect(text).toContain(name);
+});
