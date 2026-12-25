@@ -244,7 +244,7 @@ const FRAGMENT = /* glsl */ `
     }
     float facing = max(dot(-view, normal), 0.0);
     color += shine * (0.09 + 0.8 * pow(1.0 - facing, 3.6)) * (1.0 - foam * 0.8);
-    color += uKeyLight * pow(max(dot(normal, normalize(uKey - view)), 0.0), 60.0) * 0.05 * (1.0 - foam);
+    color += uKeyLight * pow(max(dot(normal, normalize(uKey - view)), 0.0), 90.0) * 0.55 * (1.0 - foam);
     color *= 1.0 - 0.8 * gap;
     if (!top) color *= mix(0.75, 0.2, clamp(-local.y * uCell / 0.7, 0.0, 1.0));
 

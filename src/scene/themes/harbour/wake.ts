@@ -270,6 +270,8 @@ const CHURN = /* glsl */ `
     float corners = smoothstep(0.34, 0.05, length((vec2(abs(at.x), at.y) - vec2(halfBeam(HULL_STERN + 0.1), HULL_STERN - 0.2)) * vec2(1.0, 0.55)));
     float side = smoothstep(0.3, 0.02, abs(abs(at.x) - beam - 0.12)) * smoothstep(HULL_BOW - 0.3, HULL_BOW - 2.2, at.y) * step(HULL_STERN, at.y);
     float made = screw * (min(push, 1.0) * 0.9 + way * 0.3) + corners * smoothstep(2.0, 8.0, way) * 4.0 + side * smoothstep(3.5, 11.0, way) * 4.5;
+    // Steep water breaks at its top.
+    made += smoothstep(0.24, 0.55, texture2D(uState, uv).x) * smoothstep(1.5, 6.0, way) * 1.5;
     kept.r = min(1.15, kept.r * exp(-uDelta * 0.95) + made * ragged * uDelta);
     kept.g = min(1.0, kept.g * exp(-uDelta * 0.17) + kept.r * uDelta * 0.85);
     if (wall(place)) kept = vec2(0.0);
@@ -281,7 +283,11 @@ const CHURN = /* glsl */ `
 const SHOW = /* glsl */ `
   varying vec2 vUv;
   ${PLACES}
-  float level(ivec2 at) { return texelFetch(uState, clamp(at, ivec2(0), ivec2(SIZE - 1)), 0).x; }
+  /** High waves bend over before they grow into walls, so the eye gets them lower than the sum of all waves says. */
+  float level(ivec2 at) {
+    float height = texelFetch(uState, clamp(at, ivec2(0), ivec2(SIZE - 1)), 0).x;
+    return height / (1.0 + abs(height) * 1.9);
+  }
   void main() {
     ivec2 at = ivec2(gl_FragCoord.xy);
     float metres = uRect.z / float(SIZE);

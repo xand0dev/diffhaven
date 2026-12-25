@@ -50,6 +50,9 @@ export const SEA = /* glsl */ `
     return off / max(away, 0.01) * wave;
   }
 
+  /** Levels by which waves are read coarser than a pixel. Finer ones flicker as grain; as roughness they stay in the light. */
+  const float CALM = 1.1;
+
   vec2 inMirror(vec3 world) {
     vec4 clip = uMirrorMatrix * vec4(world, 1.0);
     return clip.w <= 0.0 ? vec2(-9.0) : clip.xy / clip.w * 0.5 + 0.5;
@@ -155,7 +158,7 @@ export const SEA = /* glsl */ `
     vec2 slope = swell(place, uTime, grain * 0.5).yz;
     float lost = 0.0;
     vec3 sample1;
-    ${each((i, tile) => `sample1 = texture2D(uSlope${i}, into(place, TURN${i}) / ${f(tile)}).xyz;
+    ${each((i, tile) => `sample1 = texture2D(uSlope${i}, into(place, TURN${i}) / ${f(tile)}, CALM).xyz;
     lost += max(sample1.z - dot(sample1.xy, sample1.xy), 0.0) * ${i === 0 ? 'strength.x * strength.x' : 'strength.y * strength.y'};
     slope += outof(sample1.xy, TURN${i}) * ${i === 0 ? 'strength.x' : 'strength.y'};`)}
     vec4 wake = wakeAt(place, clamp(log2(grain * 5.0), 0.0, 5.0));
@@ -181,13 +184,14 @@ export const SEA = /* glsl */ `
     middle.y = abs(middle.y) + 0.002;
     middle = normalize(middle);
     float far = uMirrored > 0.5 ? flight(middle) : 900.0;
-    float blur = log2(1.0 + rough * 26.0 * min(far * 0.12, 1.0));
-    float shake = hash1(gl_FragCoord.xy + fract(uTime) * 17.0) - 0.5;
+    float blur = log2(1.0 + rough * 34.0 * min(far * 0.12, 1.0));
+    // Neighbours look at slightly different facets, in a pattern too fine and too faint to be seen as grain.
+    float shake = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
     vec3 light = vec3(0.0);
     float weights = 0.0;
     const int TAKES = 5;
     for (int i = 0; i < TAKES; i++) {
-      float t = (float(i) + 0.5 + shake * 0.95) / float(TAKES) * 2.0 - 1.0;
+      float t = (float(i) + 0.5 + shake * 0.3) / float(TAKES) * 2.0 - 1.0;
       float weight = exp(-t * t * 1.6);
       vec2 tilt = ahead * t * rough * 1.9;
       vec3 bounce = reflect(dir, normalize(normal + vec3(tilt.x, 0.0, tilt.y)));
@@ -200,7 +204,7 @@ export const SEA = /* glsl */ `
 
     vec3 color = beneath(inside, shore, grain, rough, lit);
     // The sun shines through thin crests.
-    float crest = smoothstep(-0.02, 0.32, vHeight + wake.x * 1.8);
+    float crest = smoothstep(-0.02, 0.32, vHeight + wake.x * 1.1);
     color += uShallow * (uLight * (0.12 + 0.5 * pow(max(dot(dir, vec3(uKey.x, 0.0, uKey.z)), 0.0), 3.0)) * lit + uAbove * 0.12) * crest * 0.55;
     color = mix(color, light, fresnel);
 

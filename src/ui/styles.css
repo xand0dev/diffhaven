@@ -444,6 +444,13 @@ a {
   }
 }
 
+/* A phone has room for it only aboard, where there is something to photograph. */
+@media (max-width: 480px) {
+  [data-voyage='off'] .icon--photo {
+    display: none;
+  }
+}
+
 .atmosphere {
   display: flex;
   margin-left: auto;

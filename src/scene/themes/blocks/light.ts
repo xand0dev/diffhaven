@@ -41,28 +41,36 @@ interface Dark extends Weather {
   /** Glow behind the city, on the side of the key light. */
   readonly horizon: Light;
   readonly key: Light;
+  /** The great disc behind the city, laid out in squares. */
+  readonly disc: Light;
   readonly fill: Light;
   /** Share of the falling digits that are there. */
   readonly digits: number;
   readonly wind: number;
 }
 
+/** The light stands behind the city, seen from the open water, as in the north. */
+const low = (x: number, z: number, height: number): readonly [number, number, number] => {
+  const flat = Math.sqrt(1 - height * height) / Math.hypot(x, z);
+  return [x * flat, height, z * flat];
+};
+
 const WEATHER: Hours<Dark> = [
   ['night', {
-    void: ['#050506', 1], horizon: ['#24262a', 0.9], key: ['#dfe5ee', 1.35], fill: ['#7a8088', 0.5], towards: [-0.46, 0.8, 0.38],
-    haze: 1, digits: 0.42, wind: 0.66, exposure: { brightness: 1.1, glow: 0.13, vignette: 0.5, shadows: [0.0008, 0.0008, 0.001] },
+    void: ['#07080b', 1], horizon: ['#8d99ab', 0.42], key: ['#dfe8f6', 2.3], disc: ['#eef3fb', 1.15], fill: ['#8f99a9', 0.64], towards: low(0.5, -0.82, 0.21),
+    haze: 1, digits: 0.42, wind: 0.66, exposure: { brightness: 1.1, glow: 0.13, vignette: 0.5, contrast: 0.1, shadows: [0.0008, 0.0008, 0.001] },
   }],
   ['dawn', {
-    void: ['#0a0708', 1], horizon: ['#e0101a', 0.4], key: ['#ffe0d0', 1.3], fill: ['#7d7475', 0.52], towards: [0.5, 0.42, -0.76],
-    haze: 0.85, digits: 0.16, wind: 0.62, exposure: { brightness: 1.12, glow: 0.15, vignette: 0.4, shadows: [0.0016, 0.0008, 0.0009] },
+    void: ['#0a0708', 1], horizon: ['#ff2a1a', 0.75], key: ['#ff8a68', 2.6], disc: ['#ff3020', 2.1], fill: ['#8d8486', 0.5], towards: low(0.5, -0.82, 0.13),
+    haze: 0.85, digits: 0.16, wind: 0.62, exposure: { brightness: 1.12, glow: 0.15, vignette: 0.4, contrast: 0.1, shadows: [0.0016, 0.0008, 0.0009] },
   }],
   ['rain', {
-    void: ['#060607', 1], horizon: ['#2f3236', 0.8], key: ['#b4b9c0', 0.95], fill: ['#7a8088', 0.5], towards: [-0.3, 0.92, 0.25],
-    haze: 1.5, digits: 1, wind: 1.45, exposure: { brightness: 1.12, glow: 0.17, vignette: 0.48, shadows: [0.001, 0.001, 0.0012] },
+    void: ['#08090b', 1], horizon: ['#77808c', 0.36], key: ['#c4ccd8', 1.5], disc: ['#c4ccd8', 0.2], fill: ['#8a93a0', 0.62], towards: low(0.5, -0.82, 0.32),
+    haze: 1.5, digits: 1, wind: 1.45, exposure: { brightness: 1.12, glow: 0.17, vignette: 0.48, contrast: 0.1, shadows: [0.001, 0.001, 0.0012] },
   }],
 ];
 
-const COLOURS = { void: 'uVoid', horizon: 'uHorizon', key: 'uKeyLight', fill: 'uFill' } as const;
+const COLOURS = { void: 'uVoid', horizon: 'uHorizon', key: 'uKeyLight', disc: 'uDisc', fill: 'uFill' } as const;
 const NUMBERS = { digits: 'uDigits', wind: 'uWind' } as const;
 
 export const createHour = (mood: Mood): Hour<Dark> => new Hour(WEATHER, mood, COLOURS, NUMBERS, 0.83);
@@ -74,6 +82,8 @@ export const LIGHT = /* glsl */ `
   uniform float uHaze;
   uniform vec4 uBoat;
   uniform vec3 uBeam;
+  uniform sampler2D uPlan;
+  uniform vec4 uPlanRect;
 
   float hash1(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -84,7 +94,8 @@ export const LIGHT = /* glsl */ `
   vec3 emptiness(vec3 dir) {
     float up = max(dir.y, 0.0);
     float side = dot(normalize(dir.xz + 1e-5), normalize(uKey.xz)) * 0.5 + 0.5;
-    return uVoid + uHorizon * (exp(-up * 7.0) * 0.32 + exp(-up * 26.0) * 0.5) * mix(0.25, 1.0, side * side);
+    float near = max(dot(dir, uKey), 0.0);
+    return uVoid + uHorizon * ((exp(-up * 5.0) * 0.3 + exp(-up * 22.0) * 0.45) * mix(0.16, 1.0, side * side * side) + pow(near, 14.0) * 0.3 + pow(near, 90.0) * 0.4);
   }
 
   /** What is far away sinks into the dark. */
@@ -96,7 +107,17 @@ export const LIGHT = /* glsl */ `
   }
 
   vec3 lightOn(vec3 normal) {
-    return uFill * (0.55 + 0.45 * normal.y) + uKeyLight * max(dot(normal, uKey), 0.0);
+    // Each side of a cube has a light of its own, so that no two faces of a corner run together.
+    return uFill * (0.42 + 0.4 * normal.y + 0.2 * normal.x + 0.12 * normal.z) + uKeyLight * max(dot(normal, uKey), 0.0);
+  }
+
+  /** Pools of light around the lamps, on the street and up the walls. */
+  vec3 lampLight(vec3 world, vec3 normal) {
+    vec2 uv = (world.xz + normal.xz * 0.6 - uPlanRect.xy) * uPlanRect.zw;
+    if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec3(0.0);
+    float height = world.y - 1.4;
+    float pool = textureLod(uPlan, uv, 0.0).b * smoothstep(-1.2, 0.4, height) * exp(-max(height - 3.0, 0.0) * 0.45);
+    return ${ink('lamp')} * pool * pool * (normal.y < -0.5 ? 0.0 : 1.5);
   }
 
   /** The boat glows red from below and looks ahead with a white eye. */

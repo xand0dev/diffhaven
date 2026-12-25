@@ -11,11 +11,15 @@ export interface Exposure {
   /** Share of the light that spreads into the air around it. */
   readonly glow: number;
   readonly vignette: number;
+  /** From 0, light as it is, to 1: dark things darker and bright ones brighter, the way a print is made. */
+  readonly contrast: number;
   /** Colour of the deepest shadows, linear. */
   readonly shadows: readonly [number, number, number];
 }
 
 const LEVELS = 6;
+/** How much of the sharpness that leaves no halos is used. */
+const SHARP = '0.6';
 
 const SHRINK = /* glsl */ `
   uniform sampler2D uSource;
@@ -43,10 +47,14 @@ const SPREAD = /* glsl */ `
 
 const DEVELOP = /* glsl */ `
   uniform sampler2D uSource;
+  /** Size of the drawn picture, and how many of its pixels lie along one pixel of the canvas. */
+  uniform vec2 uSize;
+  uniform float uDense;
   uniform sampler2D uSpread;
   uniform float uGlow;
   uniform float uBrightness;
   uniform float uVignette;
+  uniform float uContrast;
   uniform float uSeconds;
   uniform vec3 uShadows;
   uniform float uAspect;
@@ -64,13 +72,61 @@ const DEVELOP = /* glsl */ `
     return mix(color, vec3(rolled), pale);
   }
 
+  /** Light between 0 and 1, so that one lamp does not outweigh everything around it. */
+  vec3 tame(vec3 color) { return color / (1.0 + max(color.r, max(color.g, color.b))); }
+  vec3 wild(vec3 color) { return color / max(1.0 - max(color.r, max(color.g, color.b)), 1e-3); }
+  vec3 at(vec2 uv) { return tame(max(texture2D(uSource, uv).rgb, 0.0)); }
+
+  /** Catmull and Rom's curve through sixteen pixels, read in five places. A browser would draw a straight line through four. */
+  vec3 enlarged() {
+    vec2 place = vUv * uSize;
+    vec2 middle = floor(place - 0.5) + 0.5;
+    vec2 f = place - middle;
+    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+    vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    vec2 w3 = f * f * (-0.5 + 0.5 * f);
+    vec2 w12 = 1.0 - w0 - w3;
+    vec2 near = (middle - 1.0) / uSize;
+    vec2 far = (middle + 2.0) / uSize;
+    vec2 mid = (middle + (w12 - w1) / w12) / uSize;
+    vec4 sum = vec4(at(mid), 1.0) * w12.x * w12.y;
+    sum += vec4(at(vec2(mid.x, near.y)), 1.0) * w12.x * w0.y + vec4(at(vec2(mid.x, far.y)), 1.0) * w12.x * w3.y;
+    sum += vec4(at(vec2(near.x, mid.y)), 1.0) * w0.x * w12.y + vec4(at(vec2(far.x, mid.y)), 1.0) * w3.x * w12.y;
+    return sum.rgb / sum.a;
+  }
+
+  /** The drawn picture at one pixel of the canvas, with its edges restored. After the sharpening of AMD FidelityFX Super Resolution 1. */
+  vec3 seen() {
+    vec2 texel = 1.0 / uSize;
+    vec2 reach = texel * max(1.0, uDense);
+    vec3 n = at(vUv + vec2(0.0, reach.y)), s = at(vUv - vec2(0.0, reach.y)), e = at(vUv + vec2(reach.x, 0.0)), w = at(vUv - vec2(reach.x, 0.0));
+    vec3 low = min(min(n, s), min(e, w)), high = max(max(n, s), max(e, w));
+    vec3 c;
+    if (uDense < 0.99) {
+      c = clamp(enlarged(), min(low, at(vUv)), max(high, at(vUv)));
+    } else if (uDense > 1.01) {
+      vec2 quarter = texel * uDense * 0.25;
+      c = 0.25 * (at(vUv + quarter) + at(vUv - quarter) + at(vUv + vec2(quarter.x, -quarter.y)) + at(vUv + vec2(-quarter.x, quarter.y)));
+    } else {
+      c = at(vUv);
+    }
+    vec3 room = max(-low / (4.0 * high + 1e-4), (1.0 - high) / (4.0 * low - 4.0));
+    float lobe = max(-0.1875, min(max(room.r, max(room.g, room.b)), 0.0)) * SHARP;
+    // A single bright or dark pixel is glitter, not an edge.
+    const vec3 LUMA = vec3(0.3, 0.6, 0.1);
+    float span = max(dot(max(high, c) - min(low, c), LUMA), 1e-4);
+    lobe *= 1.0 - 0.8 * clamp(abs(dot(0.25 * (n + s + e + w) - c, LUMA)) / span, 0.0, 1.0);
+    return wild(clamp((c + lobe * (n + s + e + w)) / (1.0 + 4.0 * lobe), 0.0, 1.0));
+  }
+
   void main() {
-    vec3 color = texture2D(uSource, vUv).rgb;
+    vec3 color = seen();
     if (uGlow > 0.0) color = mix(color, texture2D(uSpread, vUv).rgb, uGlow);
     vec2 off = (vUv - 0.5) * vec2(min(uAspect, 1.6), 1.0);
     color *= uBrightness * mix(1.0, smoothstep(1.15, 0.2, length(off)), uVignette);
     color = film(max(color, 0.0) + uShadows);
     vec3 encoded = mix(color * 12.92, 1.055 * pow(max(color, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, color));
+    encoded = mix(encoded, encoded * encoded * (3.0 - 2.0 * encoded), uContrast);
     float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy + fract(uSeconds) * 61.0, vec2(0.06711056, 0.00583715)))) - 0.5;
     gl_FragColor = vec4(encoded + grain * 0.014 * (1.0 - encoded), 1.0);
   }
@@ -87,9 +143,10 @@ export class Picture {
   private readonly shrink = new ScreenPass(SHRINK, { uSource: { value: null }, uTexel: { value: new Vector2() } });
   private readonly spread = new ScreenPass(SPREAD, { uSource: { value: null }, uBase: { value: null }, uTexel: { value: new Vector2() } });
   private readonly develop = new ScreenPass(DEVELOP, {
-    uSource: { value: null }, uSpread: { value: null }, uGlow: { value: 0 }, uBrightness: { value: 1 }, uVignette: { value: 0 },
+    uSize: { value: new Vector2(1, 1) }, uDense: { value: 1 },
+    uSource: { value: null }, uSpread: { value: null }, uGlow: { value: 0 }, uBrightness: { value: 1 }, uVignette: { value: 0 }, uContrast: { value: 0 },
     uSeconds: { value: 0 }, uShadows: { value: [0, 0, 0] }, uAspect: { value: 1 },
-  });
+  }, { SHARP });
 
   constructor(renderer: WebGLRenderer) {
     this.renderer = renderer;
@@ -103,7 +160,7 @@ export class Picture {
     return this.target;
   }
 
-  /** Sizes in device pixels. */
+  /** Sizes in drawn pixels. The canvas may have more or fewer of them. */
   resize(width: number, height: number, quality: Quality): void {
     this.release();
     this.glows = quality.glow;
@@ -131,9 +188,12 @@ export class Picture {
     set('uGlow', this.glows ? exposure.glow : 0);
     set('uBrightness', exposure.brightness);
     set('uVignette', exposure.vignette);
+    set('uContrast', exposure.contrast);
     set('uShadows', exposure.shadows);
     set('uSeconds', seconds);
     set('uAspect', target.width / target.height);
+    set('uDense', target.width / renderer.domElement.width);
+    (uniforms.uSize?.value as Vector2).set(target.width, target.height);
     this.develop.draw(renderer, null);
   }
 

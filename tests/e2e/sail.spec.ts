@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { back, expect, openDemo, panel, test } from './support.ts';
 
 const helm = (page: import('@playwright/test').Page) => page.getByRole('region', { name: 'Helm' });
@@ -92,4 +93,20 @@ test.describe('with reduced motion', () => {
     await helm(page).getByRole('button', { name: 'dispatch.ts' }).click();
     await expect(helm(page).getByRole('button', { name: 'Read dispatch.ts' })).toBeVisible();
   });
+});
+
+test('saves a photo of the ride without the interface', async ({ page }) => {
+  await page.goto('./?probe#/demo/v1?sail=1');
+  await expect(helm(page)).toBeVisible();
+  for (const take of [() => page.keyboard.press('p'), () => page.getByRole('button', { name: 'Save a photo' }).click()]) {
+    const [photo] = await Promise.all([page.waitForEvent('download'), take()]);
+    expect(photo.suggestedFilename()).toBe('diffhaven-demo-harbour-night.png');
+    const file = await readFile(await photo.path());
+    // Width and height stand in the first chunk of a PNG.
+    const [width, height] = [file.readUInt32BE(16), file.readUInt32BE(20)];
+    const { width: w, height: h } = page.viewportSize() ?? { width: 1, height: 1 };
+    expect(width).toBeGreaterThanOrEqual(w);
+    expect(width / height).toBeCloseTo(w / h, 1);
+    expect(file.length).toBeGreaterThan(50_000);
+  }
 });

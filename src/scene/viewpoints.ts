@@ -16,7 +16,7 @@ export function thresholdPose(parcel: Parcel): Pose {
 }
 
 /** Narrow screens see the same width of street, not a narrower one. */
-export const seenFov = (fov: number, aspect: number): number => (aspect < 1 ? Math.min(74, fov * (1 + (1 - aspect) * 0.55)) : fov);
+export const seenFov = (fov: number, aspect: number): number => (aspect < 1 ? Math.min(96, fov * (1 + (1 - aspect) * 0.55)) : fov);
 
 /** Shares of the half screen that the picture may fill: the head of the page needs more room than its foot. */
 const CITY_FRAME = { side: 0.9, top: 0.66, bottom: 0.82 };

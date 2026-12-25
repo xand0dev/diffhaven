@@ -181,6 +181,14 @@ export class Controller {
     this.stage?.setMood(mood);
   }
 
+  /** What the visitor sees, without the interface, as a file with a name that tells what it shows. */
+  async photograph(): Promise<{ readonly photo: Blob; readonly name: string } | null> {
+    const photo = (await this.stage?.photograph()) ?? null;
+    const { city, look, mood } = this.state;
+    const ref = city?.snapshot.ref;
+    return photo && { photo, name: `${['diffhaven', ref?.kind === 'github' ? ref.name : 'demo', look, mood].join('-')}.png` };
+  }
+
   /** The scene may have to fetch a look first. Until it is here nothing changes, and without a network nothing will. */
   async setLook(look: Look): Promise<void> {
     this.wanted = look;

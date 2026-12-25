@@ -53,6 +53,14 @@ export const TOOLS = /* glsl */ `
     return normalize(abs(area) * normal - slope);
   }
 
+  /**
+   * The same from a height that is known in three places: here, and \`step\` metres on along both axes of the pattern. Neighbouring pixels
+   * share one difference in blocks of two by two, which shows as steps along every joint; this does not.
+   */
+  vec3 embossed(vec3 normal, vec3 u, vec3 v, vec3 heights, float step1) {
+    return normalize(normal - (u * (heights.y - heights.x) + v * (heights.z - heights.x)) / step1);
+  }
+
   /** Dark joints between stones laid in running bond. Returns the depth of the joint and a number for the stone. */
   vec2 masonry(vec2 at, vec2 stone, float joint, float pixel) {
     vec2 grid = at / stone;

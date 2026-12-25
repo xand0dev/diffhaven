@@ -28,6 +28,22 @@ export function createVoid(shared: SharedUniforms): Layer {
       void main() {
         vec3 dir = normalize(vDir);
         vec3 color = emptiness(dir);
+        // The disc is a picture of squares. Its lower half has begun to fall apart.
+        vec3 right = normalize(vec3(-uKey.z, 0.0, uKey.x));
+        vec3 above = cross(right, uKey);
+        above *= sign(above.y);
+        float ahead = dot(dir, uKey);
+        if (ahead > 0.9) {
+          vec2 spot = vec2(dot(dir, right), dot(dir, above)) / ahead / 0.0155;
+          vec2 cell = floor(spot) + 0.5;
+          vec2 edge = 0.5 - abs(fract(spot) - 0.5);
+          float whole = step(length(cell), 7.6);
+          float loose = smoothstep(2.0, -7.0, cell.y);
+          float there = step(loose * 0.62, hash1(cell + 40.0));
+          float strayed = step(length(cell), 11.0) * step(cell.y, -3.0) * step(0.9, hash1(cell + 90.0));
+          float tile = smoothstep(0.03, 0.09, min(edge.x, edge.y));
+          color += uDisc * max(whole * there, strayed * 0.6) * tile * (0.72 + 0.28 * hash1(cell));
+        }
         // Columns of digits on the inside of a drum around the city.
         vec2 at = vec2(atan(dir.z, dir.x) / 6.2831853 * 150.0, dir.y / max(length(dir.xz), 0.05) * 30.0);
         float column = floor(at.x);

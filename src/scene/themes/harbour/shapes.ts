@@ -173,12 +173,12 @@ export function bicycle(): Mold {
   return mold;
 }
 
-/** A red ring on a white board, for whoever falls in. */
+/** A red ring on either side of a white board, for whoever falls in. */
 export function lifebuoy(): Mold {
   const mold = new Mold();
   bar(mold, [0, 0, 0], [0, 1.75, 0], 0.045, STUFF.metal, 6);
   mold.box([-0.4, 0.4], [0.9, 1.75], [0.05, 0.08], STUFF.paint);
-  hoop(mold, [0, 1.32, 0.13], 0.27, 0.06, STUFF.signal, 16);
+  for (const z of [0.13, 0]) hoop(mold, [0, 1.32, z], 0.27, 0.06, STUFF.signal, 16);
   return mold;
 }
 

@@ -23,6 +23,9 @@ test('three looks lead into each other, keep the place in the day and leave noth
     await expect(look(page)).toHaveAttribute('data-look', 'harbour');
     await expect(page.getByRole('button', { name: 'Weather: Sunrise. Change to Rain' })).toBeVisible();
     await settled(page);
+    // The new city may not have been drawn yet, and what has not been drawn does not count.
+    const { frames } = await probe(page);
+    await expect.poll(async () => (await probe(page)).frames, { timeout: 60_000 }).toBeGreaterThan(frames + 20);
     return (await probe(page)).geometries;
   };
   const once = await circle();

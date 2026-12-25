@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, ShaderMaterial } from 'three';
 import type { Bridge, CityLayout, Rect } from '../../../domain/types.ts';
-import { bridgeRise } from '../../../layout/clearance.ts';
+import { bridgeRise, haunch, PILLARS } from '../../../layout/clearance.ts';
 import { PIER_LENGTH, PIER_WIDTH, QUAY_Y } from '../../../layout/metrics.ts';
 import { layer, type Layer } from './layer.ts';
 import { ink } from './palette.ts';
@@ -128,6 +128,26 @@ export function createGround(layout: CityLayout, shared: SharedUniforms): Layer 
       varying vec3 vNormalW;
       varying float vKind;
 
+      /** A net of light such as moving water throws. Two noises cross each other, and where they are equal there is a line. */
+      float ripples(vec2 at) {
+        vec2 drift = vec2(uTime * 0.16, uTime * 0.11);
+        float wide = abs(noise2(at * 1.15 + drift) - noise2(at * 1.15 - drift.yx + 5.0));
+        float fine = abs(noise2(at * 2.3 - drift * 1.4 + 11.0) - noise2(at * 2.3 + drift.yx * 1.3 + 3.0));
+        return pow(1.0 - min(wide * 2.6, 1.0), 3.0) * 0.65 + pow(1.0 - min(fine * 2.6, 1.0), 3.0) * 0.35;
+      }
+
+      /** Stone and joint of a wall, and how rough its face is. */
+      vec3 ashlar(vec2 at, float pixel) {
+        vec2 block = masonry(at + vec2(0.0, 0.08), vec2(1.24, 0.46), 0.022, pixel);
+        // Three grids at odd angles to each other and to the wall: a single one would show as a chequered cloth.
+        vec2 a = mat2(0.8, 0.6, -0.6, 0.8) * at + block.y * 30.0;
+        vec2 b = mat2(0.28, 0.96, -0.96, 0.28) * at;
+        float fine = noise2(mat2(0.6, 0.8, -0.8, 0.6) * at * 31.0) - 0.5;
+        return vec3(block, noise2(a * 5.0) * 0.55 + noise2(b * 12.0) * 0.3 + 0.075 + fine * 0.15 * smoothstep(0.02, 0.006, pixel));
+      }
+      float ashlarHeight(vec3 wall) { return -0.035 * wall.x + wall.z * 0.022; }
+      float flagHeight(vec2 at, float joint) { return -0.012 * joint + noise2(at * 6.0) * 0.004; }
+
       void main() {
         vec3 normal = normalize(vNormalW);
         vec3 dir = normalize(vWorld - cameraPosition);
@@ -157,7 +177,13 @@ export function createGround(layout: CityLayout, shared: SharedUniforms): Layer 
         } else if (kind == 1) {
           float pixel = length(fwidth(vWorld)) * 0.5;
           vec2 flag = abs(normal.y) > 0.5 ? masonry(vWorld.xz, vec2(1.15, 0.78), 0.016, pixel) : vec2(0.0, 0.5);
-          vec3 relief = embossed(normal, vWorld, -0.012 * flag.x + noise2(vWorld.xz * 6.0) * 0.004 * fade);
+          vec3 relief = normal;
+          if (abs(normal.y) > 0.5 && fade > 0.05) {
+            vec2 at = vWorld.xz;
+            float far = max(pixel, 0.004);
+            vec2 joints = vec2(masonry(at + vec2(far, 0.0), vec2(1.15, 0.78), 0.016, pixel).x, masonry(at + vec2(0.0, far), vec2(1.15, 0.78), 0.016, pixel).x);
+            relief = embossed(normal, vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), fade * vec3(flagHeight(at, flag.x), flagHeight(at + vec2(far, 0.0), joints.x), flagHeight(at + vec2(0.0, far), joints.y)), far);
+          }
           vec3 lit = domeLight(relief) + streetLight(vWorld) + boatLight(vWorld, relief);
           float worn = 0.86 + 0.28 * noise2(vWorld.xz * 0.5);
           color = ${ink('concreteDark')} * 0.66 * lit * worn * mix(0.82, 1.16, flag.y) * (1.0 - 0.45 * flag.x);
@@ -169,18 +195,29 @@ export function createGround(layout: CityLayout, shared: SharedUniforms): Layer 
         } else if (kind == 2) {
           // Ashlar, dressed by hand: rough faces, tight joints, weed up to the last tide.
           float pixel = length(fwidth(vWorld)) * 0.6;
-          vec2 at = vec2(dot(vWorld.xz, vec2(-normal.z, normal.x)), vWorld.y);
-          if (abs(normal.y) > 0.5) at = vWorld.xz;
-          vec2 block = masonry(at + vec2(0.0, 0.08), vec2(1.24, 0.46), 0.022, pixel);
-          float rough = noise2(at * 5.0 + block.y * 30.0) * 0.6 + noise2(at * 17.0) * 0.4;
-          vec3 relief = embossed(normal, vWorld, (-0.035 * block.x + rough * 0.022) * smoothstep(0.12, 0.02, pixel));
+          bool lying = abs(normal.y) > 0.5;
+          vec2 at = lying ? vWorld.xz : vec2(dot(vWorld.xz, vec2(-normal.z, normal.x)), vWorld.y);
+          vec3 wall = ashlar(at, pixel);
+          vec2 block = wall.xy;
+          float rough = wall.z;
+          vec3 relief = normal;
+          float felt = smoothstep(0.12, 0.02, pixel);
+          if (felt > 0.0) {
+            float far = max(pixel, 0.004);
+            vec3 heights = vec3(ashlarHeight(wall), ashlarHeight(ashlar(at + vec2(far, 0.0), pixel)), ashlarHeight(ashlar(at + vec2(0.0, far), pixel)));
+            relief = embossed(normal, lying ? vec3(1.0, 0.0, 0.0) : vec3(-normal.z, 0.0, normal.x), lying ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0), heights * felt, far);
+          }
           vec3 lit = domeLight(relief) + streetLight(vWorld) + boatLight(vWorld, relief);
           vec3 stone = mix(${ink('concreteDark')}, ${ink('concrete')}, 0.12 + 0.5 * block.y) * (0.72 + 0.36 * rough);
           float wash = vWorld.y + noise2(at * 1.3) * 0.3 + noise2(at * 7.0) * 0.12;
           vec3 weed = mix(vec3(0.012, 0.03, 0.022), vec3(0.04, 0.075, 0.03), noise2(at * vec2(16.0, 3.0)));
           float tide = smoothstep(0.42, 0.78, wash);
           stone = mix(weed, stone * mix(0.5, 1.0, smoothstep(0.7, 1.35, wash)), tide) * (1.0 - 0.62 * block.x);
-          color = stone * lit;
+          // The water throws lamps and moonlight back at the walls, and most of all into the vault of an arch.
+          float vault = smoothstep(-0.4, -0.8, normal.y);
+          float thrown = mix(exp(-max(vWorld.y, 0.0) * 1.5) * 0.5, 1.0, vault);
+          vec3 back = (${ink('amber')} * 0.12 * uLamps + uLight * 0.3 + vec3(0.02, 0.07, 0.075)) * (0.16 + 1.5 * ripples(at)) * thrown;
+          color = stone * (lit + back * step(normal.y, 0.5) + boatLight(vWorld, normal) * vault * 0.6);
           // The lower courses never dry.
           float grazing = pow(1.0 - abs(dot(dir, relief)), 3.0);
           color += skyColor(reflect(dir, relief)) * (1.0 - smoothstep(0.5, 1.3, wash)) * (0.05 + 0.4 * grazing);
@@ -228,15 +265,6 @@ function quayEdge(surface: Ground, rect: Rect): void {
 }
 
 const SEGMENTS = 30;
-/** Shares of a bridge at which its pillars stand. */
-export const PILLARS = [0.33, 0.67] as const;
-
-/** How far the masonry of an arch hangs below the deck: deep over a pillar, slender in the middle of a span. */
-const haunch = (t: number): number => {
-  const near = Math.min(...PILLARS.map((pillar) => Math.abs(t - pillar)));
-  return 0.42 + 1.15 * Math.max(0, 1 - near / 0.12) ** 2;
-};
-
 function addBridge(surface: Ground, { a, b, axis, width }: Bridge): void {
   const half = width / 2;
   const flip = axis === 'z';

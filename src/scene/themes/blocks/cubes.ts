@@ -175,7 +175,7 @@ const FRAGMENT = /* glsl */ `
     float pixel = length(fwidth(vLocal)) * 0.6;
     Steel steel = steelOf(vLocal, vSize, vFace, vNormalW, vLook.x, vChance, pixel);
     vec3 view = normalize(vWorld - cameraPosition);
-    vec3 light = lightOn(steel.normal) + boatLight(vWorld, steel.normal);
+    vec3 light = lightOn(steel.normal) + lampLight(vWorld, vNormalW) + boatLight(vWorld, steel.normal);
     vec3 color = steel.color * light;
     // The polish on the bevel catches the key light.
     vec3 half1 = normalize(uKey - view);
@@ -195,7 +195,15 @@ const FRAGMENT = /* glsl */ `
       color += ${ink('silver')} * cut * 0.5 * smoothstep(face1 * 0.12, face1 * 0.02, pixel);
     }
 
-    vec3 glow = ${ink('red')} * vLook.y * 2.2 * (1.0 - 0.75 * steel.gap) + ${ink('lamp')} * vLook.z * 2.0;
+    // Somebody left the light on: a few cubes of a building are lamps behind frosted glass.
+    if (vDoor.x < 90.0 && vChance > 0.7 && vChance < 0.8 && vFace.y == 0.0 && vLook.y < 0.01 && vWorld.y > 5.0) {
+      vec2 at = (vFace.x != 0.0 ? vLocal.zy / vSize.zy : vLocal.xy / vSize.xy);
+      float pane = smoothstep(0.36, 0.33 - pixel * 0.3, abs(at.x)) * smoothstep(0.36, 0.33 - pixel * 0.3, abs(at.y));
+      float blind = 0.55 + 0.45 * step(0.35, fract(at.y * 7.0));
+      color += ${ink('lamp')} * pane * mix(blind, 0.8, smoothstep(0.02, 0.08, pixel)) * (0.14 + 0.5 * fract(vChance * 137.0)) * (1.0 - vQuiet);
+    }
+
+    vec3 glow = ${ink('red')} * vLook.y * 2.2 * (1.0 - 0.75 * steel.gap) + ${ink('lamp')} * vLook.z * 1.5 * (0.72 + 0.28 * smoothstep(0.5, 0.2, max(abs(vLocal.x / vSize.x), abs(vLocal.z / vSize.z))));
 
     // The seam: one red line up the wall. Open, it is a red room with the source already set in lines.
     if (vDoor.w > 0.001 && vDoor.y < 2.4 && vFace.y == 0.0) {

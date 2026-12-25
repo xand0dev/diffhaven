@@ -134,6 +134,12 @@ export const CAUSTICS = /* glsl */ `
     vec2 at = abs(normal.y) > 0.5 ? world.xz : vec2(dot(world.xz, vec2(-normal.z, normal.x)), world.y * 0.62);
     vec2 sway = vec2(sin(uTime * 0.7 + at.y * 2.0), cos(uTime * 0.55 + at.x * 0.9)) * 0.12;
     float net = causticAt(at * 1.25 + sway, 1.6);
+    if (normal.y < -0.5) {
+      // Into the vault of an arch the light comes from both sides, where the sun reaches the water.
+      vec3 away = vec3(uKey.x, 0.0, uKey.z) * 4.5;
+      float in1 = max(sunlit(vec3(world.x, 0.05, world.z) + away, vec3(0.0, 1.0, 0.0)), sunlit(vec3(world.x, 0.05, world.z) - away, vec3(0.0, 1.0, 0.0)));
+      return (0.05 + max(net - 0.6, 0.0) * 0.34) * mix(0.35, 1.0, in1);
+    }
     vec3 water = vec3(world.x + normal.x * 1.4, 0.05, world.z + normal.z * 1.4);
     float lit = sunlit(water, vec3(0.0, 1.0, 0.0));
     return max(net - 0.55, 0.0) * facing * exp(-max(world.y, 0.0) * 0.75) * lit * 0.34;

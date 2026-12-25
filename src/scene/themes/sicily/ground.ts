@@ -61,6 +61,30 @@ const FRAGMENT = /* glsl */ `
 
   float layers(vec2 p) { return noise2(p) * 0.55 + noise2(p * 2.13 + 7.3) * 0.28 + noise2(p * 4.37 - 3.1) * 0.17; }
 
+  struct Slab { vec2 stone; float worn; float grit; float height; };
+  /** Slabs that generations have walked smooth. */
+  Slab slabAt(vec2 at, vec2 size, vec2 wide, float pixel) {
+    Slab slab;
+    vec2 wobble = vec2(noise2(at * 1.7), noise2(at * 1.7 + 9.0)) * 0.03;
+    slab.stone = masonry(at + wobble, size, 0.02, wide);
+    slab.worn = layers(at * 0.9);
+    slab.grit = noise2(at * 26.0) * smoothstep(0.02, 0.004, pixel);
+    slab.height = -0.014 * slab.stone.x + (slab.stone.y - 0.5) * 0.006 * (1.0 - slab.stone.x) + slab.worn * 0.004 + slab.grit * 0.0012;
+    return slab;
+  }
+
+  struct Block { vec2 stone; float rough; float pits; float height; };
+  /** Tufa, sawn by hand and eaten by salt. */
+  Block blockAt(vec2 at, float pixel) {
+    Block block;
+    vec2 wobble = vec2(noise2(at * 1.1), noise2(at * 1.1 + 5.0)) * 0.07;
+    block.stone = masonry(at + wobble + vec2(0.0, 0.08), vec2(1.18, 0.47), 0.03, pixel);
+    block.rough = layers(at * 4.2 + block.stone.y * 30.0);
+    block.pits = smoothstep(0.7, 0.92, noise2(at * vec2(17.0, 23.0) + noise2(at * 5.0) * 3.0)) * smoothstep(0.03, 0.008, pixel);
+    block.height = (-0.045 * block.stone.x + (block.rough * 0.03 - block.pits * 0.012) * (1.0 - block.stone.x)) * smoothstep(0.2, 0.03, pixel);
+    return block;
+  }
+
   void main() {
     vec3 normal = normalize(vNormalW);
     vec3 dir = normalize(vWorld - cameraPosition);
@@ -71,35 +95,46 @@ const FRAGMENT = /* glsl */ `
     float gloss = 0.0;
     bool flat1 = abs(normal.y) > 0.5;
     float broad = layers(vWorld.xz * 0.12);
+    // Axes of the pattern on this surface, and the distance over which its slope is measured.
+    vec3 u = flat1 ? vec3(1.0, 0.0, 0.0) : vec3(-normal.z, 0.0, normal.x);
+    vec3 v = flat1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+    float far = max(pixel, 0.004);
+    vec3 relief = normal;
+    bool cut = false;
 
     if (kind == ${GROUND.asphalt} || kind == ${GROUND.paving}) {
-      // Slabs that generations have walked smooth. The middle of a stone shines, the joints hold sand and here and there a tuft.
+      // The middle of a stone shines, the joints hold sand and here and there a tuft.
       bool street = kind == ${GROUND.asphalt};
       vec2 size = street ? vec2(0.96, 0.52) : vec2(0.62, 0.44);
-      vec2 at = flat1 ? vWorld.xz : vec2(vWorld.x + vWorld.z, vWorld.y);
-      vec2 wobble = vec2(noise2(at * 1.7), noise2(at * 1.7 + 9.0)) * 0.03;
-      vec2 slab = masonry(at + wobble, size, 0.02, flat1 ? fwidth(vWorld.xz) * 0.75 : vec2(pixel));
+      vec2 at = flat1 ? vWorld.xz : vec2(dot(vWorld.xz, u.xz), vWorld.y);
+      vec2 wide = flat1 ? fwidth(vWorld.xz) * 0.75 : vec2(pixel);
+      Slab here = slabAt(at, size, wide, pixel);
+      vec2 slab = here.stone;
       float stone = slab.y;
+      float worn = here.worn;
+      float grit = here.grit;
       vec3 pale = mix(${ink('paving')}, ${ink('limestone')}, 0.1 + 0.5 * hash1(vec2(stone, 3.0)));
       color = pale * mix(0.8, 0.96, stone) * (street ? 1.0 : 0.9);
       color *= 0.82 + 0.3 * broad;
-      float worn = layers(vWorld.xz * 0.9);
       color *= 0.93 + 0.14 * worn;
-      float grit = noise2(vWorld.xz * 26.0) * smoothstep(0.02, 0.004, pixel);
       color *= 0.96 + 0.08 * grit;
       float moss = smoothstep(0.62, 0.8, layers(vWorld.xz * 0.35 + 4.0)) * step(0.5, normal.y);
       vec3 joint = mix(vec3(0.3, 0.235, 0.15), vec3(0.13, 0.18, 0.05), moss);
       color = mix(color, joint, slab.x * 0.72);
       color = mix(color, color * vec3(0.72, 0.76, 0.6), moss * 0.25);
-      height = -0.014 * slab.x + (stone - 0.5) * 0.006 * (1.0 - slab.x) + worn * 0.004 + grit * 0.0012;
+      cut = true;
+      float felt = smoothstep(0.16, 0.02, pixel);
+      if (felt > 0.0) relief = embossed(normal, u, v, felt * vec3(here.height, slabAt(at + vec2(far, 0.0), size, wide, pixel).height, slabAt(at + vec2(0.0, far), size, wide, pixel).height), far);
       gloss = (0.05 + 0.1 * stone) * (1.0 - slab.x) * (street ? 1.0 : 0.5);
     } else if (kind == ${GROUND.quay}) {
-      vec2 at = flat1 ? vWorld.xz : vec2(dot(vWorld.xz, vec2(-normal.z, normal.x)), vWorld.y);
-      vec2 wobble = vec2(noise2(at * 1.1), noise2(at * 1.1 + 5.0)) * 0.07;
-      vec2 block = masonry(at + wobble + vec2(0.0, 0.08), vec2(1.18, 0.47), 0.03, pixel);
-      float rough = layers(at * 4.2 + block.y * 30.0);
-      float pits = smoothstep(0.7, 0.92, noise2(at * vec2(17.0, 23.0) + noise2(at * 5.0) * 3.0)) * smoothstep(0.03, 0.008, pixel);
-      height = (-0.045 * block.x + (rough * 0.03 - pits * 0.012) * (1.0 - block.x)) * smoothstep(0.2, 0.03, pixel);
+      vec2 at = flat1 ? vWorld.xz : vec2(dot(vWorld.xz, u.xz), vWorld.y);
+      Block here = blockAt(at, pixel);
+      vec2 block = here.stone;
+      float rough = here.rough;
+      float pits = here.pits;
+      cut = true;
+      float felt = smoothstep(0.16, 0.02, pixel);
+      if (felt > 0.0) relief = embossed(normal, u, v, felt * vec3(here.height, blockAt(at + vec2(far, 0.0), pixel).height, blockAt(at + vec2(0.0, far), pixel).height), far);
       color = mix(${ink('sandstone')}, ${ink('limestone')}, 0.35 + 0.6 * block.y) * (0.66 + 0.4 * rough) * (1.0 - 0.6 * block.x) * (1.0 - 0.28 * pits);
       color *= 0.9 + 0.3 * layers(at * 0.3);
       // The sea has drawn its own line: dark and wet below, a band of salt above.
@@ -141,10 +176,10 @@ const FRAGMENT = /* glsl */ `
       height = layers(at * 6.0) * 0.012;
     }
 
-    vec3 relief = embossed(normal, vWorld, height * smoothstep(0.16, 0.02, pixel));
+    if (!cut) relief = embossed(normal, vWorld, height * smoothstep(0.16, 0.02, pixel));
     vec3 light = lightAt(vWorld, relief);
     // Shallow water throws a net of light up at the walls of the quay.
-    if (kind == ${GROUND.quay} && abs(normal.y) < 0.5) light += uLight * thrownLight(vWorld, normal);
+    if (kind == ${GROUND.quay} && normal.y < 0.5) light += uLight * thrownLight(vWorld, normal);
     float wet = uRain * step(0.5, normal.y);
     color *= 1.0 - 0.38 * wet;
     color *= light;

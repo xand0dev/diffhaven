@@ -102,13 +102,13 @@ export const boatFragment = ({ air, depths, thrown, lamps, coat, scarf, cap, boo
   varying float vOpen;
   flat varying int vPart;
 
-  /** Mahogany: long fibres, dark pores, and a ribbon figure that turns with the light. \`p\` is across and along, in metres. */
-  vec3 mahogany(vec2 p, float board, float turnOfLight) {
+  /** Mahogany: long fibres, dark pores, and a ribbon figure that turns with the light. \`p\` is across and along, in metres; what is finer than a pixel is left out. */
+  vec3 mahogany(vec2 p, float board, float turnOfLight, float pixel) {
     p.y += board * 7.3;
     float warp = noise2(p * vec2(3.0, 0.9)) * 0.06;
-    float fibre = noise2(vec2((p.x + warp) * 95.0, p.y * 2.6));
-    float bands = noise2(vec2((p.x + warp * 2.0) * 24.0, p.y * 0.8 + 3.0));
-    float pores = smoothstep(0.66, 0.9, noise2(vec2(p.x * 230.0, p.y * 11.0)));
+    float fibre = mix(0.5, noise2(vec2((p.x + warp) * 95.0, p.y * 2.6)), smoothstep(0.012, 0.004, pixel));
+    float bands = mix(0.5, noise2(vec2((p.x + warp * 2.0) * 24.0, p.y * 0.8 + 3.0)), smoothstep(0.045, 0.015, pixel));
+    float pores = mix(0.1, smoothstep(0.66, 0.9, noise2(vec2(p.x * 230.0, p.y * 11.0))), smoothstep(0.005, 0.0016, pixel));
     float ribbon = sin((p.y * 9.0 + noise2(p * vec2(9.0, 2.0)) * 5.0) + turnOfLight * 5.0) * 0.5 + 0.5;
     vec3 wood = mix(vec3(0.105, 0.024, 0.009), vec3(0.34, 0.098, 0.032), fibre * 0.45 + bands * 0.55);
     wood = mix(wood, vec3(0.5, 0.17, 0.055), ribbon * bands * 0.38);
@@ -136,7 +136,7 @@ export const boatFragment = ({ air, depths, thrown, lamps, coat, scarf, cap, boo
       // Planks run along the side, so narrow that the seam is only felt.
       float t = vPlace.y * 8.0;
       float seam = smoothstep(0.0, 0.05 + pixel * 6.0, 0.5 - abs(fract(t) - 0.5));
-      color = mahogany(vec2(vLocal.y * 0.9, vLocal.z), hash1(vec2(floor(t), 3.0)), turned) * mix(0.72, 1.0, seam);
+      color = mahogany(vec2(vLocal.y * 0.9, vLocal.z), hash1(vec2(floor(t), 3.0)), turned, pixel) * mix(0.72, 1.0, seam);
       coat = 1.0;
       // Boot stripe above the water, as wide on the flare of the bow as on the upright sides.
       float line = vLocal.y - 0.045 - 0.05 * smoothstep(1.0, 4.0, vLocal.z);
@@ -145,7 +145,7 @@ export const boatFragment = ({ air, depths, thrown, lamps, coat, scarf, cap, boo
     } else if (${is('transom')}) {
       float board = floor(vPlace.y * 7.0);
       float seam = smoothstep(0.0, 0.04 + pixel * 7.0, 0.5 - abs(fract(vPlace.y * 7.0) - 0.5));
-      color = mahogany(vec2(vPlace.y, vPlace.x * 0.8), hash1(vec2(board, 9.0)), turned) * mix(0.72, 1.0, seam);
+      color = mahogany(vec2(vPlace.y, vPlace.x * 0.8), hash1(vec2(board, 9.0)), turned, pixel) * mix(0.72, 1.0, seam);
       coat = 1.0;
       color = mix(color, ${ink('paper')} * 0.72, smoothstep(pixel, -pixel, abs(vPlace.y - 0.09) - 0.03));
       color = mix(color, vec3(0.012, 0.032, 0.036), smoothstep(pixel, -pixel, vPlace.y - 0.045));
@@ -163,12 +163,12 @@ export const boatFragment = ({ air, depths, thrown, lamps, coat, scarf, cap, boo
       float cut = smoothstep(pixel * 0.6, -pixel * 0.6, abs(edge) - 0.0035);
       float seam = smoothstep(pixel * 0.6, -pixel * 0.6, min(fract(across), 1.0 - fract(across)) * BOARD - 0.0028) * step(0.0, edge) * step(0.6, across);
       float board = edge < 0.0 ? 0.35 : hash1(vec2(floor(across), 1.0));
-      color = mahogany(edge < 0.0 ? vec2(vPlace.y, vLocal.z) : vec2(abs(vPlace.x), vLocal.z), board, turned) * (edge < 0.0 ? 0.72 : 1.0);
+      color = mahogany(edge < 0.0 ? vec2(vPlace.y, vLocal.z) : vec2(abs(vPlace.x), vLocal.z), board, turned, pixel) * (edge < 0.0 ? 0.72 : 1.0);
       float pale = max(seam, cut) * clamp(0.006 / max(pixel, 0.006), 0.35, 1.0);
       color = mix(color, vec3(0.62, 0.55, 0.42), pale);
       coat = 1.0;
     } else if (${is('trim')}) {
-      color = mahogany(vec2(vLocal.y + vLocal.z * 0.6, vLocal.x), 0.3, turned) * 0.75;
+      color = mahogany(vec2(vLocal.y + vLocal.z * 0.6, vLocal.x), 0.3, turned, pixel) * 0.75;
       coat = 1.0;
     } else if (${is('bottom')}) {
       color = vec3(0.012, 0.032, 0.036);
@@ -254,6 +254,9 @@ export const boatFragment = ({ air, depths, thrown, lamps, coat, scarf, cap, boo
     vec3 tint = mix(vec3(1.0), vec3(0.9, 0.92, 0.94), metal);
     if (${is('transom')}) tint = mix(vec3(1.0), vec3(0.95, 0.66, 0.3), metal);
     float sheen = mix(coat * (0.045 + 0.955 * pow(1.0 - facing, 5.0)), 0.88 + 0.12 * pow(1.0 - facing, 5.0), metal);
+    // A thin tube turns through half the world within a pixel or two: it shows the average of what it mirrors, not a row of sparks.
+    float spread = length(fwidth(bounce));
+    blur = max(blur, log2(1.0 + spread * 70.0));
     vec3 mirror = aroundAt(bounce, blur + log2(1.0 + pixel * 6.0));
     // Lamps close by are not in the picture of the surroundings.
     float spark = pow(max(dot(bounce, normalize(toLamp)), 0.0), mix(420.0, 24.0, clamp(blur / 4.0, 0.0, 1.0)));

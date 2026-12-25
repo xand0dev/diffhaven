@@ -1,29 +1,77 @@
 import { describe, expect, it } from 'vitest';
-import { QualityGovernor } from '../../src/scene/quality.ts';
+import { drawnRatio, LADDER, QualityGovernor } from '../../src/scene/quality.ts';
 
-const run = (governor: QualityGovernor, frame: number, seconds: number) => {
-  for (let t = 0; t < seconds; t += frame) governor.sample(frame);
-  return governor.quality.tier;
+/** Feeds frames of a length that may depend on the picture, and counts the changes. */
+const run = (governor: QualityGovernor, seconds: number, frame: number | ((governor: QualityGovernor) => number)) => {
+  let changes = 0;
+  for (let t = 0; t < seconds; ) {
+    const delta = typeof frame === 'number' ? frame : frame(governor);
+    if (governor.sample(delta)) changes++;
+    t += delta;
+  }
+  return changes;
 };
+/** A graphics card that needs `full` seconds for the best picture, on a screen of 60 pictures a second. */
+const card = (full: number) => (governor: QualityGovernor) => Math.max(1 / 60, 0.003 + (full - 0.003) * governor.scale ** 2);
 
 describe('QualityGovernor', () => {
   it('keeps the best picture while frames are smooth, and forgives a stall', () => {
     const governor = new QualityGovernor(false);
-    expect(run(governor, 1 / 60, 10)).toBe(3);
+    expect(run(governor, 10, 1 / 60)).toBe(0);
     governor.sample(0.9);
-    expect(run(governor, 1 / 60, 2)).toBe(3);
+    expect(run(governor, 2, 1 / 60)).toBe(0);
+    expect([governor.quality.tier, governor.scale]).toEqual([3, 1]);
   });
 
-  it('gives up reflections soon on a very slow machine', () => {
-    expect(run(new QualityGovernor(false), 0.4, 10)).toBe(0);
-  });
-
-  it('recovers slowly and does not oscillate', () => {
+  it('gives up pixels before anything else, and only as many as it must', () => {
     const governor = new QualityGovernor(false);
-    run(governor, 1 / 30, 2);
-    const low = governor.quality.tier;
-    expect(low).toBeLessThan(3);
-    expect(run(governor, 1 / 60, 10)).toBe(low);
-    expect(run(governor, 1 / 60, 60)).toBeGreaterThan(low);
+    run(governor, 8, card(0.024));
+    expect(governor.quality.tier).toBe(3);
+    expect(governor.scale).toBeGreaterThan(0.7);
+    expect(card(0.024)(governor)).toBeLessThan(1 / 54);
+  });
+
+  it('is smooth again within four seconds on a machine three times too slow', () => {
+    const governor = new QualityGovernor(false);
+    run(governor, 4, card(0.05));
+    expect(card(0.05)(governor)).toBeLessThan(1 / 54);
+  });
+
+  it('tries something better less and less often when it does not work out', () => {
+    const governor = new QualityGovernor(false);
+    run(governor, 60, card(0.024));
+    expect(run(governor, 60, card(0.024))).toBeLessThanOrEqual(4);
+  });
+
+  it('comes back to the best picture when the machine is free again', () => {
+    const governor = new QualityGovernor(false);
+    run(governor, 6, card(0.05));
+    expect(governor.scale).toBeLessThan(0.8);
+    run(governor, 90, 1 / 60);
+    expect([governor.quality.tier, governor.scale]).toEqual([3, 1]);
+  });
+
+  it('does not spoil the picture for a browser that holds back to save the battery', () => {
+    const governor = new QualityGovernor(false);
+    run(governor, 20, 1 / 30);
+    expect([governor.quality.tier, governor.scale]).toEqual([3, 1]);
+    expect(run(governor, 60, 1 / 30)).toBe(0);
+  });
+
+  it('begins at the bottom where the processor draws', () => {
+    expect(new QualityGovernor(false, true).quality.tier).toBe(0);
+  });
+});
+
+describe('the picture', () => {
+  it('never has another number of samples on a graphics card: that would stop it for a second', () => {
+    expect(new Set(LADDER.filter(({ tier }) => tier > 0).map(({ samples }) => samples)).size).toBe(1);
+  });
+
+  it('is drawn finer than a screen with large pixels, and not finer than can be seen on a large one', () => {
+    expect(drawnRatio(1920, 970, 1, 1)).toBe(1.5);
+    expect(drawnRatio(1440, 900, 2, 1)).toBe(2);
+    expect(2560 * 1300 * drawnRatio(2560, 1300, 2, 1) ** 2).toBeLessThan(5.5e6);
+    expect(drawnRatio(1440, 900, 2, 0.5)).toBe(1);
   });
 });
