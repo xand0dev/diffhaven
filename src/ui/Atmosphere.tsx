@@ -32,7 +32,7 @@ export function Atmosphere() {
       {(Object.keys(LOOKS) as Look[]).filter((name) => name !== look).map((name) => {
         const [short, long, shape] = LOOKS[name];
         return (
-          <button key={name} type="button" className="icon icon--rebuild" title={short} aria-label={long} onClick={() => controller.setLook(name)}>
+          <button key={name} type="button" className="icon icon--rebuild" title={short} aria-label={long} onClick={() => void controller.setLook(name)}>
             <svg viewBox="0 0 18 18" aria-hidden="true"><path d={shape} /></svg>
           </button>
         );

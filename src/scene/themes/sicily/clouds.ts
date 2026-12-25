@@ -226,9 +226,9 @@ const PAINT = /* glsl */ `
     return sqrt(b * b + height * (2.0 * GLOBE + height)) - b;
   }
 
-  /** How much of the ground lies under clouds here. */
+  /** How much of the ground lies under clouds here. The field is laid so that the first view has blue behind its title and a cumulus over the town. */
   float covered(vec2 place) {
-    float wide = noise2(place / 5600.0 + 3.7) * 0.6 + noise2(place / 2300.0 + 11.0) * 0.4;
+    float wide = noise2(place / 5600.0 + 6.1) * 0.6 + noise2(place / 2300.0 + 23.0) * 0.4;
     return clamp((wide - (1.0 - uClouds)) / max(uClouds, 0.05) * 1.7, 0.0, 1.0);
   }
 

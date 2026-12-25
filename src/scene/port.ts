@@ -77,6 +77,8 @@ export interface Stage {
   /** Ends the voyage at the pier without the way there. */
   hurry(): void;
   setMood(mood: Mood): void;
+  /** Fetches a look that does not travel with the scene. Rejects when it cannot be had. */
+  bringLook(look: string): Promise<void>;
   /** Rebuilds the whole city in another look at one of its hours, from the boat or from where the visitor stands. */
   setLook(look: string, mood: Mood): void;
   pose(): Pose;

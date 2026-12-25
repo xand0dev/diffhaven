@@ -15,9 +15,11 @@ import { Look } from './look.ts';
 import { Picture } from './picture.ts';
 import type { Emphasis, Stage, StageEvents, VoyageReport } from './port.ts';
 import { CROWD, QualityGovernor } from './quality.ts';
-import { themeNamed } from './themes/index.ts';
+import { bringTheme, themeNamed } from './themes/index.ts';
 import type { BoatView, CourseState, Mood, SelectionState } from './themes/types.ts';
 import { answerPose, cityPose, invitationPose, landingAnchor, landingPose, routePose, thresholdPose } from './viewpoints.ts';
+
+export { bringTheme };
 
 interface City {
   readonly layout: CityLayout;
@@ -462,6 +464,8 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
       mood = next;
       city?.theme.setMood(next, still);
     },
+
+    bringLook: bringTheme,
 
     setLook(next, hour) {
       look = next;

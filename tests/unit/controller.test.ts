@@ -66,6 +66,7 @@ class FakeStage implements Stage {
   hurry = () => undefined;
   setMood = () => undefined;
   looks: string[] = [];
+  bringLook: Stage['bringLook'] = () => Promise.resolve();
   setLook = (look: string, mood: string) => void this.looks.push(`${look} ${mood}`);
   emphasis: Emphasis | null = null;
   setEmphasis = (emphasis: Emphasis | null) => void (this.emphasis = emphasis);
@@ -367,7 +368,7 @@ describe('Controller', () => {
     await settle();
     const { file, panel } = app.store.get();
     const { hash } = visits.current();
-    app.setLook('blocks');
+    await app.setLook('blocks');
     expect(stage.looks).toEqual(['blocks night']);
     expect(app.store.get()).toMatchObject({ look: 'blocks', file, panel });
     expect(visits.current().hash).toBe(hash);
@@ -378,13 +379,35 @@ describe('Controller', () => {
     const app = open();
     await settle();
     app.setMood('rain');
-    app.setLook('sicily');
+    await app.setLook('sicily');
     expect(app.store.get()).toMatchObject({ look: 'sicily', mood: 'shower' });
     app.setMood('sunset');
-    app.setLook('harbour');
+    await app.setLook('harbour');
     expect(app.store.get()).toMatchObject({ look: 'harbour', mood: 'dawn' });
-    app.setLook('blocks');
+    await app.setLook('blocks');
     expect(stage.looks).toEqual(['sicily shower', 'harbour dawn', 'blocks dawn']);
+  });
+
+  it('changes nothing until a look has been fetched, and then only to the one that was asked for last', async () => {
+    const app = open();
+    await settle();
+    const roads: ((problem?: Error) => void)[] = [];
+    stage.bringLook = (look) =>
+      new Promise((resolve, reject) => {
+        if (look === 'sicily') roads.push((problem) => (problem ? reject(problem) : resolve()));
+        else resolve();
+      });
+    const first = app.setLook('sicily');
+    expect(app.store.get().look).toBe('harbour');
+    await app.setLook('blocks');
+    roads[0]?.();
+    await first;
+    expect(app.store.get().look).toBe('blocks');
+    const second = app.setLook('sicily');
+    roads[1]?.(new Error('offline'));
+    await second;
+    expect(app.store.get()).toMatchObject({ look: 'blocks', mood: 'night' });
+    expect(stage.looks).toEqual(['blocks night']);
   });
 
   it('redraws the city when a folder is loaded', async () => {
