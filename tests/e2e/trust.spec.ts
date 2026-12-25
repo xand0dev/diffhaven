@@ -12,7 +12,7 @@ test('shows hostile text as text', async ({ page }) => {
   expect(await page.evaluate(() => 'hacked' in window)).toBe(false);
 });
 
-test('the page may talk only to itself and GitHub', async ({ page, trouble }) => {
+test('the page may talk only to itself and GitHub', { tag: '@smoke' }, async ({ page, trouble }) => {
   await page.goto('./');
   const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
   expect(policy).toContain("connect-src 'self' https://api.github.com https://raw.githubusercontent.com;");
@@ -22,7 +22,7 @@ test('the page may talk only to itself and GitHub', async ({ page, trouble }) =>
   trouble.length = 0;
 });
 
-test('carries the licences of the work it is built from', async ({ request }) => {
+test('carries the licences of the work it is built from', { tag: '@smoke' }, async ({ request }) => {
   const text = await (await request.get('./licenses.txt')).text();
   for (const name of ['three', 'react', '@babel/parser', 'familjen-grotesk', 'commit-mono']) expect(text).toContain(name);
 });

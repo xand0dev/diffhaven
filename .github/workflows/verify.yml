@@ -1,7 +1,10 @@
 name: Verify
 
+# The hosted runner has no graphics card and needs 17 minutes for all browser tests. It runs a few of them; all of them
+# run on a machine with a graphics card before a merge, or here when somebody starts this workflow by hand.
 on:
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,9 +23,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npm run e2e
+      - run: npm run ${{ github.event_name == 'workflow_dispatch' && 'e2e' || 'e2e:smoke' }}
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:

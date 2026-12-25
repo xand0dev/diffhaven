@@ -39,10 +39,10 @@ A box is ticked only after its check has run.
 ## Proof
 
 - [x] T840 Browser tests on a GPU and in CI mode; all journeys of 001 to 006 in this look · **Checked**: 52 pass on a GPU. With Sicily as the look that opens first, the suite of that day passed too, but for two tests that name the hours of the harbour. Two tests had to learn patience on the hosted runner, which draws one frame a second
-- [x] T841 Frames of the landing, street, helm, answer, all hours and a phone looked at · **Checked** at 1440 and 1920 px, at 390 and 320 px, and in the 26 seconds of film that the readme shows
+- [x] T841 Frames of the landing, street, helm, answer, all hours and a phone looked at · **Checked** at 1440 and 1920 px, at 390 and 320 px, and in a film of 26 seconds that the readme showed at the time
 - [x] T842 Budgets measured: draw calls, frame times, memory, script size · **Checked**: see below
 - [x] T843 Constitution 1.4.0, theme contract, status, roadmap, readme · **Checked**: the readme as GitHub renders it, light, dark and on a phone; no picture is missing
-- [ ] T844 Published and checked at the live address
+- [x] T844 Published and checked at the live address · **Checked** on 2026-12-25 for `fe583c9`: the change into Sicily, blocks and back, an import followed and Back, the demo pull request, three hours at the helm with at most 199 drawings a frame, a phone viewport, `excalidraw/excalidraw` and `sindresorhus/ky#873` with three requests each
 
 ## Measured
 

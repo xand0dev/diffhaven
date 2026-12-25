@@ -123,7 +123,7 @@ test('explains a pull request that is not there', async ({ page }) => {
 });
 
 test.describe('without WebGL2', () => {
-  test('gives every answer as text', async ({ page, trouble }) => {
+  test('gives every answer as text', { tag: '@smoke' }, async ({ page, trouble }) => {
     await page.addInitScript(() => {
       HTMLCanvasElement.prototype.getContext = () => null;
     });
