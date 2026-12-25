@@ -38,10 +38,15 @@ export class Ocean implements Surface {
   readonly moves: (Texture | null)[] = [null, null, null];
   readonly slopes: (Texture | null)[] = [null, null, null];
   private readonly time = { value: 0 };
+  private readonly most: 4 | 16;
   private size = 0;
+  /** What is left to do for the next picture of the sea. */
+  private work: Generator<undefined, void> | null = null;
+  private known = false;
   private parts: { fourier: Fourier; seeds: DataTexture; evolve: ScreenPass; lay: ScreenPass; laid: WebGLRenderTarget[] } | null = null;
 
-  constructor(size: number) {
+  constructor(size: number, most: 4 | 16 = 4) {
+    this.most = most;
     this.resize(size);
   }
 
@@ -52,7 +57,7 @@ export class Ocean implements Surface {
     const seeds = sow(size);
     const laid = SETS.map(() => make(size));
     this.parts = {
-      fourier: new Fourier(size, SETS.length, 2),
+      fourier: new Fourier(size, SETS.length, 2, this.most),
       seeds,
       evolve: new ScreenPass(EVOLVE, { uSize: { value: size }, uTime: this.time, uSeeds: { value: seeds } }, GLSL3),
       lay: new ScreenPass(LAY, { uField0: { value: null }, uField1: { value: null }, uSet: { value: 0 }, uSize: { value: size } }, GLSL3),
@@ -61,18 +66,32 @@ export class Ocean implements Surface {
     laid.forEach(({ textures }, i) => ([this.moves[i], this.slopes[i]] = [textures[0] ?? null, textures[1] ?? null]));
   }
 
-  draw(renderer: WebGLRenderer, time: number): void {
+  /** With two `turns` every other frame gets a new sea, and each does half of the work for it. */
+  draw(renderer: WebGLRenderer, time: number, turns = 1): void {
+    if (!this.parts) return;
+    const share = this.known ? Math.ceil((this.parts.fourier.passes + SETS.length) / turns) : Infinity;
+    this.work ??= this.next(renderer, time);
+    for (let i = 0; i < share; i++) {
+      if (!this.work.next().done) continue;
+      this.work = null;
+      this.known = true;
+      return;
+    }
+  }
+
+  private *next(renderer: WebGLRenderer, time: number): Generator<undefined, void> {
     if (!this.parts) return;
     const { fourier, evolve, lay, laid } = this.parts;
     this.time.value = time;
-    const [first, second] = fourier.run(renderer, true, (target) => evolve.draw(renderer, target));
+    const [first, second] = yield* fourier.run(renderer, true, (target) => evolve.draw(renderer, target));
     const { uField0, uField1, uSet } = lay.material.uniforms;
     if (!uField0 || !uField1 || !uSet) return;
     [uField0.value, uField1.value] = [first, second];
-    laid.forEach((target, i) => {
+    for (const [i, target] of laid.entries()) {
+      yield;
       uSet.value = i;
       lay.draw(renderer, target);
-    });
+    }
   }
 
   dispose(): void {
@@ -80,6 +99,8 @@ export class Ocean implements Surface {
     const { fourier, seeds, evolve, lay, laid } = this.parts;
     for (const item of [fourier, seeds, evolve, lay, ...laid]) item.dispose();
     this.parts = null;
+    this.work = null;
+    this.known = false;
   }
 }
 

@@ -28,6 +28,22 @@ export function hold(renderer: WebGLRenderer, material: Material): boolean {
   return true;
 }
 
+/** Tells the graphics card that nothing of the bound picture is needed any more. A phone would fetch all of it before drawing over it. */
+function forget(renderer: WebGLRenderer, textures: number): void {
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  gl.invalidateFramebuffer(gl.FRAMEBUFFER, Array.from({ length: textures }, (_, i) => gl.COLOR_ATTACHMENT0 + i));
+}
+
+/** The samples of a picture have been put together. A phone need not write them to its memory as well. */
+export function forgetSamples(renderer: WebGLRenderer, target: WebGLRenderTarget): void {
+  const { __webglMultisampledFramebuffer: samples } = (renderer as unknown as { properties: { get(target: WebGLRenderTarget): { __webglMultisampledFramebuffer?: WebGLFramebuffer } } }).properties.get(target);
+  if (target.samples === 0 || !samples) return;
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, samples);
+  gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+  renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+}
+
 /** One shader over a whole target. */
 export class ScreenPass {
   readonly material: ShaderMaterial;
@@ -47,6 +63,7 @@ export class ScreenPass {
   /** `slice` is the number of a layer or of a side when the target has several. */
   draw(renderer: WebGLRenderer, target: WebGLRenderTarget | WebGLCubeRenderTarget | null, slice = 0): void {
     renderer.setRenderTarget(target, slice);
+    if (target && !target.scissorTest && !this.material.transparent) forget(renderer, target.textures.length);
     renderer.render(this.scene, this.camera);
     if (this.held) return;
     this.held = true;

@@ -52,7 +52,7 @@ export const blocks: CityTheme = {
     yield;
     const waterway = new Waterway(layout);
     const mirror = new Mirror();
-    const wake = new Wake(quality.wake, shared);
+    const wake = new Wake(quality.wake, shared, quality.turns > 1 ? 16 : 4);
     const steel = (cubes: readonly Cube[]): Layer => {
       const material = steelMaterial(shared);
       const { root: parts, geometries } = piles(cubes, material);
@@ -79,7 +79,7 @@ export const blocks: CityTheme = {
 
     const economise = () => {
       const weak = quality.tier === 0;
-      sea.refine(weak);
+      sea.refine(quality.mesh < 2);
       digits.object.visible = !weak;
     };
     economise();
@@ -130,7 +130,7 @@ export const blocks: CityTheme = {
       },
       *prepare({ renderer, scene, camera, width, height }) {
         const near = boat !== null && camera.position.distanceTo(runabout.object.position) < AWAY;
-        wake.advance(renderer, sinceLast, near ? boat : null);
+        wake.advance(renderer, sinceLast, near ? boat : null, quality.turns);
         yield;
         const mirrored = quality.mirror > 0 && camera.position.y < HIGH;
         if (mirrored) {

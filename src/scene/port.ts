@@ -104,6 +104,10 @@ export interface StageProbe {
   readonly tier: number;
   readonly pixelRatio: number;
   readonly frames: number;
+  /** What the browser says about the graphics card. */
+  readonly card: string;
+  /** Milliseconds of a frame that go into the page itself, on the average. */
+  readonly script: number;
   /** A change from one look to another is under way. */
   readonly changing: boolean;
 }

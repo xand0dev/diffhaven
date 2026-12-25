@@ -4,7 +4,7 @@ import {
 } from 'three';
 import { Passage, type Front } from './passage.ts';
 import type { Quality } from './quality.ts';
-import { ScreenPass } from './screen.ts';
+import { forgetSamples, ScreenPass } from './screen.ts';
 
 /** How the light of a scene becomes a picture. Themes give the values, see `ThemeInstance.exposure`. */
 export interface Exposure {
@@ -18,7 +18,8 @@ export interface Exposure {
   readonly shadows: readonly [number, number, number];
 }
 
-const LEVELS = 6;
+/** How often the picture is halved for its glow, by the first halving that is kept. */
+const LEVELS = [0, 6, 5] as const;
 /** Side of each picture while a city is drawn in two looks at once, as a share of the usual one: two of them cost as much as one before. */
 const PASSING = 0.7;
 /** How much of the sharpness that leaves no halos is used. */
@@ -142,7 +143,7 @@ export class Picture {
   private target: WebGLRenderTarget;
   private small: WebGLRenderTarget[] = [];
   private wide: WebGLRenderTarget[] = [];
-  private glows = true;
+  private glow: Quality['glow'] = 1;
   private samples = 0;
   /** The old look, the new look, and what both of them make. */
   private pair: readonly [WebGLRenderTarget, WebGLRenderTarget, WebGLRenderTarget] | null = null;
@@ -176,18 +177,18 @@ export class Picture {
   /** Sizes in drawn pixels. The canvas may have more or fewer of them. */
   resize(width: number, height: number, quality: Quality): void {
     this.release();
-    this.glows = quality.glow;
+    this.glow = quality.glow;
     if (quality.samples !== this.samples) {
       this.easel?.dispose();
       this.easel = null;
     }
     this.samples = quality.samples;
     this.target = this.make(width, height, quality.samples);
-    if (!this.glows) return;
-    for (let i = 1; i <= LEVELS; i++) {
+    if (this.glow === 0) return;
+    for (let i: number = this.glow; i <= LEVELS[this.glow]; i++) {
       const [w, h] = [Math.max(2, width >> i), Math.max(2, height >> i)];
       this.small.push(this.make(w, h));
-      if (i < LEVELS) this.wide.push(this.make(w, h));
+      if (i < LEVELS[this.glow]) this.wide.push(this.make(w, h));
     }
   }
 
@@ -215,6 +216,7 @@ export class Picture {
     this.renderer.setRenderTarget(target);
     this.renderer.clear();
     this.renderer.render(scene, camera);
+    forgetSamples(this.renderer, target);
   }
 
   private finish(target: WebGLRenderTarget, exposure: Exposure, seconds: number): void {
@@ -225,8 +227,8 @@ export class Picture {
       if (uniform) uniform.value = value;
     };
     set('uSource', target.texture);
-    set('uSpread', this.glows ? this.scatter(target) : null);
-    set('uGlow', this.glows ? exposure.glow : 0);
+    set('uSpread', this.glow ? this.scatter(target) : null);
+    set('uGlow', this.glow ? exposure.glow : 0);
     set('uBrightness', exposure.brightness);
     set('uVignette', exposure.vignette);
     set('uContrast', exposure.contrast);
@@ -265,7 +267,9 @@ export class Picture {
   private pass(pass: ScreenPass, from: WebGLRenderTarget, to: WebGLRenderTarget): void {
     const { uSource, uTexel } = pass.material.uniforms;
     if (uSource) uSource.value = from.texture;
-    (uTexel?.value as Vector2).set(1 / from.width, 1 / from.height);
+    // From a picture four times as wide the same pixels are read twice as far apart, each between four.
+    const apart = Math.max(1, Math.round(from.width / to.width / 2));
+    (uTexel?.value as Vector2).set(apart / from.width, apart / from.height);
     pass.draw(this.renderer, to);
   }
 
@@ -273,6 +277,8 @@ export class Picture {
     const depthBuffer = samples !== undefined;
     return new WebGLRenderTarget(width, height, {
       type: this.type, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer, samples: samples ?? 0,
+      // Only where somebody reads it is the depth put together from its samples.
+      resolveDepthBuffer: deep,
       ...(deep ? { depthTexture: new DepthTexture(width, height) } : {}),
     });
   }

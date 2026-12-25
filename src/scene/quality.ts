@@ -9,7 +9,8 @@ export interface Quality {
   readonly waves: number;
   /** Side of the grid on which the wake spreads, a power of two; zero leaves no wake. */
   readonly wake: number;
-  readonly glow: boolean;
+  /** The first halving of the picture from which light spreads into the air: 1 is finer, 2 skips the most expensive step, 0 leaves light where it is. */
+  readonly glow: 0 | 1 | 2;
   /** Metres up to which things are drawn with their finest details; beyond them bars, leaves and mouldings are fewer and larger. */
   readonly detail: number;
   /**
@@ -17,14 +18,31 @@ export interface Quality {
    * the picture for a second or two at the very moment it is slow already.
    */
   readonly samples: number;
+  /** Effort for sunlight, clouds and the light on the bottom of the sea, 0 to 3. */
+  readonly light: 0 | 1 | 2 | 3;
+  /** Whether varnish and chrome show the city around the boat, which is drawn once more for that. */
+  readonly varnish: boolean;
+  /** Density of the mesh of the sea, 0 to 2. */
+  readonly mesh: 0 | 1 | 2;
+  /** Frames over which the sums of the waves are spread. */
+  readonly turns: 1 | 2;
 }
 
 /** What is given up besides sharpness: first the mirror, then the crowd and the wake. The route and the selection never degrade. */
 export const LADDER: readonly Quality[] = [
-  { tier: 0, reflectionSteps: 0, crowd: 0.35, mirror: 0, waves: 64, wake: 0, glow: false, detail: 0, samples: 0 },
-  { tier: 1, reflectionSteps: 9, crowd: 0.5, mirror: 0, waves: 128, wake: 256, glow: true, detail: 26, samples: 4 },
-  { tier: 2, reflectionSteps: 16, crowd: 0.8, mirror: 0.4, waves: 256, wake: 256, glow: true, detail: 45, samples: 4 },
-  { tier: 3, reflectionSteps: 26, crowd: 1, mirror: 0.4, waves: 256, wake: 512, glow: true, detail: 65, samples: 4 },
+  { tier: 0, reflectionSteps: 0, crowd: 0.35, mirror: 0, waves: 64, wake: 0, glow: 0, detail: 0, samples: 0, light: 0, varnish: false, mesh: 0, turns: 1 },
+  { tier: 1, reflectionSteps: 9, crowd: 0.5, mirror: 0, waves: 128, wake: 256, glow: 1, detail: 26, samples: 4, light: 1, varnish: false, mesh: 2, turns: 1 },
+  { tier: 2, reflectionSteps: 16, crowd: 0.8, mirror: 0.4, waves: 256, wake: 256, glow: 1, detail: 45, samples: 4, light: 2, varnish: true, mesh: 2, turns: 1 },
+  { tier: 3, reflectionSteps: 26, crowd: 1, mirror: 0.4, waves: 256, wake: 512, glow: 1, detail: 65, samples: 4, light: 3, varnish: true, mesh: 2, turns: 1 },
+];
+/**
+ * For phones and weak cards. A phone draws in tiles and pays for every picture it begins, however small that is. With fewer pixels alone
+ * it gets no faster: the sums of the waves and the glow took forty pictures in a frame. Here they take about fifteen.
+ */
+export const THRIFTY: readonly Quality[] = [
+  { tier: 0, reflectionSteps: 0, crowd: 0.35, mirror: 0, waves: 64, wake: 0, glow: 0, detail: 0, samples: 4, light: 0, varnish: false, mesh: 0, turns: 2 },
+  { tier: 1, reflectionSteps: 8, crowd: 0.45, mirror: 0, waves: 64, wake: 256, glow: 2, detail: 18, samples: 4, light: 1, varnish: false, mesh: 1, turns: 2 },
+  { tier: 2, reflectionSteps: 12, crowd: 0.6, mirror: 0.35, waves: 64, wake: 256, glow: 2, detail: 30, samples: 4, light: 1, varnish: false, mesh: 1, turns: 2 },
 ];
 
 export const CROWD = 90;
@@ -39,6 +57,10 @@ interface Rung {
 const RUNGS: readonly Rung[] = [
   { tier: 3, scale: 1 }, { tier: 3, scale: 0.9 }, { tier: 3, scale: 0.81 }, { tier: 3, scale: 0.73 }, { tier: 3, scale: 0.66 },
   { tier: 2, scale: 0.6 }, { tier: 2, scale: 0.54 }, { tier: 1, scale: 0.54 }, { tier: 1, scale: 0.46 }, { tier: 1, scale: 0.39 }, { tier: 1, scale: 0.33 },
+];
+const THRIFTY_RUNGS: readonly Rung[] = [
+  { tier: 2, scale: 1 }, { tier: 2, scale: 0.9 }, { tier: 2, scale: 0.8 }, { tier: 2, scale: 0.7 }, { tier: 1, scale: 0.7 }, { tier: 1, scale: 0.62 },
+  { tier: 1, scale: 0.54 }, { tier: 1, scale: 0.47 }, { tier: 1, scale: 0.41 }, { tier: 1, scale: 0.35 }, { tier: 0, scale: 0.33 },
 ];
 /** The processor draws in place of a graphics card. */
 const SOFTWARE: readonly Rung[] = [{ tier: 2, scale: 0.6 }, { tier: 1, scale: 0.5 }, { tier: 0, scale: 0.4 }];
@@ -75,10 +97,15 @@ const STALLS = 0.1;
 /** Smooth windows before something better is tried. Doubles with every try that fails. */
 const PATIENCE = 5;
 const LONGEST_PATIENCE = 80;
+/** A phone that works as hard as it can gets hot and then slow, so it keeps this share of the pixels that it could just manage. */
+const COOL = 0.9;
 
 /** Steps down soon after frames get slow, and up again carefully: a screen that waits for its next picture does not tell how much time is left. */
 export class QualityGovernor {
+  /** Whether this is a phone or a weak card. */
+  readonly thrifty: boolean;
   private readonly rungs: readonly Rung[];
+  private readonly ladder: readonly Quality[];
   private rung: number;
   private slow = SLOW;
   private readonly times: number[] = [];
@@ -92,13 +119,15 @@ export class QualityGovernor {
   private descent: { from: number; mean: number } | null = null;
 
   constructor(compact: boolean, power: Power = 'strong') {
-    this.rungs = power === 'software' ? SOFTWARE : compact ? RUNGS.map(({ tier, scale }) => ({ tier: Math.min(2, tier), scale })) : RUNGS;
-    this.rung = FIRST[power];
+    this.thrifty = power !== 'software' && (compact || power === 'weak');
+    this.ladder = this.thrifty ? THRIFTY : LADDER;
+    this.rungs = power === 'software' ? SOFTWARE : this.thrifty ? THRIFTY_RUNGS : RUNGS;
+    this.rung = this.thrifty ? FIRST.weak : FIRST[power];
     this.patience = power === 'software' ? PATIENCE : 1;
   }
 
   get quality(): Quality {
-    return LADDER[this.rungs[this.rung]?.tier ?? 0] as Quality;
+    return this.ladder[this.rungs[this.rung]?.tier ?? 0] as Quality;
   }
 
   get scale(): number {
@@ -121,13 +150,13 @@ export class QualityGovernor {
 
   private worsen(mean: number): boolean {
     this.smooth = 0;
-    this.patience = Math.max(PATIENCE, this.sinceBetter < 4 ? Math.min(LONGEST_PATIENCE, this.patience * 2) : this.patience);
+    this.patience = Math.max(PATIENCE, this.sinceBetter < 4 ? (this.thrifty ? LONGEST_PATIENCE : Math.min(LONGEST_PATIENCE, this.patience * 2)) : this.patience);
     this.sinceBetter = Infinity;
     this.descent ??= { from: this.rung, mean };
     const last = this.rungs.length - 1;
     if (this.rung < last) {
       // Time goes into pixels, so the frame tells about how many of them there may be. Never more than four steps on the word of one window.
-      const fitting = this.scale * Math.sqrt(this.slow / mean);
+      const fitting = this.scale * Math.sqrt(this.slow / mean) * (this.thrifty ? COOL : 1);
       const next = this.rungs.findIndex(({ scale }, i) => i > this.rung && scale <= fitting);
       this.rung = Math.min(last, this.rung + 4, next < 0 ? last : next);
       return true;
