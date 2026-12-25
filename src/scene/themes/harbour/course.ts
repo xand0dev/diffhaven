@@ -21,7 +21,7 @@ const HALF_LANE = 3.1;
 /** Metres of the course that light up in a second. */
 const KINDLING = 95;
 
-/** What a lantern looks like in a climate: the air, the colour of its paper, given `vUp`, `vBurning` and `flame`, and of its halo. */
+/** What a lantern looks like in a climate: the air, the colour of its paper, given `vUp`, `vBurning` and `flame`, and of its halo, given `uLamps`. */
 export interface Paper {
   readonly air: string;
   readonly paper: string;
@@ -110,6 +110,7 @@ export function createCourse(shelter: Rect, room: (x: number, z: number) => numb
       }
     `,
     fragmentShader: /* glsl */ `
+      uniform float uLamps;
       varying float vStrength;
       void main() {
         float r = length(gl_PointCoord - 0.5) * 2.0;

@@ -52,7 +52,7 @@ const keyOf = (answer: Emphasis | null): string => (answer ? JSON.stringify([[..
 export function createStage({ canvas, labels: labelHost, look: firstLook, compact, reducedMotion, mood: firstMood, events }: StageOptions): Stage {
   const renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: false });
   // The check waits for the whole queue of the graphics process, which freezes the picture for a second.
-  renderer.debug.checkShaderErrors = import.meta.env.DEV && !location.search.includes('theme');
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   // A frame is several passes; the numbers are those of all of them together.
   renderer.info.autoReset = false;
   renderer.autoClear = false;
