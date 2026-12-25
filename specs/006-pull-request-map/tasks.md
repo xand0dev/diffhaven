@@ -14,7 +14,7 @@ A box is ticked only after its check has run.
 - [x] T610 The bundled pull request · **Checked**: unit test: what it forgets and in which order it is read
 - [x] T611 Text mode, keyboard, phone, policy · **Checked**: browser tests; Back and the legend stay in reach above the sheet of a phone
 - [x] T612 Frame times, with other programs on the same GPU · **Checked** at 1440×900, 2×: demo 12.6 ms median without the map and 12.6 ms with it; in blocks 7.7 ms
-- [ ] T613 Published and checked at the live address
+- [x] T613 Published and checked at the live address · **Checked** on 2026-12-25: the demo answers without a GitHub request; `vitejs/vite#24537`, `excalidraw/excalidraw#13014` and `sindresorhus/ky#873` take three each and are answered after 19, 10 and 3 s, while another program used the same GPU
 
 ## Trial on merged pull requests
 
