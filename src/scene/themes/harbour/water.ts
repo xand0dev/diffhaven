@@ -8,7 +8,7 @@ import { SETS, type Surface } from './ocean.ts';
 import { ink } from './palette.ts';
 import { SUNKEN } from './runabout.ts';
 import { AIR, MIRROR, type SharedUniforms } from './shading.ts';
-import { AROUND } from './varnish.ts';
+import { aroundIt, NORTH } from './varnish.ts';
 
 /** Rings and spokes of the mesh; a weak device gets the second one. */
 const FINE = [210, 384] as const;
@@ -187,7 +187,7 @@ const FRAGMENT = /* glsl */ `
   ${seaShader}
   ${SURFACE}
   ${MIRROR}
-  ${AROUND}
+  ${aroundIt(NORTH.depths)}
   ${hullShader}
   uniform sampler2D uMirror;
   uniform highp sampler2D uMirrorDepth;

@@ -146,21 +146,21 @@ export class Shadows {
     this.hull = tier >= 1 ? new SunPicture(tier >= 2 ? 1024 : 512) : null;
     this.seenFrom.set(0, 0, 0);
     this.middle.setX(Infinity);
+    // A picture that has not been taken yet is no picture: some of them wait until somebody comes near.
     const { uSunFar, uSunNear, uSunBoat } = this.uniforms;
-    uSunFar.value = this.far.depth;
-    uSunNear.value = this.near?.depth ?? null;
-    uSunBoat.value = this.hull?.depth ?? null;
+    uSunFar.value = uSunNear.value = uSunBoat.value = null;
   }
 
   /** Returns whether the shadows of the city have changed. */
   draw(renderer: WebGLRenderer, key: Vector3, eye: Vector3, look: Vector3, boat: { readonly x: number; readonly y: number; readonly z: number } | null): boolean {
     const { far, near, hull, uniforms, middle } = this;
-    const { uSunFarAt, uSunNearAt, uSunBoatAt, uSunGrain } = uniforms;
+    const { uSunFar, uSunNear, uSunBoat, uSunFarAt, uSunNearAt, uSunBoatAt, uSunGrain } = uniforms;
     const moved = this.seenFrom.dot(key) < TURNED;
     if (moved && far) {
       this.seenFrom.copy(key);
       far.frame(key, this.corners);
       far.draw(renderer, this.city);
+      uSunFar.value = far.depth;
       uSunFarAt.value.copy(far.at);
       uSunGrain.value.x = far.grain;
     }
@@ -173,6 +173,7 @@ export class Shadows {
         middle.set(x, 3, z);
         near.centre(key, middle, CLOSE, 420, 90);
         near.draw(renderer, this.city);
+        uSunNear.value = near.depth;
         uSunNearAt.value.copy(near.at);
         uSunGrain.value.y = near.grain;
       }
@@ -181,6 +182,7 @@ export class Shadows {
     if (hull && boat) {
       hull.centre(key, new Vector3(boat.x, boat.y, boat.z), HULL, 14, 60);
       hull.draw(renderer, this.afloat);
+      uSunBoat.value = hull.depth;
       uSunBoatAt.value.copy(hull.at);
       uSunGrain.value.z = hull.grain;
     }

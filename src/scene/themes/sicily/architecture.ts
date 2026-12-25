@@ -27,8 +27,6 @@ export interface Design {
   readonly step: number;
   /** Where the front wall stands, as a share of the depth. */
   readonly front: number;
-  /** The highest flat place to stand on, as shares of the plot, and whether it is measured from the step. */
-  readonly terrace?: { readonly x: readonly [number, number]; readonly z: readonly [number, number]; readonly down: number; readonly onStep?: boolean };
 }
 
 export const DOOR = 0.13;
@@ -40,14 +38,14 @@ const STOREY = 3.15;
 const PALAZZI: readonly Design[] = [
   { build: hipped, crown: 2.35, step: 0, front: 0.44 },
   { build: loggia, crown: 5, step: 0, front: 0.44 },
-  { build: terraced, crown: 3.15, step: 0, front: 0.44, terrace: { x: [-0.04, 0.4], z: [-0.38, 0.4], down: 3 } },
-  { build: stepped, crown: 2.3, step: 0.6, front: 0.44, terrace: { x: [-0.4, 0.4], z: [0.04, 0.4], down: 0, onStep: true } },
+  { build: terraced, crown: 3.15, step: 0, front: 0.44 },
+  { build: stepped, crown: 2.3, step: 0.6, front: 0.44 },
 ];
 const TOWER: Design = { build: campanile, crown: 8, step: 0.34, front: 0.44 };
 const DOMED: Design = { build: domed, crown: 3.3, step: 0, front: 0.48 };
 const LOW_DOMED: Design = { build: lowDomed, crown: 1.7, step: 0, front: 0.48 };
 const SHEDS: Design = { build: sheds, crown: 2, step: 0, front: 0.47 };
-const CUBES: Design = { build: cubes, crown: 1.2, step: 0, front: 0.46, terrace: { x: [-0.36, 0.42], z: [0.04, 0.42], down: 2.5 } };
+const CUBES: Design = { build: cubes, crown: 1.2, step: 0, front: 0.46 };
 const ROW: Design = { build: row, crown: 0, step: 0, front: 0.46 };
 
 export const DESIGNS: readonly Design[] = [...PALAZZI, TOWER, DOMED, LOW_DOMED, SHEDS, CUBES, ROW];

@@ -113,10 +113,18 @@ export const AIR = /* glsl */ `
     return mix(color, air, clamp(amount, 0.0, 1.0));
   }
 
+  /** Light of the open sky and of the ground. */
+  vec3 ambient(vec3 normal) { return mix(uBelow, uAbove, normal.y * 0.5 + 0.5); }
+
+  /** The same in one place. Under an overcast sky it is the same everywhere. */
+  vec3 shade(vec3 world, vec3 normal) { return ambient(normal); }
+
+  /** How squarely the moon or the morning meets a surface. Nothing in the north throws a shadow. */
+  float sunAt(vec3 world, vec3 normal) { return max(dot(normal, uKey), 0.0); }
+
   /** Soft light of the dome with a brighter side towards the moon or the morning. */
   vec3 domeLight(vec3 normal) {
-    vec3 light = mix(uBelow, uAbove, normal.y * 0.5 + 0.5);
-    return light + uLight * max(dot(normal, uKey), 0.0);
+    return ambient(normal) + uLight * max(dot(normal, uKey), 0.0);
   }
 
   /** Lamps and windows light the streets around them, and less the higher one looks. From above they add up to the glow of a city. */

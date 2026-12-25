@@ -20,7 +20,8 @@ import { createBuildings } from './buildings.ts';
 import { Caustics } from './caustics.ts';
 import { Clouds } from './clouds.ts';
 import { createCoast } from './coast.ts';
-import type { SunUniforms } from './daylight.ts';
+import { DAYLIGHT, type SunUniforms } from './daylight.ts';
+import { furnish } from './dressing.ts';
 import { plantGardens } from './gardens.ts';
 import { createGreenery } from './greenery.ts';
 import { createGround } from './ground.ts';
@@ -28,9 +29,11 @@ import { createHour } from './hours.ts';
 import { Openness } from './openness.ts';
 import { PALETTE } from './palette.ts';
 import { SEA } from './sea.ts';
-import { Shadows } from './shadows.ts';
+import { casterOf, casting, Shadows } from './shadows.ts';
 import { measureShoals } from './shoals.ts';
 import { createSky } from './sky.ts';
+import { FESTA, FOLK, JULY } from './summer.ts';
+import { createWares } from './wares.ts';
 import { Yard } from './yard.ts';
 
 /** Above this height the eye is too far from the water for its mirror to be worth a second look at the whole city. */
@@ -91,18 +94,23 @@ export const sicily: CityTheme = {
     const ground = createGround(layout, shared);
     const buildings = createBuildings(layout, shared);
     const open = freeSpots(layout);
-    const yards = layout.islands.map((island) => new Yard(layout, island, open));
+    const yards = layout.islands.map((island) => new Yard(layout, island, open, lamps));
+    const furniture = furnish(layout, yards, lamps);
+    const wares = createWares(furniture.wares, shared);
     const greenery = createGreenery(plantGardens(layout, yards), shared);
     const signals = createSignals(layout, PALETTE.bloom, shared);
-    const people = createPeople(shared);
+    const people = createPeople(shared, FOLK);
     const thread = createThread(shared, pixels);
-    const launch = createLaunch(shared);
-    const course = createCourse(bounds, (x, z) => waterway.clear(x, z), shared, pixels);
+    const launch = createLaunch(shared, JULY);
+    const course = createCourse(bounds, (x, z) => waterway.clear(x, z), shared, pixels, FESTA);
     const rain = createRain(shared);
-    const spray = createSpray(shared, pixels);
-    const layers = [sky, water, createCoast(layout, shared), ground, buildings, greenery, people, thread, launch, course, spray, rain, signals];
+    const spray = createSpray(shared, pixels, DAYLIGHT);
+    const layers = [sky, water, createCoast(layout, shared), ground, buildings, greenery, wares, people, thread, launch, course, spray, rain, signals];
     for (const { object } of layers) root.add(object);
-    shadows.add(ground, ...buildings.solids, ...greenery.solids);
+    shadows.add(ground, ...buildings.solids, ...greenery.solids, ...wares.solids);
+    const hull = casterOf(launch.hull.geometry, casting(launch.hull.material));
+    hull.matrixAutoUpdate = false;
+    shadows.launch({ caster: hull });
 
     const economise = () => {
       const { tier } = quality;
@@ -163,6 +171,8 @@ export const sicily: CityTheme = {
       setBoat(next) {
         boat = next;
         launch.set(next);
+        hull.matrix.copy(launch.object.matrixWorld);
+        shared.uBoat.value.w *= Math.min(1, hour.uniforms.uLamps?.value as number);
       },
       setCourse: course.set,
       update({ time, delta, eye, pixelsPerRadian }) {
@@ -175,6 +185,7 @@ export const sicily: CityTheme = {
         sinceLast = delta;
         buildings.update(delta, time);
         greenery.near(eye);
+        wares.near(eye);
         signals.update(delta, pixelsPerRadian);
         course.update(delta);
         spray.update(delta, boat);

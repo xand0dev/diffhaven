@@ -1,5 +1,5 @@
 import { DoubleSide, Mesh, ShaderMaterial } from 'three';
-import type { CityLayout, Rect } from '../../../domain/types.ts';
+import type { CityLayout, Island, Rect } from '../../../domain/types.ts';
 import { COURTYARD, QUAY_Y } from '../../../layout/metrics.ts';
 import { GROUND, groundGeometry, type Ground } from '../harbour/ground.ts';
 import { layer, type Layer } from '../harbour/layer.ts';
@@ -12,18 +12,16 @@ const EARTH = 7;
 const EDGING = 8;
 
 /** The gardens behind the houses: one bed for each block that has two rows of them. */
-export function gardensOf(layout: CityLayout): Rect[] {
-  return layout.islands.flatMap(({ blocks }) =>
-    blocks.flatMap(({ rect }) => {
-      if (rect.maxZ - rect.minZ < 20) return [];
-      const middle = (rect.minZ + rect.maxZ) / 2;
-      return [{ minX: rect.minX + 1.4, maxX: rect.maxX - 1.4, minZ: middle - COURTYARD * 0.36, maxZ: middle + COURTYARD * 0.36 }];
-    }),
-  );
+export function gardensOf(blocks: Island['blocks']): Rect[] {
+  return blocks.flatMap(({ rect }) => {
+    if (rect.maxZ - rect.minZ < 20) return [];
+    const middle = (rect.minZ + rect.maxZ) / 2;
+    return [{ minX: rect.minX + 1.4, maxX: rect.maxX - 1.4, minZ: middle - COURTYARD * 0.36, maxZ: middle + COURTYARD * 0.36 }];
+  });
 }
 
 function plant(surface: Ground, layout: CityLayout): void {
-  for (const bed of gardensOf(layout)) {
+  for (const bed of layout.islands.flatMap(({ blocks }) => gardensOf(blocks))) {
     const { minX, maxX, minZ, maxZ } = bed;
     surface.slab(bed, QUAY_Y, QUAY_Y + 0.24, EARTH, EDGING);
     for (const [x0, x1, z0, z1] of [[minX, maxX, minZ, minZ + 0.22], [minX, maxX, maxZ - 0.22, maxZ], [minX, minX + 0.22, minZ, maxZ], [maxX - 0.22, maxX, minZ, maxZ]] as const) {

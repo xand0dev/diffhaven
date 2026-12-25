@@ -21,8 +21,17 @@ const HALF_LANE = 3.1;
 /** Metres of the course that light up in a second. */
 const KINDLING = 95;
 
+/** What a lantern looks like in a climate: the air, the colour of its paper, given `vUp`, `vBurning` and `flame`, and of its halo. */
+export interface Paper {
+  readonly air: string;
+  readonly paper: string;
+  readonly halo: string;
+}
+
+const NIGHT: Paper = { air: AIR, paper: `${ink('amber')} * mix(3.4, 1.3, smoothstep(0.2, 0.75, vUp)) * flame * vBurning`, halo: ink('amber') };
+
 /** `room` is the distance to the nearest wall. Paper lanterns in pairs along the chosen way. They light up from the boat towards the pier and go out behind it. */
-export function createCourse(shelter: Rect, room: (x: number, z: number) => number, shared: SharedUniforms, pixels: { value: number }): CourseLights {
+export function createCourse(shelter: Rect, room: (x: number, z: number) => number, shared: SharedUniforms, pixels: { value: number }, { air, paper, halo: shine } = NIGHT): CourseLights {
   const root = new Group();
   const uniforms = {
     ...shared,
@@ -64,7 +73,7 @@ export function createCourse(shelter: Rect, room: (x: number, z: number) => numb
       }
     `,
     fragmentShader: /* glsl */ `
-      ${AIR}
+      ${air}
       varying float vPart;
       varying float vBurning;
       varying float vUp;
@@ -75,7 +84,7 @@ export function createCourse(shelter: Rect, room: (x: number, z: number) => numb
         if (vPart > 0.5) {
           float flame = 0.86 + 0.14 * noise2(vec2(uTime * 3.0, vWorld.x + vWorld.z));
           float ribs = 0.8 + 0.2 * smoothstep(0.1, 0.25, abs(fract(vUp * 9.0) - 0.5));
-          color = ${ink('amber')} * mix(3.4, 1.3, smoothstep(0.2, 0.75, vUp)) * flame * ribs * vBurning;
+          color = ${paper} * ribs;
         }
         gl_FragColor = graded(throughAir(color, vWorld));
       }
@@ -105,7 +114,7 @@ export function createCourse(shelter: Rect, room: (x: number, z: number) => numb
       void main() {
         float r = length(gl_PointCoord - 0.5) * 2.0;
         float soft = pow(max(1.0 - r, 0.0), 2.6);
-        gl_FragColor = vec4(${ink('amber')} * (soft * 0.34 + smoothstep(0.2, 0.0, r) * 1.4) * vStrength, 1.0);
+        gl_FragColor = vec4(${shine} * (soft * 0.34 + smoothstep(0.2, 0.0, r) * 1.4) * vStrength, 1.0);
       }
     `,
   });

@@ -26,7 +26,7 @@ export function plantGardens(layout: CityLayout, yards: readonly Yard[]): Bed[] 
     else beds.set(kind, [place]);
   };
 
-  for (const bed of gardensOf(layout)) {
+  for (const bed of layout.islands.flatMap(({ blocks }) => gardensOf(blocks))) {
     const [wide, middle] = [bed.maxX - bed.minX, (bed.minZ + bed.maxZ) / 2];
     const count = Math.max(2, Math.round(wide / 4.3));
     const tint = random() < 0.6 ? 0.2 : 0.8;

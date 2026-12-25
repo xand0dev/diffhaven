@@ -47,7 +47,7 @@ export function createTraffic(layout: CityLayout, shared: SharedUniforms): Traff
 }
 
 /** Forty metres of ferry with three lit decks. The bow points along +z. */
-function steamer(): Mold {
+export function steamer(): Mold {
   const mold = new Mold();
   const at = (t: number, v: number, side: number): readonly [number, number, number] => {
     const bow = Math.max(0, (t - 0.72) / 0.28);
@@ -86,7 +86,7 @@ function steamer(): Mold {
   return mold;
 }
 
-function createGulls(layout: CityLayout, shared: SharedUniforms): Layer {
+export function createGulls(layout: CityLayout, shared: SharedUniforms, air = AIR): Layer {
   const random = createRandom(layout.seed ^ 0x6011);
   const geometry = new InstancedBufferGeometry();
   // Body as a slim kite, wings in two joints each. The w of a vertex says how far out on the wing it is.
@@ -141,7 +141,7 @@ function createGulls(layout: CityLayout, shared: SharedUniforms): Layer {
       }
     `,
     fragmentShader: /* glsl */ `
-      ${AIR}
+      ${air}
       varying vec3 vWorld;
       varying float vTip;
       void main() {

@@ -1,16 +1,49 @@
 import { ink } from './palette.ts';
-import { MADE_OF } from './runabout.ts';
+import { MADE_OF, type Hat } from './runabout.ts';
 import { AIR } from './shading.ts';
 
+/** What the climate changes on board. Everything is a piece of GLSL. */
+export interface Climate {
+  readonly air: string;
+  /** Light that comes up from the water below the horizon, and what lit water throws on the sides. */
+  readonly depths: string;
+  readonly thrown: string;
+  /** How bright the lamps of the boat burn, 0 to 1. */
+  readonly lamps: string;
+  /** What the person at the wheel wears. */
+  readonly hat: Hat;
+  readonly coat: string;
+  readonly scarf: string;
+  readonly cap: string;
+  readonly boots: string;
+  readonly trousers: string;
+  /** The pennant: `vPlace.x` runs away from the staff, `vPlace.y` down. */
+  readonly pennant: string;
+}
+
+export const NORTH: Climate = {
+  air: AIR,
+  depths: `${ink('deepWater')} * 0.35`,
+  thrown: 'vec3(0.02, 0.24, 0.27) * exp(-max(vLocal.z + 3.9, 0.0) * 1.3) * uBoat.w',
+  lamps: '1.0',
+  hat: 'cap',
+  coat: 'vec3(0.036, 0.055, 0.08)',
+  scarf: 'vec3(0.42, 0.06, 0.035)',
+  cap: 'vec3(0.07, 0.15, 0.16) * (0.55 + 0.45 * abs(sin(atan(vLocal.x + 0.42, vLocal.z - 0.36) * 26.0)))',
+  boots: 'vec3(0.05, 0.028, 0.018)',
+  trousers: 'vec3(0.09, 0.082, 0.07)',
+  pennant: 'mix(vec3(0.5, 0.05, 0.03), vec3(0.7, 0.64, 0.54), smoothstep(0.17, 0.15, abs(vPlace.y - 0.5)))',
+};
+
 /** What the harbour looks like from the boat, in every direction. Below the horizon lies water, which mirrors the rest darkly. */
-export const AROUND = /* glsl */ `
+export const aroundIt = (depths: string): string => /* glsl */ `
   uniform samplerCube uAround;
   uniform float uAroundOn;
   vec3 aroundAt(vec3 dir, float blur) {
     float down = smoothstep(0.03, -0.1, dir.y);
     vec3 up = vec3(dir.x, abs(dir.y) + 0.01, dir.z);
     vec3 seen = uAroundOn > 0.5 ? min(textureLod(uAround, up, blur).rgb, vec3(14.0)) : heavens(up);
-    return mix(seen, seen * (0.12 + 0.5 * pow(1.0 - abs(dir.y), 4.0)) + ${ink('deepWater')} * 0.35, down);
+    return mix(seen, seen * (0.12 + 0.5 * pow(1.0 - abs(dir.y), 4.0)) + ${depths}, down);
   }
 `;
 
@@ -57,9 +90,9 @@ export const BOAT_VERTEX = /* glsl */ `
 
 const is = (...names: (keyof typeof MADE_OF)[]) => names.map((name) => `vPart == ${MADE_OF[name]}`).join(' || ');
 
-export const BOAT_FRAGMENT = /* glsl */ `
-  ${AIR}
-  ${AROUND}
+export const boatFragment = ({ air, depths, thrown, lamps, coat, scarf, cap, boots, trousers, pennant }: Climate): string => /* glsl */ `
+  ${air}
+  ${aroundIt(depths)}
   uniform bool uGlass;
   uniform sampler2D uLettering;
   varying vec3 vWorld;
@@ -86,7 +119,6 @@ export const BOAT_FRAGMENT = /* glsl */ `
   void main() {
     vec3 normal = normalize(vNormalW);
     vec3 view = normalize(vWorld - cameraPosition);
-    if (dot(view, normal) > 0.0 && !(${is('cloth', 'glass')})) normal = normal;
     if ((${is('glass', 'cloth')}) && dot(view, normal) > 0.0) normal = -normal;
     float pixel = length(fwidth(vLocal));
     float open = vOpen * vOpen * (3.0 - 2.0 * vOpen);
@@ -98,6 +130,7 @@ export const BOAT_FRAGMENT = /* glsl */ `
     float metal = 0.0;
     float blur = 0.0;
     float turned = dot(view, normalize(vec3(0.3, 0.5, 0.8)));
+    float burning = ${lamps};
 
     if (${is('side')}) {
       // Planks run along the side, so narrow that the seam is only felt.
@@ -105,9 +138,9 @@ export const BOAT_FRAGMENT = /* glsl */ `
       float seam = smoothstep(0.0, 0.05 + pixel * 6.0, 0.5 - abs(fract(t) - 0.5));
       color = mahogany(vec2(vLocal.y * 0.9, vLocal.z), hash1(vec2(floor(t), 3.0)), turned) * mix(0.72, 1.0, seam);
       coat = 1.0;
-      // Boot stripe above the water.
+      // Boot stripe above the water, as wide on the flare of the bow as on the upright sides.
       float line = vLocal.y - 0.045 - 0.05 * smoothstep(1.0, 4.0, vLocal.z);
-      color = mix(color, ${ink('paper')} * 0.72, smoothstep(pixel, -pixel, abs(line - 0.045) - 0.03));
+      color = mix(color, ${ink('paper')} * 0.72, smoothstep(pixel, -pixel, abs(line - 0.045) - 0.03 * sqrt(max(1.0 - normal.y * normal.y, 0.0))));
       color = mix(color, vec3(0.012, 0.032, 0.036), smoothstep(pixel, -pixel, line));
     } else if (${is('transom')}) {
       float board = floor(vPlace.y * 7.0);
@@ -155,7 +188,9 @@ export const BOAT_FRAGMENT = /* glsl */ `
       metal = 1.0;
       blur = 0.6;
     } else if (${is('lamp')}) {
-      own = mix(${ink('amber')}, ${ink('lamp')}, 0.55) * 7.0;
+      own = mix(${ink('amber')}, ${ink('lamp')}, 0.55) * 7.0 * burning;
+      color = vec3(0.6) * (1.0 - burning);
+      coat = 1.0 - burning;
     } else if (${is('gauge')}) {
       // White figures on black, lit from behind.
       float r = vPlace.y;
@@ -166,26 +201,27 @@ export const BOAT_FRAGMENT = /* glsl */ `
       own = ${ink('lamp')} * (ticks * 0.9 + 0.035) + vec3(1.0, 0.22, 0.08) * needle * 0.9;
       coat = 0.8;
     } else if (${is('red')}) {
-      own = vec3(2.6, 0.06, 0.03);
+      own = vec3(2.6, 0.06, 0.03) * burning;
+      color = vec3(0.36, 0.012, 0.01) * (1.0 - burning);
       coat = 1.0;
     } else if (${is('green')}) {
-      own = vec3(0.03, 1.7, 0.5);
+      own = vec3(0.03, 1.7, 0.5) * burning;
+      color = vec3(0.01, 0.24, 0.09) * (1.0 - burning);
       coat = 1.0;
     } else if (${is('coat')}) {
-      color = vec3(0.036, 0.055, 0.08) * (0.7 + 0.6 * noise2(vec2(vLocal.x + vLocal.z, vLocal.y) * 170.0));
+      color = ${coat} * (0.7 + 0.6 * noise2(vec2(vLocal.x + vLocal.z, vLocal.y) * 170.0));
     } else if (${is('skin')}) {
       color = vec3(0.42, 0.25, 0.17);
     } else if (${is('cloth')}) {
-      color = vPlace.x >= 2.0 || vPlace.y > 1.5 ? vec3(0.42, 0.06, 0.035) : mix(vec3(0.5, 0.05, 0.03), vec3(0.7, 0.64, 0.54), smoothstep(0.17, 0.15, abs(vPlace.y - 0.5)));
+      color = vPlace.x >= 2.0 || vPlace.y > 1.5 ? ${scarf} : ${pennant};
     } else if (${is('boot')}) {
-      color = vec3(0.05, 0.028, 0.018);
+      color = ${boots};
       coat = 0.3;
       blur = 3.0;
     } else if (${is('trousers')}) {
-      color = vec3(0.09, 0.082, 0.07);
+      color = ${trousers};
     } else if (${is('knit')}) {
-      float ribs = 0.55 + 0.45 * abs(sin(atan(vLocal.x + 0.42, vLocal.z - 0.36) * 26.0));
-      color = vec3(0.07, 0.15, 0.16) * ribs;
+      color = ${cap};
     } else if (${is('rubber')}) {
       color = vec3(0.012);
       coat = 0.2;
@@ -201,9 +237,10 @@ export const BOAT_FRAGMENT = /* glsl */ `
     float facing = clamp(-dot(view, normal), 0.0, 1.0);
 
     // The lamps of the city, gathered from the whole half of the world in front of the surface.
-    vec3 dome = mix(domeLight(normal), aroundAt(normal, 6.0) * 1.5 + uLight * max(dot(normal, uKey), 0.0), 0.62 * uAroundOn);
+    vec3 key = uLight * sunAt(vWorld, normal);
+    vec3 dome = mix(shade(vWorld, normal) + key, aroundAt(normal, 6.0) * 1.5 + key, 0.62 * uAroundOn);
     // The lantern stands behind the people; a small lamp under the dashboard lights the footwell.
-    vec3 footwell = ${ink('lamp')} * 0.42 / (1.0 + 9.0 * dot(vLocal - vec3(0.0, 0.35, 1.0), vLocal - vec3(0.0, 0.35, 1.0))) * step(abs(vLocal.x), 0.93) * smoothstep(0.75, 0.55, vLocal.y) * smoothstep(-1.4, -1.0, vLocal.z) * smoothstep(1.75, 1.6, vLocal.z);
+    vec3 footwell = burning * ${ink('lamp')} * 0.42 / (1.0 + 9.0 * dot(vLocal - vec3(0.0, 0.35, 1.0), vLocal - vec3(0.0, 0.35, 1.0))) * step(abs(vLocal.x), 0.93) * smoothstep(0.75, 0.55, vLocal.y) * smoothstep(-1.4, -1.0, vLocal.z) * smoothstep(1.75, 1.6, vLocal.z);
     vec3 toLamp = uBoat.xyz - vWorld;
     float far = dot(toLamp, toLamp);
     vec3 lamp = ${ink('lamp')} * uBoat.w * max(dot(normal, normalize(toLamp)) * 0.85 + 0.15, 0.0) * 1.15 / (0.35 + far * 0.62);
@@ -211,7 +248,7 @@ export const BOAT_FRAGMENT = /* glsl */ `
     // Lit water throws moving light on the stern and the sides.
     float sea = exp(-max(vLocal.y, 0.0) * 4.5) * smoothstep(0.3, -0.5, normal.y);
     float web = pow(noise2(vec2(vLocal.z + vLocal.x, vLocal.y * 1.7) * 5.5 + uTime * vec2(0.7, 0.5)), 2.0) * 1.8;
-    light += vec3(0.02, 0.24, 0.27) * sea * web * exp(-max(vLocal.z + 3.9, 0.0) * 1.3) * uBoat.w;
+    light += ${thrown} * sea * web;
 
     color *= light * (1.0 - metal);
     vec3 tint = mix(vec3(1.0), vec3(0.9, 0.92, 0.94), metal);
