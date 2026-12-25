@@ -2,7 +2,8 @@
 
 Released: [the city](../specs/001-follow-import-city/spec.md), [the boat](../specs/002-sail-the-harbour/spec.md),
 [the detail](../specs/003-detail-the-harbour/spec.md), [the water](../specs/004-real-water/spec.md),
-[the blocks](../specs/005-rebuild-in-blocks/spec.md) and [the pull request map](../specs/006-pull-request-map/spec.md). Everything below is open. "Requests" counts GitHub API calls.
+[the blocks](../specs/005-rebuild-in-blocks/spec.md) and [the pull request map](../specs/006-pull-request-map/spec.md), and a badge that leads
+into the project's own city. Everything below is open. "Requests" counts GitHub API calls.
 
 ## P0, most useful next
 
@@ -20,7 +21,6 @@ Released: [the city](../specs/001-follow-import-city/spec.md), [the boat](../spe
 | One change | Paths of one commit lit, each opens its source | 1 per commit | the file list may be cut | Marked set equals the API list; partial lists are labelled |
 | Vertical tour | A short automatic pass for 9:16 video | 0 | fights with manual control | Any input stops it without a jump; same path every run |
 | No interface | Clean frames for recording | 0 | visitor gets stuck | Escape always restores the interface |
-| README badge | A link into the project's own city | 0 | looks like an award | Static image with the address, no metrics |
 | Open a grouped building | Its files get their own plots | 0 | plots move | Other plots keep their positions |
 
 ## P2

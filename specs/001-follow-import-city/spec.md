@@ -225,6 +225,7 @@ Residents walk a repeating route, so the harbour reads as a place and gives huma
 - **FR-026**: The demo MUST be the bundled source of a small port project, load without the API, use the same rules as real
   repositories, and be labelled as a demo without commit hashes or GitHub links.
 - **FR-027**: Rendering quality MUST fall before smoothness does, and rendering MUST stop while the page is hidden.
+  A change of quality or of the window MUST NOT show an empty picture.
 
 ### Key Entities
 
@@ -256,7 +257,7 @@ Residents walk a repeating route, so the harbour reads as a place and gives huma
 - GitHub's anonymous limit (60 requests per hour and address) is accepted; there is no sign-in to raise it.
 - "Small screen" means a viewport up to 760 px wide.
 - Mobile landscape is supported but not tuned.
-- The user explicitly allowed publishing the repository, CI and Pages. No licence is chosen on the author's behalf.
+- The user explicitly allowed publishing the repository, CI and Pages. The author chose the MIT licence on 2026-12-25.
 
 ## Clarifications
 

@@ -1,6 +1,6 @@
 # Feature Specification: Pull Request Map
 
-**Feature branch**: `006-pull-request-map` · **Created**: 2026-12-25 · **Status**: Verified locally
+**Feature branch**: `006-pull-request-map` · **Created**: 2026-12-25 · **Status**: Published
 **Builds on**: [005-rebuild-in-blocks](../005-rebuild-in-blocks/spec.md)
 
 ## Why

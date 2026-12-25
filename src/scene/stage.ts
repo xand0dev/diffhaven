@@ -95,13 +95,19 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
 
   const aspect = () => size.width / size.height;
 
-  function resize(): void {
-    const width = Math.max(1, canvas.clientWidth);
-    const height = Math.max(1, canvas.clientHeight);
-    size = { width, height };
+  /** A canvas is empty from the moment it gets a new size until it is drawn, so the size changes only right before a drawing. */
+  let fits = false;
+
+  function measure(): void {
+    size = { width: Math.max(1, canvas.clientWidth), height: Math.max(1, canvas.clientHeight) };
+    fits = false;
+  }
+
+  function fit(): void {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, governor.quality.pixelRatio));
-    renderer.setSize(width, height, false);
+    renderer.setSize(size.width, size.height, false);
     picture.resize(canvas.width, canvas.height, governor.quality);
+    fits = true;
   }
 
   function select(change: Partial<SelectionState>): void {
@@ -119,6 +125,7 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
     const delta = previous === 0 ? 1 / 60 : Math.min(0.25, (now - previous) / 1000);
     previous = now;
     if (!city) return;
+    if (!fits) fit();
     const { voyage } = city;
     const moving = !still || aboard;
     if (moving) time += delta;
@@ -168,7 +175,7 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
     // Two looks at once are slow for a few seconds, and that says nothing about the next minute.
     if (!city.theme.changing && governor.sample(delta)) {
       city.theme.setQuality(governor.quality);
-      resize();
+      fits = false;
     }
   }
 
@@ -250,7 +257,7 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
     halt();
     events.onLost();
   }, { signal: listeners.signal });
-  const observer = new ResizeObserver(resize);
+  const observer = new ResizeObserver(measure);
   observer.observe(canvas);
 
   const pickAt = (x: number, y: number): number | null => {
@@ -310,7 +317,8 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
     labels.sign('target', null);
   };
 
-  resize();
+  measure();
+  fit();
   start();
 
   return {
