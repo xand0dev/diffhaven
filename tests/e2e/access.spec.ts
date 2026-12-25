@@ -100,7 +100,7 @@ test.describe('without WebGL2', () => {
       } as typeof original;
     }),
   );
-  test('offers folders, reading, imports and Back as text', async ({ page, trouble }) => {
+  test('offers folders, reading, imports and Back as text', { tag: '@smoke' }, async ({ page, trouble }) => {
     await page.goto('./');
     await page.getByRole('button', { name: 'Try the demo' }).click();
     await expect(page.getByText('cannot draw the city')).toBeVisible();

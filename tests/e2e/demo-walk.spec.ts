@@ -72,7 +72,7 @@ test('stays within its drawing budget and rests while hidden', async ({ page }) 
   await expect.poll(async () => (await probe(page)).frames).toBeGreaterThan(frames);
 });
 
-test('labels the demo and offers no GitHub link for it', async ({ page }) => {
+test('labels the demo and offers no GitHub link for it', { tag: '@smoke' }, async ({ page }) => {
   await openDispatch(page);
   await expect(page.getByText('bundled sample')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Open on GitHub' })).toHaveCount(0);

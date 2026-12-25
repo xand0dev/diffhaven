@@ -154,7 +154,7 @@ src/
 ├── app/                controller, store, address codec
 └── ui/                 shell, landing, inspector, search, legend, styles
 tests/unit  tests/e2e
-.github/workflows/      verify.yml, called by ci.yml (pull requests) and pages.yml (main)
+.github/workflows/      verify.yml, called by ci.yml (pull requests) or by hand; pages.yml (main)
 ```
 
 **Structure Decision**: one package. Boundaries are enforced by ESLint import rules rather than by workspaces, which

@@ -80,7 +80,8 @@ A task is complete only when its check has run. Unit tests prove rules; a real b
 build under `/diffhaven/` proves the product. Anything unverified MUST be written down as unverified.
 Emulated viewports MUST NOT be reported as device tests.
 
-*Verified by*: CI runs lint, types, unit tests, build and browser tests; `docs/STATUS.md` separates verified
+*Verified by*: all browser tests pass on a machine with a graphics card before a merge; CI runs lint, types, unit
+tests, build and a few browser tests; `docs/STATUS.md` separates verified
 from unverified claims; `tasks.md` boxes are ticked only with evidence.
 
 ## Technical Boundaries
@@ -110,4 +111,4 @@ redefined, MINOR when one is added or widened, PATCH for wording. Every plan con
 repeated after design. An exception is recorded in the plan's complexity table with the simpler alternative
 that was rejected.
 
-**Version**: 1.4.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-25
+**Version**: 1.4.1 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-25

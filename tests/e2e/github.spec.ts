@@ -22,7 +22,7 @@ async function find(page: Page, name: string): Promise<void> {
   await page.keyboard.press('Enter');
 }
 
-test('opens a repository with three requests, pins it and links to the same commit', async ({ page }) => {
+test('opens a repository with three requests, pins it and links to the same commit', { tag: '@smoke' }, async ({ page }) => {
   const asked = await serveRepository(page, { files });
   await explore(page, 'https://github.com/some/project.git');
   await expect(page.getByText(`commit ${COMMIT.slice(0, 7)}, 5 files`)).toBeVisible();
