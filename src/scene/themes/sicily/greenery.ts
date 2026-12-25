@@ -5,7 +5,7 @@ import { DAYLIGHT, type SunUniforms } from './daylight.ts';
 import { drawLeaves, TWIGS } from './leaves.ts';
 import { ink } from './palette.ts';
 import { BARE, GREEN } from './plants.ts';
-import { casterOf, casting, type Solid } from './shadows.ts';
+import { casting, crowdOf, type Solid } from './shadows.ts';
 
 /** Leaves and stems in the wind. \`aTrait\` holds what it is, how much light gets there, and how far the wind moves it. */
 export const GREEN_VERTEX = /* glsl */ `
@@ -25,8 +25,12 @@ export const GREEN_VERTEX = /* glsl */ `
     float gust = sin(beat) * 0.6 + sin(beat * 2.3 + position.y) * 0.25;
     float flutter = sin(uTime * 4.1 + world.x * 3.1 + world.y * 2.3 + world.z * 2.7) * 0.18;
     world.xyz += vec3(0.075, 0.012, 0.05) * (gust + flutter) * aTrait.z * (0.4 + uWind);
-    vWorld = world.xyz;
     vNormalW = mat3(instanceMatrix) * normal;
+    if (abs(aTrait.x - ${GREEN.fruit}.0) < 0.5) {
+      // Fruit is flat and turns to whoever looks, in front of what it grows on. Its normal holds how large it is.
+      world.xyz += vec3((uv * 2.0 - 1.0) * normal.xy, normal.x * 0.8) * mat3(viewMatrix) * length(instanceMatrix[1].xyz);
+    }
+    vWorld = world.xyz;
     vTwig = uv;
     vTrait = aTrait;
     vTint = aVary.x;
@@ -45,6 +49,7 @@ const SHADE = /* glsl */ `
   ${HOLES}
   void main() {
     if (vTrait.x < ${(BARE - 0.5).toFixed(1)} && texture2D(uLeaves, vTwig).a < 0.42) discard;
+    if (abs(vTrait.x - ${GREEN.fruit}.0) < 0.5 && length(vTwig - 0.5) > 0.5) discard;
     gl_FragColor = vec4(1.0);
   }
 `;
@@ -116,6 +121,11 @@ export const GREEN_FRAGMENT = /* glsl */ `
       color = mix(color, vec3(0.72, 0.68, 0.36), smoothstep(0.72, 0.86, vTwig.x));
       gloss = 0.04;
     } else if (kind == ${GREEN.fruit}) {
+      vec2 on = vTwig * 2.0 - 1.0;
+      float rim = length(on);
+      cover = clamp((1.0 - rim) / max(fwidth(rim), 0.02) + 0.5, 0.0, 1.0);
+      if (cover < 0.3) discard;
+      normal = vec3(on, sqrt(max(1.0 - rim * rim, 0.0))) * mat3(viewMatrix);
       color = mix(${ink('lemon')}, ${ink('orange')}, smoothstep(0.62, 0.7, vTint)) * (0.86 + 0.2 * noise2(vWorld.xy * 40.0));
       gloss = 0.08;
     } else if (kind == ${GREEN.pot}) {
@@ -186,7 +196,7 @@ export function createGreenery(beds: readonly Bed[], shared: SunUniforms): Green
     const geometry = grow();
     const props = createCopies(geometry, material, places, reach);
     root.add(props.object);
-    return { props, reach, solid: { caster: casterOf(geometry, mask, props.matrices) } };
+    return { props, reach, solid: crowdOf(geometry, mask, props.matrices) };
   });
   const leaves = material.uniforms.uLeaves?.value as { dispose(): void };
   const small = planted.filter(({ reach = Infinity }) => reach < SMALL).map(({ props }) => props);

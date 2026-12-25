@@ -92,7 +92,8 @@ function climber(): { geometry: InstancedBufferGeometry; vine: BufferGeometry } 
   const random = createRandom(0xb10);
   const shake = (by: number) => (random() * 2 - 1) * by;
   const roots: Root[] = [];
-  const VERTICES = 6;
+  /** Points of a card. */
+  const VERTICES = 4;
   const twig = (root: Root, size: number, flowers: boolean, light: number, up: readonly [number, number, number], normal: readonly [number, number, number]) => {
     plant.card([0, 0, flowers ? 0.1 : 0], up, normal, [size, size], flowers ? TWIG.bracts : TWIG.broad, GREEN.bloom, light, 0.5);
     for (let i = 0; i < VERTICES; i++) roots.push(root);
@@ -160,7 +161,7 @@ function climber(): { geometry: InstancedBufferGeometry; vine: BufferGeometry } 
   }
 
   const vine = plant.build();
-  const geometry = new InstancedBufferGeometry();
+  const geometry = new InstancedBufferGeometry().setIndex(vine.getIndex());
   for (const name of ['position', 'normal', 'uv', 'aTrait']) geometry.setAttribute(name, vine.getAttribute(name));
   geometry.setAttribute('aShare', new BufferAttribute(new Float32Array(roots.flatMap(({ wall = 0, sign = 0, edge = 0, rise = 0 }) => [wall, sign, edge, rise])), 4));
   geometry.setAttribute('aMetres', new BufferAttribute(new Float32Array(roots.flatMap(({ x = 0, y, z, order }) => [x, y, z, order])), 4));

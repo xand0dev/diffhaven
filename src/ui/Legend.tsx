@@ -34,7 +34,7 @@ const WORDS: Readonly<Record<Look, Words>> = {
     path: 'Carpet of petals',
     changed: 'Flag on the roof',
     course: 'Paper lanterns on the water',
-    scenery: 'People, boats, trees, flowers, laundry, waves, weather, the volcano and its smoke',
+    scenery: 'People, boats, trees, flowers, laundry, market stalls, lamps, waves, weather, the volcano and its smoke',
     quiet: 'Faded walls',
   },
 };

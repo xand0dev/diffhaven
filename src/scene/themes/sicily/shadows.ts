@@ -1,6 +1,6 @@
 import {
   DepthTexture, DoubleSide, InstancedBufferAttribute, InstancedMesh, LessEqualCompare, LinearFilter, Matrix4, Mesh, OrthographicCamera, RedFormat, Scene,
-  ShaderMaterial, Vector3, WebGLRenderTarget, type BufferGeometry, type IUniform, type Object3D, type WebGLRenderer,
+  ShaderMaterial, Sphere, Vector3, WebGLRenderTarget, type BufferGeometry, type IUniform, type Object3D, type WebGLRenderer,
 } from 'three';
 import type { Rect } from '../../../domain/types.ts';
 
@@ -12,6 +12,8 @@ const HIGH = 75;
 const HULL = 5.4;
 /** Half a metre of shadow at the end of a street: a smaller move of the sun is not worth a new picture. */
 const TURNED = Math.cos(0.0009);
+
+type Within = (x: number, y: number, z: number, size: number) => boolean;
 
 /** Distances as the sun sees them. */
 class SunPicture {
@@ -65,6 +67,17 @@ class SunPicture {
     this.settle();
   }
 
+  /** Tells whether a thing of some size at a place can be in the picture, or can throw its shadow into it. */
+  within(): Within {
+    const { left, right, bottom, top, matrixWorldInverse } = this.camera;
+    const [a = 0, b = 0, , , c = 0, d = 0, , , e = 0, f = 0, , , g = 0, h = 0] = matrixWorldInverse.elements;
+    return (x, y, z, size) => {
+      const across = a * x + c * y + e * z + g;
+      const up = b * x + d * y + f * z + h;
+      return across > left - size && across < right + size && up > bottom - size && up < top + size;
+    };
+  }
+
   draw(renderer: WebGLRenderer, scene: Scene): void {
     renderer.setRenderTarget(this.target);
     renderer.clear();
@@ -87,6 +100,8 @@ class SunPicture {
 /** Something that stands in the light. Its caster is the same shape without a surface. */
 export interface Solid {
   readonly caster: Object3D;
+  /** Draws only the copies within, or all of them. */
+  choose?(within: Within | null): void;
 }
 
 const EMPTY = 'void main() { gl_FragColor = vec4(1.0); }';
@@ -103,6 +118,36 @@ export function casterOf(geometry: BufferGeometry, material: ShaderMaterial, mat
   return mesh;
 }
 
+/** Copies are never larger than this times their shape. */
+const LARGEST = 1.4;
+
+/** Many copies of a small thing. Hardly any of them reaches the surroundings of one visitor with its shadow; the others can be left out. */
+export function crowdOf(geometry: BufferGeometry, material: ShaderMaterial, matrices: Float32Array): Solid {
+  const caster = new InstancedMesh(geometry, material, matrices.length / 16);
+  const chosen = new InstancedBufferAttribute(new Float32Array(matrices.length), 16);
+  caster.instanceMatrix = chosen;
+  caster.frustumCulled = false;
+  geometry.computeBoundingSphere();
+  const { center, radius } = geometry.boundingSphere ?? new Sphere();
+  const size = (center.length() + radius) * LARGEST;
+  return {
+    caster,
+    choose(within) {
+      let count = 0;
+      for (let i = 0; i < matrices.length; i += 16) {
+        if (within && !within(matrices[i + 12] ?? 0, matrices[i + 13] ?? 0, matrices[i + 14] ?? 0, size)) continue;
+        for (let k = 0; k < 16; k++) chosen.array[count * 16 + k] = matrices[i + k] ?? 0;
+        count++;
+      }
+      caster.count = count;
+      caster.visible = count > 0;
+      chosen.clearUpdateRanges();
+      chosen.addUpdateRange(0, count * 16);
+      chosen.needsUpdate = true;
+    },
+  };
+}
+
 /**
  * The shadows of the sun. The city stands still, so a picture of it is taken when the sun has moved, and a sharper one of the
  * surroundings when the visitor has. Only the boat has its picture taken in every frame.
@@ -114,6 +159,7 @@ export class Shadows {
     uSunGrain: { value: new Vector3() },
   } satisfies Record<string, IUniform>;
   private readonly city = new Scene();
+  private readonly solids: Solid[] = [];
   private readonly afloat = new Scene();
   private readonly corners: readonly Vector3[];
   private far: SunPicture | null = null;
@@ -130,7 +176,8 @@ export class Shadows {
   }
 
   add(...solids: readonly Solid[]): void {
-    for (const { caster } of solids) this.city.add(caster);
+    for (const solid of solids) this.city.add(solid.caster);
+    this.solids.push(...solids);
   }
 
   launch({ caster }: Solid): void {
@@ -159,6 +206,7 @@ export class Shadows {
     if (moved && far) {
       this.seenFrom.copy(key);
       far.frame(key, this.corners);
+      for (const solid of this.solids) solid.choose?.(null);
       far.draw(renderer, this.city);
       uSunFar.value = far.depth;
       uSunFarAt.value.copy(far.at);
@@ -172,6 +220,8 @@ export class Shadows {
       if (moved || Math.hypot(x - middle.x, z - middle.z) > STRIDE) {
         middle.set(x, 3, z);
         near.centre(key, middle, CLOSE, 420, 90);
+        const within = near.within();
+        for (const solid of this.solids) solid.choose?.(within);
         near.draw(renderer, this.city);
         uSunNear.value = near.depth;
         uSunNearAt.value.copy(near.at);

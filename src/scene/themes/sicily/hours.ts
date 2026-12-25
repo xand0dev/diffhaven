@@ -50,7 +50,7 @@ const HOURS: Hours<Southern> = [
     exposure: { brightness: 1, glow: 0.055, vignette: 0.16, shadows: [0.004, 0.006, 0.011] },
   }],
   ['sunset', {
-    ...NONE, towards: sun(-0.07, -1, 9.6),
+    ...NONE, towards: sun(-0.07, -1, 15.4),
     zenith: ['#2F62B8', 0.72], middle: ['#8AA6DC', 0.74], low: ['#FFCE9A', 0.86], horizon: ['#FFB765', 1.1],
     above: ['#8FA9E6', 0.6], below: ['#C98F8A', 0.15], light: ['#FFBE74', 2.5], bounce: ['#FFA85C', 0.42],
     shallow: ['#5CCFC6', 0.56], deep: ['#154A86', 0.5], cloud: ['#FFE9DC', 0.92],

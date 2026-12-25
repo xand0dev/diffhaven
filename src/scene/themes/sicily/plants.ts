@@ -19,7 +19,7 @@ const unit = (a: P): P => {
 };
 const UP: P = [0, 1, 0];
 
-/** Grows one plant as a list of triangles. Crowns are made of cards: small pictures of twigs, each lit as part of the round whole. */
+/** Grows one plant. Crowns are made of cards: small pictures of twigs, each lit as part of the round whole. */
 export class Plant {
   readonly random: Random;
   private readonly positions: number[] = [];
@@ -27,6 +27,7 @@ export class Plant {
   private readonly uvs: number[] = [];
   /** What it is, how much light gets there, and how far the wind moves it. */
   private readonly traits: number[] = [];
+  private readonly corners: number[] = [];
 
   constructor(seed: number) {
     this.random = createRandom(seed);
@@ -44,6 +45,18 @@ export class Plant {
     this.traits.push(kind, light, sway);
   }
 
+  /** Joins the last `rows × columns` points to a skin. A row may have shrunk to one place: `open` leaves out what has no area there. */
+  private join(rows: number, columns: number, open: (row: number, upper: boolean) => boolean = () => true): void {
+    const first = this.positions.length / 3 - rows * columns;
+    for (let r = 0; r < rows - 1; r++) {
+      for (let c = 0; c < columns - 1; c++) {
+        const [a, b] = [first + r * columns + c, first + (r + 1) * columns + c];
+        if (open(r, false)) this.corners.push(a, a + 1, b + 1);
+        if (open(r, true)) this.corners.push(a, b + 1, b);
+      }
+    }
+  }
+
   /** A picture of a twig. `up` is where the twig grows to, `normal` how the crown as a whole faces the light there. */
   card(at: P, up: P, normal: P, size: readonly [number, number], twig: Twig, kind: Green, light: number, sway: number): this {
     const grow = unit(up);
@@ -54,7 +67,15 @@ export class Plant {
     const corner = (u: number, v: number): P => add(add(at, side, (u * 2 - 1) * w), grow, (v * 2 - 1) * h);
     const mirrored = this.random() < 0.5;
     const n = unit(normal);
-    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]] as const) this.point(corner(u, v), n, inTwig(twig, mirrored ? 1 - u : u, v), kind, light, sway * (0.75 + 0.25 * v));
+    for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) this.point(corner(u, v), n, inTwig(twig, mirrored ? 1 - u : u, v), kind, light, sway * (0.75 + 0.25 * v));
+    this.join(2, 2);
+    return this;
+  }
+
+  /** A fruit, half as `wide` and as `high` as given. It is a picture that always turns to the eye, so it is round from two triangles. */
+  fruit(at: P, wide: number, high: number, light = 1, sway = 0): this {
+    for (const corner of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) this.point(at, [wide, high, 0], corner, GREEN.fruit, light, sway);
+    this.join(2, 2);
     return this;
   }
 
@@ -73,52 +94,37 @@ export class Plant {
       });
     };
     let length = 0;
-    for (let i = 0; i < path.length - 1; i++) {
-      const [low, high] = [ring(i), ring(i + 1)];
-      const [a, b] = [path[i] ?? [0, 0, 0, 0], path[i + 1] ?? [0, 0, 0, 0]];
-      const next = length + Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
-      for (let k = 0; k < sides; k++) {
-        for (const [r, c] of [[0, 0], [1, 1], [0, 1], [0, 0], [1, 0], [1, 1]] as const) {
-          const at = (r === 0 ? low : high)[k + c];
-          if (at) this.point(at.p, at.n, [(k + c) / sides, r === 0 ? length : next], kind, light, sway * (r === 0 ? i : i + 1) / (path.length - 1));
-        }
-      }
-      length = next;
-    }
+    path.forEach(([x, y, z], i) => {
+      const [a, b, c] = path[i - 1] ?? [x, y, z];
+      length += Math.hypot(x - a, y - b, z - c);
+      ring(i).forEach(({ p, n }, k) => this.point(p, n, [k / sides, length], kind, light, (sway * i) / (path.length - 1)));
+    });
+    this.join(path.length, sides + 1);
     return this;
   }
 
   /** A ball, pressed flat along `flat` when `thin` is small. */
-  ball(at: P, size: P, kind: Green, light = 1, sway = 0, turn = 0, detail: readonly [number, number] = [7, 5]): this {
-    const [around, up] = detail;
+  ball(at: P, size: P, kind: Green, light = 1, sway = 0, turn = 0, [around, up]: readonly [number, number] = [7, 5]): this {
     const [c, s] = [Math.cos(turn), Math.sin(turn)];
     const spin = ([x, y, z]: P): P => [c * x + s * z, y, -s * x + c * z];
-    const on = (i: number, j: number) => {
-      const [a, b] = [(i / around) * 2 * Math.PI, (j / up) * Math.PI];
-      const n: P = [Math.sin(b) * Math.cos(a), -Math.cos(b), Math.sin(b) * Math.sin(a)];
-      return { p: add(at, spin([n[0] * size[0], n[1] * size[1], n[2] * size[2]])), n: unit(spin([n[0] / size[0], n[1] / size[1], n[2] / size[2]])) };
-    };
-    for (let i = 0; i < around; i++) {
-      for (let j = 0; j < up; j++) {
-        for (const [a, b] of [[i, j], [i + 1, j + 1], [i + 1, j], [i, j], [i, j + 1], [i + 1, j + 1]] as const) {
-          const { p, n } = on(a, b);
-          this.point(p, n, [a / around, b / up], kind, light, sway);
-        }
+    for (let j = 0; j <= up; j++) {
+      for (let i = 0; i <= around; i++) {
+        const [a, b] = [(i / around) * 2 * Math.PI, (j / up) * Math.PI];
+        const n: P = [Math.sin(b) * Math.cos(a), -Math.cos(b), Math.sin(b) * Math.sin(a)];
+        this.point(add(at, spin([n[0] * size[0], n[1] * size[1], n[2] * size[2]])), unit(spin([n[0] / size[0], n[1] / size[1], n[2] / size[2]])), [i / around, j / up], kind, light, sway);
       }
     }
+    this.join(up + 1, around + 1, (row, upper) => (upper ? row < up - 1 : row > 0));
     return this;
   }
 
   /** A strip through points, `wide` at each. Used for blades and for the halves of a frond. */
   strip(path: readonly P[], side: P, wide: readonly number[], normal: (t: number) => P, uv: (across: number, t: number) => [number, number], kind: Green, light: number, sway: number): this {
-    const last = path.length - 1;
-    const at = (i: number, across: number) => add(path[i] ?? [0, 0, 0], side, across * (wide[i] ?? 0));
-    for (let i = 0; i < last; i++) {
-      for (const [step, across] of [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]] as const) {
-        const t = (i + step) / last;
-        this.point(at(i + step, across), normal(t), uv(across, t), kind, light, sway * t * t);
-      }
-    }
+    path.forEach((middle, i) => {
+      const t = i / (path.length - 1);
+      for (const across of [0, 1]) this.point(add(middle, side, across * (wide[i] ?? 0)), normal(t), uv(across, t), kind, light, sway * t * t);
+    });
+    this.join(path.length, 2);
     return this;
   }
 
@@ -127,7 +133,7 @@ export class Plant {
     for (const [name, values, size] of [['position', this.positions, 3], ['normal', this.normals, 3], ['uv', this.uvs, 2], ['aTrait', this.traits, 3]] as const) {
       geometry.setAttribute(name, new BufferAttribute(new Float32Array(values), size));
     }
-    return geometry;
+    return geometry.setIndex(new BufferAttribute(new Uint16Array(this.corners), 1));
   }
 }
 
@@ -195,7 +201,7 @@ export function lemonTree(): BufferGeometry {
     const n = onBall(i, 26);
     if (n[1] > 0.62) continue;
     const hang: P = [n[0] * 1.42, 2.3 + n[1] * 1.1, n[2] * 1.42];
-    plant.ball(hang, [0.075, 0.1, 0.075], GREEN.fruit, 1, 0.4, 0, [6, 4]);
+    plant.fruit(hang, 0.075, 0.1, 1, 0.4);
   }
   return plant.build();
 }
@@ -269,7 +275,7 @@ export function palm(): BufferGeometry {
   for (const angle of [0.6, 2.8, 4.7]) {
     const [dx, dz] = [Math.cos(angle), Math.sin(angle)];
     plant.tube([[head[0], head[1], head[2], 0.02], [head[0] + dx * 0.5, head[1] - 0.05, head[2] + dz * 0.5, 0.016], [head[0] + dx * 0.68, head[1] - 0.55, head[2] + dz * 0.68, 0.012]], GREEN.stem, 4, 0.3);
-    for (let i = 0; i < 9; i++) plant.ball([head[0] + dx * (0.62 + plant.shake(0.12)), head[1] - 0.45 - 0.05 * i + plant.shake(0.04), head[2] + dz * (0.62 + plant.shake(0.12))], [0.06, 0.07, 0.06], GREEN.fruit, 0.9, 0.3, 0, [5, 3]);
+    for (let i = 0; i < 9; i++) plant.fruit([head[0] + dx * (0.62 + plant.shake(0.12)), head[1] - 0.45 - 0.05 * i + plant.shake(0.04), head[2] + dz * (0.62 + plant.shake(0.12))], 0.06, 0.07, 0.9, 0.3);
   }
   return plant.build();
 }
@@ -280,12 +286,12 @@ export function pricklyPear(): BufferGeometry {
   const grow = (foot: P, lean: number, turn: number, size: number, left: number): void => {
     const way: P = [Math.sin(lean) * Math.cos(turn), Math.cos(lean), Math.sin(lean) * Math.sin(turn)];
     const middle = add(foot, way, size * 0.92);
-    plant.ball(middle, [size * 0.74, size, size * 0.13], GREEN.cactus, 0.75 + 0.25 * plant.random(), 0, turn + 0.7, [9, 6]);
+    plant.ball(middle, [size * 0.74, size, size * 0.13], GREEN.cactus, 0.75 + 0.25 * plant.random(), 0, turn + 0.7, [6, 8]);
     if (left === 0 || plant.random() < 0.25) {
       for (let i = -1; i <= 1; i++) {
         const [c, s] = [Math.cos(turn + 0.7), Math.sin(turn + 0.7)];
         const off = i * size * 0.42;
-        plant.ball([middle[0] + c * off, middle[1] + size * (0.98 - 0.24 * i * i), middle[2] - s * off], [0.045, 0.07, 0.045], GREEN.fruit, 1, 0, 0, [5, 4]);
+        plant.fruit([middle[0] + c * off, middle[1] + size * (0.98 - 0.24 * i * i), middle[2] - s * off], 0.045, 0.07);
       }
       return;
     }
@@ -338,7 +344,7 @@ export function pottedLemon(): BufferGeometry {
   crown(plant, [0.02, 1.62, 0], [0.56, 0.52, 0.56], 56, [0.46, 0.46], TWIG.broad, GREEN.lemon, 0.3);
   for (let i = 0; i < 13; i++) {
     const n = onBall(i, 13);
-    if (n[1] < 0.7) plant.ball([0.02 + n[0] * 0.58, 1.58 + n[1] * 0.5, n[2] * 0.58], [0.05, 0.068, 0.05], GREEN.fruit, 1, 0.2, 0, [6, 4]);
+    if (n[1] < 0.7) plant.fruit([0.02 + n[0] * 0.58, 1.58 + n[1] * 0.5, n[2] * 0.58], 0.05, 0.068, 1, 0.2);
   }
   return plant.build();
 }

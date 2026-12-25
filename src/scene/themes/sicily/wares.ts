@@ -4,7 +4,7 @@ import { createCopies, type Placement, type Props } from '../harbour/props.ts';
 import { DAYLIGHT, type SunUniforms } from './daylight.ts';
 import { choice, ink } from './palette.ts';
 import { WARE } from './shapes.ts';
-import { casterOf, casting, type Solid } from './shadows.ts';
+import { casting, crowdOf, type Solid } from './shadows.ts';
 
 /** Boats roll, cloth waves in the wind; what hangs on a line hangs below zero. */
 const VERTEX = /* glsl */ `
@@ -224,7 +224,7 @@ export function createWares(wares: readonly Ware[], shared: SunUniforms): Wares 
     const geometry = shape();
     const props = createCopies(geometry, material, places, reach);
     root.add(props.object);
-    return { props, small, solid: { caster: casterOf(geometry, mask, props.matrices) } };
+    return { props, small, solid: crowdOf(geometry, mask, props.matrices) };
   });
   return {
     ...layer(root, material, mask, ...laid.map(({ props }) => props)),
