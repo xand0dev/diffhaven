@@ -129,6 +129,9 @@ export const GREEN_FRAGMENT = /* glsl */ `
       color = mix(color, mix(${ink('cobalt')}, ${ink('lemon')}, step(0.5, fract(around * 0.5))), leaf);
       color = mix(color, ${ink('cobalt')}, belt);
       gloss = 0.16;
+    } else if (kind == ${GREEN.petal}) {
+      color = mix(${ink('bloom')}, ${ink('petal')}, vTint) * 0.95;
+      thin = 0.7;
     } else {
       color = vec3(0.016, 0.03, 0.012);
     }
@@ -140,7 +143,7 @@ export const GREEN_FRAGMENT = /* glsl */ `
     float sun = mix(max(facing, 0.0), max(facing * 0.6 + 0.4, 0.0), thin) * reached;
     float through1 = thin * reached * (0.3 + 0.7 * pow(max(dot(view, uKey), 0.0), 3.0)) * (1.0 - 0.6 * max(facing, 0.0));
     vec3 lit = color * (cool * vTrait.y + uLight * sun * mix(vTrait.y, 1.0, 0.4)) + color * vec3(1.25, 1.3, 0.55) * uLight * through1 * 0.62 * vTrait.y;
-    if (kind == ${GREEN.bloom} || (kind < ${BARE} && color.r > color.g * 1.2)) lit = color * (cool * vTrait.y + uLight * (sun + through1 * 0.75) * mix(vTrait.y, 1.0, 0.4));
+    if (kind == ${GREEN.bloom} || kind == ${GREEN.petal} || (kind < ${BARE} && color.r > color.g * 1.2)) lit = color * (cool * vTrait.y + uLight * (sun + through1 * 0.75) * mix(vTrait.y, 1.0, 0.4));
     if (gloss > 0.0) lit += heavens(reflect(view, normal)) * gloss * vTrait.y * (0.5 + 3.0 * pow(1.0 - abs(dot(view, normal)), 4.0));
     gl_FragColor = vec4(graded(throughAir(lit, vWorld)).rgb, cover);
   }

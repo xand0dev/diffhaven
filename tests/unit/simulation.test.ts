@@ -3,7 +3,7 @@ import { readDemoPort } from '../../build/demo-snapshot.ts';
 import { Clearance } from '../../src/layout/clearance.ts';
 import { planCity } from '../../src/layout/index.ts';
 import { FixedClock, STEP } from '../../src/simulation/clock.ts';
-import { createPeople } from '../../src/simulation/people.ts';
+import { createPeople, PERSON } from '../../src/simulation/people.ts';
 import { Residents } from '../../src/simulation/residents.ts';
 
 const layout = planCity((await readDemoPort()).snapshot);
@@ -19,6 +19,26 @@ describe('residents', () => {
       seen.forEach((phases, index) => phases.add(people.phaseOf(index)));
     }
     for (const phases of seen) expect([...phases].sort()).toEqual(['inside', 'waiting', 'walking']);
+  });
+
+  it('cross the water between the railings of a bridge', () => {
+    const people = residents();
+    const buffer = createPeople(90);
+    let crossings = 0;
+    for (let t = 0; t < 900; t += 0.1) {
+      people.step(0.1);
+      people.write(buffer);
+      for (let i = 0; i < buffer.count; i++) {
+        const [x = 0, z = 0] = [buffer.data[i * PERSON.stride + PERSON.x], buffer.data[i * PERSON.stride + PERSON.z]];
+        for (const { axis, a, b, width } of layout.bridges) {
+          const [along, across] = axis === 'x' ? [x, z - a.z] : [z, x - a.x];
+          if (along <= (axis === 'x' ? a.x : a.z) || along >= (axis === 'x' ? b.x : b.z) || Math.abs(across) > 6) continue;
+          crossings++;
+          expect(Math.abs(across), `at ${along - (axis === 'x' ? a.x : a.z)} m`).toBeLessThan(width / 2 - 0.35);
+        }
+      }
+    }
+    expect(crossings).toBeGreaterThan(100);
   });
 
   it('live the same morning for the same snapshot', () => {

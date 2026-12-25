@@ -63,6 +63,17 @@ export const TOOLS = /* glsl */ `
     return vec2(gap * seen, mix(0.5, hash1(floor(grid) + 0.5), seen));
   }
 
+  /** The same where the eye looks along the ground: \`pixel\` is what one pixel covers along each axis. */
+  vec2 masonry(vec2 at, vec2 stone, float joint, vec2 pixel) {
+    vec2 grid = at / stone;
+    grid.x += mod(floor(grid.y), 2.0) * 0.5;
+    vec2 edge = (0.5 - abs(fract(grid) - 0.5)) * stone;
+    vec2 gap = 1.0 - smoothstep(vec2(joint * 0.5), joint * 0.5 + 0.012 + pixel, edge);
+    // A joint thinner than a pixel keeps its share of the pixel.
+    gap *= min((joint + 0.012) / (pixel + 1e-4), 1.0) * smoothstep(stone * 0.8, stone * 0.2, pixel);
+    return vec2(max(gap.x, gap.y), mix(0.5, hash1(floor(grid) + 0.5), smoothstep(0.7, 0.2, max(pixel.x / stone.x, pixel.y / stone.y))));
+  }
+
   /** Materials write linear light; \`picture.ts\` develops it. */
   vec4 graded(vec3 color) {
     return vec4(max(color, 0.0), 1.0);

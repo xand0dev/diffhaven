@@ -11,26 +11,29 @@ import { createPeople } from '../harbour/people.ts';
 import { drawPlan } from '../harbour/plan-texture.ts';
 import { createRain } from '../harbour/rain.ts';
 import { createSpray } from '../harbour/spray.ts';
-import { createThread } from '../harbour/thread.ts';
 import { Wake } from '../harbour/wake.ts';
 import { createWater } from '../harbour/water.ts';
 import { createSignals } from '../signals.ts';
 import type { CityTheme } from '../types.ts';
+import { createBloom } from './bloom.ts';
 import { createBuildings } from './buildings.ts';
 import { Caustics } from './caustics.ts';
 import { Clouds } from './clouds.ts';
 import { createCoast } from './coast.ts';
 import { DAYLIGHT, type SunUniforms } from './daylight.ts';
 import { furnish } from './dressing.ts';
+import { createFlags } from './flags.ts';
 import { plantGardens } from './gardens.ts';
 import { createGreenery } from './greenery.ts';
 import { createGround } from './ground.ts';
 import { createHour } from './hours.ts';
+import { createInfiorata } from './infiorata.ts';
 import { Openness } from './openness.ts';
 import { PALETTE } from './palette.ts';
 import { SEA } from './sea.ts';
 import { casterOf, casting, Shadows } from './shadows.ts';
 import { measureShoals } from './shoals.ts';
+import { createSilhouettes } from './silhouettes.ts';
 import { createSky } from './sky.ts';
 import { FESTA, FOLK, JULY } from './summer.ts';
 import { createWares } from './wares.ts';
@@ -44,7 +47,7 @@ const AWAY = 130;
 export const sicily: CityTheme = {
   id: 'sicily',
   accent: PALETTE.bloom,
-  create({ layout, quality: first, mood }) {
+  create({ layout, marks, quality: first, mood }) {
     const root = new Group();
     const lamps = placeLamps(layout);
     const plan = drawPlan(layout, lamps);
@@ -100,12 +103,15 @@ export const sicily: CityTheme = {
     const greenery = createGreenery(plantGardens(layout, yards), shared);
     const signals = createSignals(layout, PALETTE.bloom, shared);
     const people = createPeople(shared, FOLK);
-    const thread = createThread(shared, pixels);
+    const silhouettes = createSilhouettes(shared);
+    const bloom = createBloom(layout, greenery.material, pixels);
+    const flags = createFlags(layout, marks, shared, pixels);
+    const path = createInfiorata(shared, pixels);
     const launch = createLaunch(shared, JULY);
     const course = createCourse(bounds, (x, z) => waterway.clear(x, z), shared, pixels, FESTA);
     const rain = createRain(shared);
     const spray = createSpray(shared, pixels, DAYLIGHT);
-    const layers = [sky, water, createCoast(layout, shared), ground, buildings, greenery, wares, people, thread, launch, course, spray, rain, signals];
+    const layers = [sky, water, createCoast(layout, shared), ground, buildings, greenery, bloom, wares, flags, silhouettes, people, path, launch, course, spray, rain, signals];
     for (const { object } of layers) root.add(object);
     shadows.add(ground, ...buildings.solids, ...greenery.solids, ...wares.solids);
     const hull = casterOf(launch.hull.geometry, casting(launch.hull.material));
@@ -134,7 +140,7 @@ export const sicily: CityTheme = {
       shared.uAroundOn.value = 0;
       if (!on || !boat) return around.forget();
       const { x, y, z } = boat;
-      withPixels(Around.PIXELS, () => around.draw(renderer, scene, x, y + 1.3, z, [water.object, launch.object, rain.object, spray.object]));
+      withPixels(Around.PIXELS, () => around.draw(renderer, scene, x, y + 1.3, z, [water.object, launch.object, rain.object, spray.object, silhouettes.object]));
       shared.uAroundOn.value = 1;
     };
     const look = new Vector3();
@@ -160,8 +166,11 @@ export const sicily: CityTheme = {
         buildings.setEmphasis(emphasis);
         signals.set(emphasis);
       },
-      setThread: thread.set,
-      setPeople: people.set,
+      setThread: path.set,
+      setPeople(buffer) {
+        people.set(buffer);
+        silhouettes.set(buffer);
+      },
       setMood(next, cut) {
         hour.set(next);
         if (!cut) return;
@@ -184,6 +193,7 @@ export const sicily: CityTheme = {
         pixels.value = pixelsPerRadian;
         sinceLast = delta;
         buildings.update(delta, time);
+        bloom.update(buildings.shown(), delta);
         greenery.near(eye);
         wares.near(eye);
         signals.update(delta, pixelsPerRadian);
@@ -204,7 +214,7 @@ export const sicily: CityTheme = {
         const mirrored = quality.mirror > 0 && camera.position.y < HIGH;
         if (mirrored) {
           mirror.resize(width * quality.mirror, height * quality.mirror);
-          withPixels(pixels.value * quality.mirror, () => mirror.draw(renderer, scene, camera, 0, [water.object, rain.object]));
+          withPixels(pixels.value * quality.mirror, () => mirror.draw(renderer, scene, camera, 0, [water.object, rain.object, silhouettes.object]));
         }
         water.prepare(camera.position, { sea: ocean, mirror: mirrored ? mirror : null, wake: wake.texture, wakeRect: wake.rect, foam: foam.texture });
       },

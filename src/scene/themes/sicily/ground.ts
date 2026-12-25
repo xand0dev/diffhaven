@@ -77,8 +77,8 @@ const FRAGMENT = /* glsl */ `
       bool street = kind == ${GROUND.asphalt};
       vec2 size = street ? vec2(0.96, 0.52) : vec2(0.62, 0.44);
       vec2 at = flat1 ? vWorld.xz : vec2(vWorld.x + vWorld.z, vWorld.y);
-      vec2 wobble = vec2(noise2(at * 1.7), noise2(at * 1.7 + 9.0)) * 0.05;
-      vec2 slab = masonry(at + wobble, size, 0.02, pixel);
+      vec2 wobble = vec2(noise2(at * 1.7), noise2(at * 1.7 + 9.0)) * 0.03;
+      vec2 slab = masonry(at + wobble, size, 0.02, flat1 ? fwidth(vWorld.xz) * 0.75 : vec2(pixel));
       float stone = slab.y;
       vec3 pale = mix(${ink('paving')}, ${ink('limestone')}, 0.1 + 0.5 * hash1(vec2(stone, 3.0)));
       color = pale * mix(0.8, 0.96, stone) * (street ? 1.0 : 0.9);
@@ -91,7 +91,7 @@ const FRAGMENT = /* glsl */ `
       vec3 joint = mix(vec3(0.3, 0.235, 0.15), vec3(0.13, 0.18, 0.05), moss);
       color = mix(color, joint, slab.x * 0.72);
       color = mix(color, color * vec3(0.72, 0.76, 0.6), moss * 0.25);
-      height = -0.014 * slab.x + (stone - 0.5) * 0.006 + worn * 0.004 + grit * 0.0012;
+      height = -0.014 * slab.x + (stone - 0.5) * 0.006 * (1.0 - slab.x) + worn * 0.004 + grit * 0.0012;
       gloss = (0.05 + 0.1 * stone) * (1.0 - slab.x) * (street ? 1.0 : 0.5);
     } else if (kind == ${GROUND.quay}) {
       vec2 at = flat1 ? vWorld.xz : vec2(dot(vWorld.xz, vec2(-normal.z, normal.x)), vWorld.y);
@@ -99,7 +99,7 @@ const FRAGMENT = /* glsl */ `
       vec2 block = masonry(at + wobble + vec2(0.0, 0.08), vec2(1.18, 0.47), 0.03, pixel);
       float rough = layers(at * 4.2 + block.y * 30.0);
       float pits = smoothstep(0.7, 0.92, noise2(at * vec2(17.0, 23.0) + noise2(at * 5.0) * 3.0)) * smoothstep(0.03, 0.008, pixel);
-      height = (-0.045 * block.x + rough * 0.03 - pits * 0.012) * smoothstep(0.2, 0.03, pixel);
+      height = (-0.045 * block.x + (rough * 0.03 - pits * 0.012) * (1.0 - block.x)) * smoothstep(0.2, 0.03, pixel);
       color = mix(${ink('sandstone')}, ${ink('limestone')}, 0.35 + 0.6 * block.y) * (0.66 + 0.4 * rough) * (1.0 - 0.6 * block.x) * (1.0 - 0.28 * pits);
       color *= 0.9 + 0.3 * layers(at * 0.3);
       // The sea has drawn its own line: dark and wet below, a band of salt above.

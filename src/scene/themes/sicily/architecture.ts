@@ -27,7 +27,19 @@ export interface Design {
   readonly step: number;
   /** Where the front wall stands, as a share of the depth. */
   readonly front: number;
+  /** Half the width of the plate with the name, as a share of the width. */
+  readonly sign: number;
+  /** The edge along which a plant in bloom spreads: its level, half its width, and its back and front as shares of the plot. */
+  readonly edge: { readonly level: Rung; readonly half: number; readonly z: Range };
 }
+
+type Range = readonly [number, number];
+/** A level in metres from the street, from the top or from the step. */
+type Rung = Exclude<Level, number>;
+type Shift = (metres: number) => Rung;
+const up: Shift = (metres) => ({ up: metres });
+const down: Shift = (metres) => ({ down: metres });
+const onStep: Shift = (metres) => ({ step: metres });
 
 export const DOOR = 0.13;
 export const SIGN = [3.3, 3.86] as const;
@@ -35,18 +47,20 @@ export const SIGN = [3.3, 3.86] as const;
 export const GROUND_FLOOR = 4.05;
 const STOREY = 3.15;
 
+const PALAZZO = { step: 0, front: 0.44, sign: 0.31 } as const;
 const PALAZZI: readonly Design[] = [
-  { build: hipped, crown: 2.35, step: 0, front: 0.44 },
-  { build: loggia, crown: 5, step: 0, front: 0.44 },
-  { build: terraced, crown: 3.15, step: 0, front: 0.44 },
-  { build: stepped, crown: 2.3, step: 0.6, front: 0.44 },
+  { ...PALAZZO, build: hipped, crown: 2.35, edge: { level: down(1.86), half: 0.5, z: [-0.5, 0.5] } },
+  { ...PALAZZO, build: loggia, crown: 5, edge: { level: down(3.95), half: 0.44, z: [-0.44, 0.44] } },
+  { ...PALAZZO, build: terraced, crown: 3.15, edge: { level: down(1.95), half: 0.44, z: [-0.44, 0.44] } },
+  { ...PALAZZO, build: stepped, crown: 2.3, step: 0.6, edge: { level: onStep(0.95), half: 0.44, z: [0, 0.44] } },
 ];
-const TOWER: Design = { build: campanile, crown: 8, step: 0.34, front: 0.44 };
-const DOMED: Design = { build: domed, crown: 3.3, step: 0, front: 0.48 };
-const LOW_DOMED: Design = { build: lowDomed, crown: 1.7, step: 0, front: 0.48 };
-const SHEDS: Design = { build: sheds, crown: 2, step: 0, front: 0.47 };
-const CUBES: Design = { build: cubes, crown: 1.2, step: 0, front: 0.46 };
-const ROW: Design = { build: row, crown: 0, step: 0, front: 0.46 };
+const TOWER: Design = { ...PALAZZO, build: campanile, crown: 8, step: 0.34, edge: { level: onStep(0.05), half: 0.5, z: [-0.5, 0.5] } };
+const PORTICO = { step: 0, front: 0.48, sign: 0.245, edge: { level: up(4.2), half: 0.47, z: [0.24, 0.48] } } as const;
+const DOMED: Design = { ...PORTICO, build: domed, crown: 3.3 };
+const LOW_DOMED: Design = { ...PORTICO, build: lowDomed, crown: 1.7 };
+const SHEDS: Design = { build: sheds, crown: 2, step: 0, front: 0.47, sign: 0.29, edge: { level: down(1.9), half: 0.495, z: [-0.48, 0.49] } };
+const CUBES: Design = { build: cubes, crown: 1.2, step: 0, front: 0.46, sign: 0.29, edge: { level: down(0.55), half: 0.42, z: [-0.46, 0.46] } };
+const ROW: Design = { build: row, crown: 0, step: 0, front: 0.46, sign: 0.235, edge: { level: down(1.75), half: 0.5, z: [-0.44, 0.47] } };
 
 export const DESIGNS: readonly Design[] = [...PALAZZI, TOWER, DOMED, LOW_DOMED, SHEDS, CUBES, ROW];
 
@@ -77,15 +91,15 @@ export function storeysOf(parcel: Parcel, { crown, step }: Design): Storeys {
   return { columns, count, high, step: step > 0 ? GROUND_FLOOR + high * Math.max(1, Math.round(count * step)) + 0.2 : 0 };
 }
 
+/** Metres above the street at which the edge for a plant lies. */
+export function edgeOf(parcel: Parcel, design: Design): number {
+  const { level } = design.edge;
+  return 'up' in level ? level.up : 'down' in level ? parcel.height - level.down : storeysOf(parcel, design).step + level.step;
+}
+
 export const ARCHITECTURE: Readonly<Record<BuildingKind, readonly Design[]>> = {
   tower: [...PALAZZI, TOWER], library: [DOMED, LOW_DOMED], workshop: [SHEDS], warehouse: [CUBES], group: [ROW],
 };
-
-type Range = readonly [number, number];
-type Shift = (metres: number) => Level;
-const up: Shift = (metres) => ({ up: metres });
-const down: Shift = (metres) => ({ down: metres });
-const onStep: Shift = (metres) => ({ step: metres });
 
 /** Nominal size of a plot, for curves that must look round on every plot. */
 const WIDE = { tower: 6.9, library: 9.1, workshop: 9.4, warehouse: 9.5, group: 9.8 } as const;

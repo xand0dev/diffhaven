@@ -113,7 +113,7 @@ export const FACADE = /* glsl */ `
   vec3 stoneAt(vec2 at, float pixel, out float height) {
     vec2 stone = masonry(at + vec2(noise2(at * 1.3), noise2(at * 1.3 + 4.0)) * 0.05, vec2(0.64, 0.31), 0.02, pixel);
     float rough = layers(at * 5.0 + stone.y * 17.0);
-    height = (-0.018 * stone.x + rough * 0.012) * smoothstep(0.16, 0.02, pixel);
+    height = (-0.018 * stone.x + rough * 0.012 * (1.0 - stone.x)) * smoothstep(0.16, 0.02, pixel);
     return mix(${ink('sandstone')}, ${ink('limestone')}, 0.2 + 0.8 * stone.y) * (0.68 + 0.36 * rough) * (1.0 - 0.45 * stone.x);
   }
 

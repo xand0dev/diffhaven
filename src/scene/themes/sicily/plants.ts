@@ -5,7 +5,7 @@ import { inTwig, TWIG, type Twig } from './leaves.ts';
 /** What a part of a plant is made of. Numbers below `BARE` have leaves cut out of a picture, the others are solid. */
 export const GREEN = {
   lemon: 0, olive: 1, pine: 2, cypress: 3, oleander: 4, palm: 5, vine: 6, balcony: 7, bloom: 8, dry: 9,
-  bark: 10, stem: 11, cactus: 12, agave: 13, fruit: 14, pot: 15, glazed: 16, core: 17,
+  bark: 10, stem: 11, cactus: 12, agave: 13, fruit: 14, pot: 15, glazed: 16, core: 17, petal: 18,
 } as const;
 export const BARE = GREEN.bark;
 export type Green = (typeof GREEN)[keyof typeof GREEN];

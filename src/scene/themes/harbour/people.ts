@@ -78,8 +78,9 @@ export function createPeople(shared: SharedUniforms, { air, figure: shape, worn,
         // The body rises over the standing leg and leans into the walk.
         p.y += abs(cos(phase)) * 0.045 * gait;
         p.z += p.y * 0.05 * gait;
-        if (aLimb > 4.5 && light < 0.5) p = vec3(0.0);
-        if (aLimb > 4.5 && light > 1.5) p = (p - vec3(-0.25, 0.8, 0.36)) * 1.35 + vec3(-0.25, 0.8, 0.36);
+        bool carried = aLimb > 4.5 && aLimb < 5.5;
+        if (carried && light < 0.5) p = vec3(0.0);
+        if (carried && light > 1.5) p = (p - vec3(-0.25, 0.8, 0.36)) * 1.35 + vec3(-0.25, 0.8, 0.36);
         vTint = light > 1.5 ? 0.1 : fract(float(gl_InstanceID) * 0.618);
         if (aLimb > 5.5 && worn(aLimb, vTint) < 0.5) p = vec3(0.0, 1.0, 0.0);
         p *= presence * mix(1.0, 1.06, step(1.5, light));
@@ -113,21 +114,23 @@ export function createPeople(shared: SharedUniforms, { air, figure: shape, worn,
   });
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
+  return { ...layer(mesh, geometry, material, figure), set: forEveryone(geometry) };
+}
+
+/** Draws a geometry once for each person: `aPlace` is where they stand and look, `aState` their step, gait, presence and lantern. */
+export function forEveryone(geometry: InstancedBufferGeometry): (buffer: PeopleBuffer) => void {
   let bound: PeopleBuffer | null = null;
   let source: InstancedInterleavedBuffer | null = null;
-  return {
-    ...layer(mesh, geometry, material, figure),
-    set(buffer) {
-      if (bound !== buffer) {
-        bound = buffer;
-        source = new InstancedInterleavedBuffer(buffer.data, PERSON.stride, 1);
-        source.setUsage(DynamicDrawUsage);
-        geometry.setAttribute('aPlace', new InterleavedBufferAttribute(source, 4, PERSON.x));
-        geometry.setAttribute('aState', new InterleavedBufferAttribute(source, 4, PERSON.phase));
-      }
-      geometry.instanceCount = buffer.count;
-      if (source) source.needsUpdate = true;
-    },
+  return (buffer) => {
+    if (bound !== buffer) {
+      bound = buffer;
+      source = new InstancedInterleavedBuffer(buffer.data, PERSON.stride, 1);
+      source.setUsage(DynamicDrawUsage);
+      geometry.setAttribute('aPlace', new InterleavedBufferAttribute(source, 4, PERSON.x));
+      geometry.setAttribute('aState', new InterleavedBufferAttribute(source, 4, PERSON.phase));
+    }
+    geometry.instanceCount = buffer.count;
+    if (source) source.needsUpdate = true;
   };
 }
 
@@ -136,6 +139,12 @@ export class Figure {
   private readonly positions: number[] = [];
   private readonly normals: number[] = [];
   private readonly limbs: number[] = [];
+  private readonly slanted: boolean;
+
+  /** With `slanted`, light knows which way a piece tapers. */
+  constructor(slanted = false) {
+    this.slanted = slanted;
+  }
 
   /** Half widths and depths at the bottom and at the top. */
   piece(x: number, z: number, y0: number, y1: number, low: readonly [number, number], high: readonly [number, number], limb: number, sides = 8): this {
@@ -151,9 +160,10 @@ export class Figure {
         limbs.push(limb);
       }
     };
+    const lean = this.slanted ? Math.min(4, (low[0] + low[1] - high[0] - high[1]) / 2 / (y1 - y0)) : 0.1;
     for (let i = 0; i < sides; i++) {
       const [a, b] = [((i + 0.5) / sides) * 2 * Math.PI, ((i + 1.5) / sides) * 2 * Math.PI];
-      const [na, nb] = [[Math.sin(a), 0.1, Math.cos(a)], [Math.sin(b), 0.1, Math.cos(b)]] as [[number, number, number], [number, number, number]];
+      const [na, nb] = [[Math.sin(a), lean, Math.cos(a)], [Math.sin(b), lean, Math.cos(b)]] as [[number, number, number], [number, number, number]];
       face([at(i, y0, low), at(i + 1, y0, low), at(i + 1, y1, high), at(i, y1, high)], [na, nb, nb, na]);
       face([at(i, y1, high), at(i + 1, y1, high), [x, y1, z], [x, y1, z]], []);
     }
