@@ -409,6 +409,26 @@ a {
   background: color-mix(in srgb, var(--blue) 60%, transparent);
 }
 
+.icon__word {
+  display: none;
+}
+
+/* Where there is room, a look has a name. */
+@media (min-width: 1100px) {
+  .icon--look {
+    grid-auto-flow: column;
+    gap: 7px;
+    width: auto;
+    padding: 0 10px;
+  }
+
+  .icon__word {
+    display: inline;
+    font-weight: 500;
+    text-shadow: 0 0 4px var(--graphite), 0 1px 12px var(--graphite);
+  }
+}
+
 .atmosphere {
   display: flex;
   margin-left: auto;
@@ -459,6 +479,7 @@ a {
 .landing {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   padding: calc(var(--edge) * 0.8 + env(safe-area-inset-top)) var(--edge) 0;
   pointer-events: none;
@@ -476,12 +497,8 @@ a {
   text-shadow: 0 1px 12px var(--graphite);
 }
 
-.landing__head .button {
-  margin-left: auto;
-}
-
 .landing__head .atmosphere {
-  margin: 0 -9px 0 0;
+  margin-right: -9px;
 }
 
 .landing h1,
@@ -519,6 +536,7 @@ a {
 
 .address {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: 16px;
   max-width: 500px;
@@ -568,8 +586,9 @@ a {
 
 .address__demo {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 20px;
+  gap: 0 clamp(12px, 4vw, 20px);
 }
 
 .address .button--text {
@@ -2024,7 +2043,12 @@ a {
   z-index: -1;
   background:
     linear-gradient(rgb(15 63 102 / 0.5), transparent 150px),
-    radial-gradient(ellipse 70% 72% at 12% 34%, rgb(15 63 102 / 0.44), transparent);
+    radial-gradient(ellipse 64% 66% at 12% 40%, rgb(15 63 102 / 0.52), transparent);
+}
+
+/* These words lie on white pavement at noon. */
+[data-look='sicily'] .address .button--text {
+  text-shadow: 0 0 2px var(--graphite), 0 0 6px var(--graphite), 0 1px 14px var(--graphite);
 }
 
 [data-look='sicily'] :is(.address__row, .helm, .journey) {

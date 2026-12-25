@@ -12,11 +12,11 @@ const MOODS: Readonly<Record<Mood, readonly [string, ReactNode]>> = {
   shower: ['Sun shower', <path key="shower" d="M1.8 14a7.2 7.2 0 0 1 14.4 0M4.6 14a4.4 4.4 0 0 1 8.8 0M7.2 14a1.8 1.8 0 0 1 3.6 0M5 2.4l-.6 1.7M9.6 1.8 9 3.5M14 2.4l-.6 1.7" />],
 };
 
-/** What a press on the button of a look does, and its picture. */
-const LOOKS: Readonly<Record<Look, readonly [short: string, long: string, picture: string]>> = {
-  harbour: ['Rebuild as a harbour', 'Rebuild the city as a harbour', 'M2 14.5h14M3.5 14.5V8.2L7 5.4l3.5 2.8v6.3M10.5 14.5V3.5h4v11M7 14.5v-3'],
-  sicily: ['Rebuild in Sicily', 'Rebuild the city in Sicily, by day', 'M3.1 12.6c-1.6-3 .3-7.2 3.7-8.6 1.7-.7 3.4-.6 4.7.1l1.9-.6-.4 1.9c1.7 2.2 1.4 5.6-.8 7.7-2.3 2.2-5.9 2.4-7.9.6l-2.1.5.9-1.6ZM12.9 3.7c.7-1.4 1.9-2 3.3-1.9'],
-  blocks: ['Rebuild in blocks', 'Rebuild the city in blocks', 'M9 1.8 15.2 5.3v7.2L9 16.2 2.8 12.5V5.3L9 1.8ZM2.8 5.3 9 9l6.2-3.7M9 9v7.2'],
+/** The word on the button of a look, what a press on it does, and its picture. */
+const LOOKS: Readonly<Record<Look, readonly [word: string, deed: string, picture: string]>> = {
+  harbour: ['Harbour', 'Rebuild the city as a harbour', 'M2 14.5h14M3.5 14.5V8.2L7 5.4l3.5 2.8v6.3M10.5 14.5V3.5h4v11M7 14.5v-3'],
+  sicily: ['Sicily', 'Rebuild the city in Sicily, by day', 'M3.1 12.6c-1.6-3 .3-7.2 3.7-8.6 1.7-.7 3.4-.6 4.7.1l1.9-.6-.4 1.9c1.7 2.2 1.4 5.6-.8 7.7-2.3 2.2-5.9 2.4-7.9.6l-2.1.5.9-1.6ZM12.9 3.7c.7-1.4 1.9-2 3.3-1.9'],
+  blocks: ['Blocks', 'Rebuild the city in blocks', 'M9 1.8 15.2 5.3v7.2L9 16.2 2.8 12.5V5.3L9 1.8ZM2.8 5.3 9 9l6.2-3.7M9 9v7.2'],
 };
 
 /** The looks of the city, the hour, the weather and the sound of the harbour. */
@@ -30,10 +30,11 @@ export function Atmosphere() {
   return (
     <div className="atmosphere">
       {(Object.keys(LOOKS) as Look[]).filter((name) => name !== look).map((name) => {
-        const [short, long, shape] = LOOKS[name];
+        const [word, deed, shape] = LOOKS[name];
         return (
-          <button key={name} type="button" className="icon icon--rebuild" title={short} aria-label={long} onClick={() => void controller.setLook(name)}>
+          <button key={name} type="button" className="icon icon--look" title={deed} aria-label={deed} onClick={() => void controller.setLook(name)}>
             <svg viewBox="0 0 18 18" aria-hidden="true"><path d={shape} /></svg>
+            <span className="icon__word">{word}</span>
           </button>
         );
       })}

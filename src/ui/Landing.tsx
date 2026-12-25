@@ -12,9 +12,6 @@ export function Landing() {
     <main className="landing">
       <header className="landing__head">
         <p className="wordmark">Diffhaven</p>
-        <a className="button button--quiet" href="https://github.com/xand0dev/diffhaven" target="_blank" rel="noreferrer">
-          Source code
-        </a>
         {scene !== 'absent' && <Atmosphere />}
       </header>
       {phase === 'landing' && (
@@ -97,6 +94,9 @@ function AddressForm() {
         <button type="button" className="button button--text" onClick={() => controller.openDemoChange()}>
           Try a pull request
         </button>
+        <a className="button button--text" href="https://github.com/xand0dev/diffhaven" target="_blank" rel="noreferrer">
+          Source code
+        </a>
       </div>
     </form>
   );
