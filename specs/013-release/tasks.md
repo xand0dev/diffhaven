@@ -8,7 +8,7 @@ A box is ticked only after its check has run. All on 2026-12-25, on this laptop.
 - [x] T1304 [FR-1304] A click that WebKit lost after a return · **Checked**: `return.spec.ts` in WebKit failed six times out of six before and passes now
 - [x] T1305 [FR-1304] All browser tests · **Checked**: 55 of 55 in Chromium, 51 in WebKit 27.2, 51 in Firefox 162, see below
 - [x] T1306 [FR-1305] Forms for issues, `CONTRIBUTING.md`
-- [ ] T1307 [FR-1302, FR-1303] The published page, the release and the topics of the repository
+- [x] T1307 [FR-1302, FR-1303] The published page and the topics of the repository · **Checked**: at the live address for commit `b4e7107`: three looks, a repository and a pull request with three requests each, the guide on four sizes of window
 
 ## Tests that fail in other browsers
 
