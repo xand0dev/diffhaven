@@ -1,4 +1,4 @@
-import type { Object3D, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import type { Object3D, PerspectiveCamera, Scene, Vector4, WebGLRenderer } from 'three';
 import type { CityLayout } from '../../domain/types.ts';
 import type { Route } from '../../layout/route.ts';
 import type { PeopleBuffer } from '../../simulation/people.ts';
@@ -11,7 +11,8 @@ export interface CityTheme {
   readonly id: string;
   /** The one saturated colour: habitation and the chosen path. The edge of a change into this look glows in it. */
   readonly accent: string;
-  create(input: ThemeInput): ThemeInstance;
+  /** Builds the city piece by piece, so that whatever is on the screen can go on between two of them. */
+  build(input: ThemeInput): Generator<undefined, ThemeInstance>;
 }
 
 export interface ThemeInput {
@@ -90,7 +91,9 @@ export interface ThemeInstance {
   setBoat(boat: Readonly<BoatView> | null): void;
   setCourse(course: Readonly<CourseState> | null): void;
   update(frame: FrameInfo): void;
-  /** Called after `update` and before the frame is drawn. */
-  prepare(info: PrepareInfo): void;
+  /** The passes of a look before its frame is drawn, after `update`. All of them run in every frame, but for the first time one by one. */
+  prepare(info: PrepareInfo): Generator<undefined, void>;
+  /** The edge of a change: how far it has come, and whether this look comes or goes. `null` when nothing changes. */
+  setFront?(front: { readonly at: Vector4; readonly arriving: boolean } | null): void;
   dispose(): void;
 }

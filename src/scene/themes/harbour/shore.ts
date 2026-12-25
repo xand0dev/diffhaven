@@ -1,6 +1,7 @@
 import { InstancedBufferAttribute, InstancedMesh, Matrix4, ShaderMaterial } from 'three';
 import { createRandom } from '../../../domain/random.ts';
 import type { CityLayout } from '../../../domain/types.ts';
+import { footOf } from './fjord.ts';
 import { layer, type Layer } from './layer.ts';
 import { Mold, PART } from './mold.ts';
 import { ink } from './palette.ts';
@@ -14,6 +15,7 @@ export function createFarShore(layout: CityLayout, shared: SharedUniforms): Laye
   const { bounds } = layout;
   const reach = Math.hypot(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) / 2;
   const centre = { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 };
+  const { near, scale } = footOf(reach);
   const geometry = new Mold().box([-0.5, 0.5], [0, 1], [-0.5, 0.5], PART.wall).build();
   const material = new ShaderMaterial({
     uniforms: shared,
@@ -56,10 +58,11 @@ export function createFarShore(layout: CityLayout, shared: SharedUniforms): Laye
     const bank = [-0.62, -0.1, 0.52][i % 3] ?? 0;
     const spread = (random() + random() + random()) / 3 - 0.5;
     const angle = -Math.PI / 2 + (bank + spread * 0.62) * 1.9;
-    const distance = reach * (2 + random() * 0.8) + 190;
+    // On the first slope of the mountains: seen from above, no house may stand in the sea.
+    const distance = near + (4 + random() * 44) * scale;
     const peak = Math.exp(-((spread * 5) ** 2));
-    const height = 5 + random() * 12 + peak * random() ** 2.4 * 74;
-    const width = 9 + random() * 20;
+    const height = (12 + random() * 12 + peak * random() ** 2.4 * 74) * scale;
+    const width = (7 + random() * 14) * scale;
     seeds[i] = random();
     matrix
       .makeRotationY(-angle + random() * 0.5)

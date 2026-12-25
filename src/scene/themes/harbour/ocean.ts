@@ -19,7 +19,7 @@ const TENSION = 7.4e-5;
 const WIND = 5.6;
 const FETCH = 2600;
 /** Where the wind blows to, in radians from +z. */
-const TOWARDS = 2.75;
+export const TOWARDS = 2.75;
 /** Points gather at the crests by this much, which makes them sharp. */
 const CHOP = 1.05;
 
@@ -54,8 +54,8 @@ export class Ocean implements Surface {
     this.parts = {
       fourier: new Fourier(size, SETS.length, 2),
       seeds,
-      evolve: new ScreenPass(EVOLVE, { uTime: this.time, uSeeds: { value: seeds } }, { SIZE: size }, GLSL3),
-      lay: new ScreenPass(LAY, { uField0: { value: null }, uField1: { value: null }, uSet: { value: 0 } }, { SIZE: size }, GLSL3),
+      evolve: new ScreenPass(EVOLVE, { uSize: { value: size }, uTime: this.time, uSeeds: { value: seeds } }, GLSL3),
+      lay: new ScreenPass(LAY, { uField0: { value: null }, uField1: { value: null }, uSet: { value: 0 }, uSize: { value: size } }, GLSL3),
       laid,
     };
     laid.forEach(({ textures }, i) => ([this.moves[i], this.slopes[i]] = [textures[0] ?? null, textures[1] ?? null]));
@@ -150,14 +150,15 @@ const EVOLVE = /* glsl */ `
   layout(location = 1) out highp vec4 oSecond;
   uniform highp sampler2D uSeeds;
   uniform float uTime;
+  uniform int uSize;
   const float TILES[3] = float[3](${SETS.map(({ tile }) => tile.toFixed(3)).join(', ')});
   vec2 times(vec2 a, vec2 b) { return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x); }
   vec2 quarter(vec2 a) { return vec2(-a.y, a.x); }
   void main() {
     ivec2 at = ivec2(gl_FragCoord.xy);
-    int set = at.x / SIZE;
-    ivec2 n = ivec2(at.x - set * SIZE, at.y);
-    n -= SIZE * ivec2(greaterThanEqual(n, ivec2(SIZE / 2)));
+    int set = at.x / uSize;
+    ivec2 n = ivec2(at.x - set * uSize, at.y);
+    n -= uSize * ivec2(greaterThanEqual(n, ivec2(uSize / 2)));
     vec2 k = vec2(n) * 6.283185307179586 / TILES[set];
     float size = max(length(k), 1e-5);
     vec2 u = k / size;
@@ -185,8 +186,9 @@ const LAY = /* glsl */ `
   uniform highp sampler2D uField0;
   uniform highp sampler2D uField1;
   uniform int uSet;
+  uniform int uSize;
   void main() {
-    ivec2 at = ivec2(gl_FragCoord.xy) + ivec2(uSet * SIZE, 0);
+    ivec2 at = ivec2(gl_FragCoord.xy) + ivec2(uSet * uSize, 0);
     vec4 a = texelFetch(uField0, at, 0);
     vec4 b = texelFetch(uField1, at, 0);
     const float CHOP = ${CHOP.toFixed(3)};

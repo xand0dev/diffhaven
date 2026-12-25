@@ -48,15 +48,16 @@ test('hurried presses end with the last look, and the legend speaks of it', asyn
   await page.getByRole('button', { name: 'Legend' }).click();
   const legend = page.getByRole('region', { name: 'Legend' });
   await expect(legend).toContainText('Line of red cubes');
-  await expect(legend).toContainText('Walking cubes, falling digits');
+  await expect(legend).toContainText('Walking cubes, beaches, cranes and towers on squares, falling digits');
 });
 
 test.describe('with reduced motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
-  test('the new look is there at once', async ({ page }) => {
+  test('the new look comes in one cut', async ({ page }) => {
     await openDemo(page);
     await toBlocks(page).click();
     await expect(page.locator('html')).toHaveAttribute('data-look', 'blocks');
-    expect((await probe(page)).changing).toBe(false);
+    // It is made ready out of sight for a moment. No front crosses the screen.
+    await settled(page);
   });
 });

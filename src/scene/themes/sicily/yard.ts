@@ -1,6 +1,7 @@
-import type { CityLayout, Island, Rect } from '../../../domain/types.ts';
+import type { Character, CityLayout, Island, Rect } from '../../../domain/types.ts';
 import { grown, Nearby } from '../../../layout/nearby.ts';
 import type { freeSpots, Spot } from '../harbour/lamps.ts';
+import { beachesOf } from '../shores.ts';
 import { gardensOf } from './ground.ts';
 
 /** People keep to one side of a street, up to this far from its middle. */
@@ -14,6 +15,13 @@ const ENOUGH = 4;
 const FAR = 5;
 /** A street is worth less than its distance, so that things may stand a little closer to it. */
 const STREET = 0.8;
+
+export interface Side {
+  readonly beach: number;
+  readonly length: number;
+  readonly turn: number;
+  readonly at: (s: number, out: number) => Spot;
+}
 
 interface Way {
   readonly ax: number;
@@ -47,8 +55,11 @@ export class Yard {
     const houses = island.parcels.flatMap((index) => layout.parcels[index] ?? []);
     for (const { x, z, width, depth } of houses) this.close({ minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2 });
     for (const garden of gardensOf(island.blocks)) this.close(garden);
-    const { minX, maxX, minZ, maxZ } = island.rect;
+    const { minX, maxX, minZ, maxZ } = island.land;
     for (const { x, z } of lamps) if (x > minX && x < maxX && z > minZ && z < maxZ) this.claim(x, z, 0.4);
+    for (const { island: home, x, z, radius } of layout.landmarks) if (home === island.index) this.claim(x, z, radius);
+    // Nobody stands in a pond.
+    if (island.character === 'gardens') for (const { minX: x0, maxX: x1, minZ: z0, maxZ: z1 } of island.squares) this.claim((x0 + x1) / 2, (z0 + z1) / 2, 11.4);
     const { nodes, edges } = layout.graph;
     this.ways = nodes.flatMap(({ x, z }, from) => {
       if (x < minX - 1 || x > maxX + 1 || z < minZ - 1 || z > maxZ + 1) return [];
@@ -75,7 +86,7 @@ export class Yard {
 
   /** The largest radius that houses, streets and the edge leave here. Beyond `FAR` it is only known to be larger. */
   private clear(x: number, z: number): number {
-    const { minX, maxX, minZ, maxZ } = this.island.rect;
+    const { minX, maxX, minZ, maxZ } = this.island.land;
     const [across, along] = [Math.min(x - minX, maxX - x), Math.min(z - minZ, maxZ - z)];
     let least = Math.min(across, along, (across + along - CHAMFER) / Math.SQRT2) - 0.25;
     if (least <= 0) return 0;
@@ -115,7 +126,7 @@ export class Yard {
   }
 
   private measure(): (Spot & { readonly clear: number })[] {
-    const { minX, maxX, minZ, maxZ } = this.island.rect;
+    const { minX, maxX, minZ, maxZ } = this.island.land;
     const grid = [];
     for (let x = minX + 1; x < maxX; x += GRID) for (let z = minZ + 1; z < maxZ; z += GRID) {
       const clear = this.clear(x, z);
@@ -134,14 +145,32 @@ export class Yard {
     return Math.atan2(best.x - x, best.z - z);
   }
 
-  /** The four edges. `at` counts metres along one and out over the water, `turn` looks at the water. */
-  sides(): readonly { readonly length: number; readonly turn: number; readonly at: (s: number, out: number) => Spot }[] {
-    const { minX, maxX, minZ, maxZ } = this.island.rect;
+  get index(): number {
+    return this.island.index;
+  }
+
+  get character(): Character {
+    return this.island.character;
+  }
+
+  get tone(): number {
+    return this.island.tone;
+  }
+
+  /** Squares, without the room that a landmark needs. */
+  get squares(): readonly Rect[] {
+    return this.island.squares;
+  }
+
+  /** The edges. `at` counts metres along one and out over the water, `turn` looks at the water. `beach` tells how wide the sand is there. */
+  sides(): readonly Side[] {
+    const { minX, maxX, minZ, maxZ } = this.island.land;
+    const { north, east, south, west } = beachesOf(this.island);
     return [
-      { length: maxX - minX, turn: 0, at: (s, out) => ({ x: minX + s, z: maxZ + out }) },
-      { length: maxX - minX, turn: Math.PI, at: (s, out) => ({ x: minX + s, z: minZ - out }) },
-      { length: maxZ - minZ, turn: Math.PI / 2, at: (s, out) => ({ x: maxX + out, z: minZ + s }) },
-      { length: maxZ - minZ, turn: -Math.PI / 2, at: (s, out) => ({ x: minX - out, z: minZ + s }) },
+      { beach: south, length: maxX - minX, turn: 0, at: (s, out) => ({ x: minX + s, z: maxZ + out }) },
+      { beach: north, length: maxX - minX, turn: Math.PI, at: (s, out) => ({ x: minX + s, z: minZ - out }) },
+      { beach: east, length: maxZ - minZ, turn: Math.PI / 2, at: (s, out) => ({ x: maxX + out, z: minZ + s }) },
+      { beach: west, length: maxZ - minZ, turn: -Math.PI / 2, at: (s, out) => ({ x: minX - out, z: minZ + s }) },
     ];
   }
 }

@@ -1,16 +1,43 @@
 import { createRandom, unit } from '../../../domain/random.ts';
-import type { Bridge, CityLayout, Parcel } from '../../../domain/types.ts';
-import { bridgeRise } from '../../../layout/clearance.ts';
+import type { Bridge, Character, CityLayout, Island, Parcel, Rect } from '../../../domain/types.ts';
+import { bridgeRise } from '../../../layout/bridges.ts';
 import { PIER_LENGTH, PIER_WIDTH, QUAY_Y } from '../../../layout/metrics.ts';
 import { lighthouseOf } from '../../../layout/waterway.ts';
-import { placeLamps } from '../harbour/lamps.ts';
+import { crossingsOf } from '../canals.ts';
+import { freeSpots, placeLamps, type Spot } from '../harbour/lamps.ts';
+import { landmarkPlaces } from '../landmarks.ts';
+import { beachesOf, hasBeach, sandAt, sandHeight } from '../shores.ts';
 import type { Cube } from './cubes.ts';
+import { landmarkCubes } from './voxels.ts';
 
 /** Cubes that the buildings, and that the tiles of all islands, may use together. Large cities get larger cubes. */
-const BUDGET = { buildings: 42_000, tiles: 9_000 } as const;
+const BUDGET = { buildings: 64_000, tiles: 30_000, trees: 1200 } as const;
 const SMALLEST = 1.45;
 /** Cubes stand apart by this share, so that the dark between them can be seen. */
 const APART = 0.975;
+
+/** Steel comes in five makes, one for each colour family of the other looks. */
+interface Make {
+  /** Sides of a cube as shares of the common edge: along the front, up, and back. */
+  readonly sides: readonly [number, number, number];
+  /** The darkest and the lightest steel. */
+  readonly steel: readonly [number, number];
+  /** Light of a cube from its place in the wall. */
+  readonly pattern: (i: number, j: number, k: number, up: number) => number;
+}
+const MAKES: readonly Make[] = [
+  // Plain cubes, every one a little different.
+  { sides: [1, 1, 1], steel: [0.13, 0.42], pattern: () => 1 },
+  // Thin plates of bright steel, one on the other.
+  { sides: [1.7, 0.52, 1.5], steel: [0.34, 0.4], pattern: (_i, j) => (j % 4 === 3 ? 0.45 : 1) },
+  // Black pillars.
+  { sides: [0.74, 2.5, 0.9], steel: [0.05, 0.2], pattern: (i, _j, k) => ((i + k) % 2 ? 1.7 : 0.8) },
+  // Long bricks that grow lighter on the way up.
+  { sides: [1.9, 0.92, 1.2], steel: [0.16, 0.36], pattern: (_i, _j, _k, up) => 0.35 + 1.25 * up },
+  // A chessboard.
+  { sides: [1.12, 1.12, 1.12], steel: [0.2, 0.34], pattern: (i, j, k) => ((i + j + k) % 2 ? 1.55 : 0.4) },
+];
+const makeOf = (tone: number): Make => MAKES[tone % MAKES.length] ?? { sides: [1, 1, 1], steel: [0.13, 0.42], pattern: () => 1 };
 
 /** Counts of cubes along each side of a building, and the height of each column. */
 export interface Stack {
@@ -24,7 +51,8 @@ const count = (length: number, edge: number, least: number) => Math.max(least, M
 
 /** The silhouette tells what is inside, the way the roofs of the harbour do. `k` counts from the front. */
 export function stackOf(parcel: Parcel, edge: number): Stack {
-  const [across, deep, high] = [count(parcel.width, edge, 2), count(parcel.depth, edge, 2), count(parcel.height, edge, 2)];
+  const [wide, tall, back] = makeOf(parcel.tone).sides;
+  const [across, deep, high] = [count(parcel.width, edge * wide, 2), count(parcel.depth, edge * back, 2), count(parcel.height, edge * tall, 2)];
   const chance = (i: number, k: number) => unit(`${i}:${k}`, Math.floor(parcel.seed * 0xffff));
   const rim = (i: number, k: number) => Math.min(i, across - 1 - i, k, deep - 1 - k);
   const inmost = Math.floor((Math.min(across, deep) - 1) / 2);
@@ -68,8 +96,9 @@ export function buildingCubes(layout: CityLayout, marks: ReadonlySet<number>): C
   let edge = SMALLEST;
   const total = () => {
     let sum = 0;
-    for (const { width, depth, height } of layout.parcels) {
-      const [a, b, c] = [count(width, edge, 2), count(depth, edge, 2), count(height, edge, 2)];
+    for (const { width, depth, height, tone } of layout.parcels) {
+      const [wide, tall, back] = makeOf(tone).sides;
+      const [a, b, c] = [count(width, edge * wide, 2), count(depth, edge * back, 2), count(height, edge * tall, 2)];
       sum += 2 * (a + b - 2) * c + a * b;
     }
     return sum;
@@ -82,7 +111,8 @@ export function buildingCubes(layout: CityLayout, marks: ReadonlySet<number>): C
     const stack = stackOf(parcel, edge);
     const [w, h, d] = [parcel.width / stack.across, parcel.height / stack.high, parcel.depth / stack.deep];
     // The larger the file, the lighter the steel.
-    const own = 0.13 + 0.42 * (parcel.height / tallest) ** 1.6;
+    const { steel: [dark, more], pattern } = makeOf(parcel.tone);
+    const own = dark + more * (parcel.height / tallest) ** 1.6;
     const marked = marks.has(parcel.index);
     for (const [i, j, k, top] of visible(stack)) {
       const chance = unit(`${i}.${j}.${k}`, parcel.index);
@@ -91,7 +121,7 @@ export function buildingCubes(layout: CityLayout, marks: ReadonlySet<number>): C
         y: QUAY_Y + (j + 0.5) * h,
         z: parcel.z + ((stack.deep - k - 0.5) * d - parcel.depth / 2) * parcel.facing,
         width: w * APART, height: h * APART, depth: d * APART,
-        tone: own * (0.72 + 0.56 * chance) + (top ? 0.06 : 0),
+        tone: own * pattern(i, j, k, (j + 0.5) / stack.high) * (0.72 + 0.56 * chance) + (top ? 0.06 : 0),
         red: marked && top && stack.column(i, k) === stack.high ? 1 : 0,
         flight: 26, parcel: parcel.index,
       });
@@ -100,26 +130,117 @@ export function buildingCubes(layout: CityLayout, marks: ReadonlySet<number>): C
   return cubes;
 }
 
-/** Islands, bridges, piers, lights, the lighthouse and the far hills. */
+/** Tiles of a quarter: the darkest, how much lighter they may be, how uneven the ground is, and the light of a tile from its place. */
+interface Paving {
+  readonly tone: number;
+  readonly more: number;
+  readonly uneven: number;
+  readonly pattern: (i: number, k: number) => number;
+}
+const PAVINGS: Readonly<Record<Character, Paving>> = {
+  town: { tone: 0.12, more: 0.14, uneven: 0.16, pattern: () => 1 },
+  market: { tone: 0.36, more: 0.12, uneven: 0.05, pattern: (i, k) => ((i + k) % 2 ? 1.45 : 0.6) },
+  gardens: { tone: 0.03, more: 0.07, uneven: 0.3, pattern: (i, k) => ((i * 7 + k * 3) % 5 === 0 ? 1.7 : 1) },
+  shipyard: { tone: 0.14, more: 0.05, uneven: 0.04, pattern: (i) => (i % 3 === 0 ? 1.8 : 0.9) },
+  docks: { tone: 0.2, more: 0.04, uneven: 0.02, pattern: (i, k) => ((i >> 1) + (k >> 1)) % 2 ? 1.25 : 0.85 },
+  village: { tone: 0.36, more: 0.3, uneven: 0.24, pattern: () => 1 },
+};
+
+const inside = ({ minX, maxX, minZ, maxZ }: Rect, x: number, z: number) => x > minX && x < maxX && z > minZ && z < maxZ;
+
+/** Level ground of tiles, rings around the middle of a square, and beaches that go down into the water in steps. */
+function addIsland(cubes: Cube[], island: Island, edge: number, random: () => number): void {
+  const { land, squares, character } = island;
+  const { tone, more, uneven, pattern } = PAVINGS[character];
+  const [nx, nz] = [count(land.maxX - land.minX, edge, 2), count(land.maxZ - land.minZ, edge, 2)];
+  const [w, d] = [(land.maxX - land.minX) / nx, (land.maxZ - land.minZ) / nz];
+  const put = (i: number, k: number, top: number, light: number) => cubes.push({
+    x: land.minX + (i + 0.5) * w, y: (top - 2.4) / 2, z: land.minZ + (k + 0.5) * d,
+    width: w * 0.985, height: top + 2.4, depth: d * 0.985, tone: light, flight: -7,
+  });
+  for (let i = 0; i < nx; i++) {
+    for (let k = 0; k < nz; k++) {
+      const [x, z] = [land.minX + (i + 0.5) * w, land.minZ + (k + 0.5) * d];
+      const square = squares.find((rect) => inside(rect, x, z));
+      if (square) {
+        const ring = Math.floor(Math.hypot(x - (square.minX + square.maxX) / 2, z - (square.minZ + square.maxZ) / 2) / edge);
+        put(i, k, QUAY_Y + 0.03 - random() * 0.03, (ring % 2 ? 0.62 : 0.1) + random() * 0.05);
+      } else put(i, k, QUAY_Y + 0.03 - random() ** 2 * uneven, (tone + random() * more) * pattern(i, k));
+    }
+  }
+  if (!hasBeach(island)) return;
+  const { north, east, south, west } = beachesOf(island);
+  const reach = (metres: number, size: number) => Math.ceil((metres * 1.7) / size);
+  for (let i = -reach(west, w); i < nx + reach(east, w); i++) {
+    for (let k = -reach(north, d); k < nz + reach(south, d); k++) {
+      if (i >= 0 && k >= 0 && i < nx && k < nz) continue;
+      const [x, z] = [land.minX + (i + 0.5) * w, land.minZ + (k + 0.5) * d];
+      const [nearX, nearZ] = [Math.min(land.maxX, Math.max(land.minX, x)), Math.min(land.maxZ, Math.max(land.minZ, z))];
+      const sand = sandAt(island, nearX, nearZ);
+      const share = Math.hypot(x - nearX, z - nearZ) / Math.max(sand, 0.01);
+      if (sand < 0.2 || share > 1.5) continue;
+      put(i, k, Math.max(-1.6, sandHeight(share) - random() * 0.12), 0.5 + random() * 0.22 - 0.2 * Math.min(1, share));
+    }
+  }
+}
+
+/** A tree is a post and a few dark cubes. */
+function addTrees(cubes: Cube[], layout: CityLayout, random: () => number): void {
+  const free = freeSpots(layout);
+  const spots: (Spot & { readonly tall: number })[] = [];
+  for (const { character, blocks, squares, index } of layout.islands) {
+    if (character === 'docks' || character === 'shipyard') continue;
+    const grove = character === 'gardens';
+    const own = layout.landmarks.filter(({ island }) => island === index);
+    const grow = (x: number, z: number) => {
+      if (free({ x, z }, 1.2) && own.every((mark) => Math.hypot(mark.x - x, mark.z - z) > mark.radius + 2)) spots.push({ x, z, tall: (grove ? 3.4 : 2.4) + random() * (grove ? 2.6 : 1.4) });
+    };
+    for (const { minX, maxX, minZ, maxZ } of squares) for (let x = minX + 3; x < maxX - 2; x += grove ? 4.4 : 6.4) for (const z of [minZ + 2.4, maxZ - 2.4]) grow(x, z);
+    for (const { garden } of blocks) if (garden) for (let x = garden.minX + 2.4; x < garden.maxX - 1; x += grove ? 4.2 : 7.5) grow(x, (garden.minZ + garden.maxZ) / 2);
+  }
+  const each = Math.max(1, spots.length / BUDGET.trees);
+  for (let n = 0; n < spots.length; n += each) {
+    const spot = spots[Math.floor(n)];
+    if (!spot) continue;
+    const { x, z, tall } = spot;
+    cubes.push({ x, y: QUAY_Y + tall / 2, z, width: 0.26, height: tall, depth: 0.26, tone: 0.12, flight: -6 });
+    for (let i = 0; i < 5; i++) {
+      const [size, turn] = [1.5 - i * 0.16, i * 2.4 + tall * 9];
+      const off = i === 0 ? 0 : 0.78;
+      cubes.push({ x: x + Math.cos(turn) * off, y: QUAY_Y + tall + i * 0.42, z: z + Math.sin(turn) * off, width: size, height: size, depth: size, tone: 0.05 + random() * 0.09, flight: 18 });
+    }
+  }
+}
+
+/** A string of small lamps over a canal. */
+function addCrossings(cubes: Cube[], layout: CityLayout): void {
+  for (const { x, z, turn, wide } of crossingsOf(layout)) {
+    const steps = Math.round(wide / 1.1);
+    for (let i = 0; i <= steps; i++) {
+      const along = (i / steps - 0.5) * wide;
+      const [px, pz] = [x + Math.cos(turn) * along, z + Math.sin(turn) * along];
+      const end = i === 0 || i === steps;
+      if (end) cubes.push({ x: px, y: QUAY_Y + 3, z: pz, width: 0.2, height: 6, depth: 0.2, tone: 0.24, flight: 14 });
+      const size = i % 2 ? 0.34 : 0.2;
+      cubes.push({ x: px, y: QUAY_Y + 5.8 - 1.7 * (1 - ((2 * along) / wide) ** 2), z: pz, width: size, height: size, depth: size, tone: 0.4, white: i % 2 ? 0.9 : 0, flight: 18 });
+    }
+  }
+}
+
+/** Islands, bridges, piers, trees, lights, landmarks, the lighthouse and the far hills. */
 export function groundCubes(layout: CityLayout): Cube[] {
   const random = createRandom(layout.seed);
   const cubes: Cube[] = [];
   let edge = 2.9;
-  const total = () => layout.islands.reduce((sum, { rect }) => sum + count(rect.maxX - rect.minX, edge, 2) * count(rect.maxZ - rect.minZ, edge, 2), 0);
+  const total = () => layout.islands.reduce((sum, { land }) => sum + count(land.maxX - land.minX, edge, 2) * count(land.maxZ - land.minZ, edge, 2), 0);
   while (total() > BUDGET.tiles) edge *= 1.08;
 
-  for (const { rect } of layout.islands) {
-    const [nx, nz] = [count(rect.maxX - rect.minX, edge, 2), count(rect.maxZ - rect.minZ, edge, 2)];
-    const [w, d] = [(rect.maxX - rect.minX) / nx, (rect.maxZ - rect.minZ) / nz];
-    for (let i = 0; i < nx; i++) {
-      for (let k = 0; k < nz; k++) {
-        const top = QUAY_Y + 0.03 - random() ** 2 * 0.16;
-        cubes.push({
-          x: rect.minX + (i + 0.5) * w, y: (top - 2.4) / 2, z: rect.minZ + (k + 0.5) * d,
-          width: w * 0.985, height: top + 2.4, depth: d * 0.985, tone: 0.12 + random() * 0.14, flight: -7,
-        });
-      }
-    }
+  for (const island of layout.islands) addIsland(cubes, island, edge, random);
+  addTrees(cubes, layout, random);
+  addCrossings(cubes, layout);
+  for (const kind of new Set(layout.landmarks.map((landmark) => landmark.kind))) {
+    const shape = landmarkCubes(kind);
+    for (const { x, y, z } of landmarkPlaces(layout, kind)) for (const cube of shape) cubes.push({ ...cube, x: cube.x + x, y: cube.y + y, z: cube.z + z });
   }
   for (const bridge of layout.bridges) addBridge(cubes, bridge, random);
   for (const { position: { x, z } } of layout.piers) {

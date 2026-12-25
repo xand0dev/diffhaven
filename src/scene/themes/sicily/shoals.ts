@@ -1,21 +1,13 @@
 import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RedFormat, Vector4 } from 'three';
-import type { CityLayout, Rect } from '../../../domain/types.ts';
+import type { CityLayout } from '../../../domain/types.ts';
 import { lighthouseOf } from '../../../layout/waterway.ts';
+import { toShore } from '../shores.ts';
 
 const SIDE = 384;
 /** Metres of water around the city that the picture holds. */
 const MARGIN = 70;
 const CHAMFER = 3.4;
 const ROCK = 7.4;
-
-/** Metres to the wall of a quay, below zero on land. */
-function toQuay({ minX, maxX, minZ, maxZ }: Rect, x: number, z: number): number {
-  const dx = Math.abs(x - (minX + maxX) / 2) - (maxX - minX) / 2;
-  const dz = Math.abs(z - (minZ + maxZ) / 2) - (maxZ - minZ) / 2;
-  // Off a corner it is as far as the corner, everywhere else as far as the nearer wall.
-  const box = dx > 0 && dz > 0 ? Math.sqrt(dx * dx + dz * dz) : Math.max(dx, dz);
-  return Math.max(box, (dx + dz + CHAMFER) * Math.SQRT1_2);
-}
 
 /** A picture of the distance to the nearest shore. The depth of the water follows from it. */
 export function measureShoals(layout: CityLayout): { readonly texture: DataTexture; readonly rect: Vector4 } {
@@ -29,7 +21,7 @@ export function measureShoals(layout: CityLayout): { readonly texture: DataTextu
     for (let c = 0; c < SIDE; c++) {
       const x = left + ((c + 0.5) / SIDE) * width;
       let away = Math.hypot(x - light.x, z - light.z) - ROCK;
-      for (const { rect } of islands) away = Math.min(away, toQuay(rect, x, z));
+      for (const island of islands) away = Math.min(away, toShore(island, x, z, CHAMFER));
       data[r * SIDE + c] = DataUtils.toHalfFloat(away);
     }
   }

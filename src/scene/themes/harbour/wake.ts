@@ -52,16 +52,15 @@ export class Wake {
     const back = new Fourier(size);
     const [state, foam, view] = [{ value: null as Texture | null }, { value: null as Texture | null }, { value: null as Texture | null }];
     const common = {
-      uRect: { value: this.rect }, uShift: this.shift, uHull: this.hull, uHullBefore: this.hullBefore, uThrust: this.thrust, uDelta: this.delta,
+      uRect: { value: this.rect }, uShift: this.shift, uSize: { value: size }, uHull: this.hull, uHullBefore: this.hullBefore, uThrust: this.thrust, uDelta: this.delta,
       uSeconds: this.seconds, uStill: this.still, uPlan: this.shared.uPlan, uPlanRect: this.shared.uPlanRect, uState: state, uFoam: foam,
     };
-    const defines = { SIZE: size };
     this.parts = {
       fourier, back, state, foam, spectrum: view,
-      press: new ScreenPass(PRESS, common, defines, GLSL3),
-      churn: new ScreenPass(CHURN, common, defines),
-      travel: new ScreenPass(TRAVEL, { uSpectrum: view, uDelta: this.delta }, defines, GLSL3),
-      show: new ScreenPass(SHOW, common, defines),
+      press: new ScreenPass(PRESS, common, GLSL3),
+      churn: new ScreenPass(CHURN, common),
+      travel: new ScreenPass(TRAVEL, { uSize: { value: size }, uSpectrum: view, uDelta: this.delta }, GLSL3),
+      show: new ScreenPass(SHOW, common),
       foams: [make(size), make(size)],
       view: make(size, true),
     };
@@ -139,6 +138,7 @@ const PLACES = /* glsl */ `
   uniform highp sampler2D uState;
   uniform sampler2D uFoam;
   uniform vec4 uRect;
+  uniform int uSize;
   uniform vec2 uShift;
   uniform vec3 uHull;
   uniform vec3 uHullBefore;
@@ -201,7 +201,7 @@ const PRESS = /* glsl */ `
       return;
     }
     ivec2 from = ivec2(gl_FragCoord.xy) + ivec2(uShift);
-    vec2 here = any(lessThan(from, ivec2(0))) || any(greaterThanEqual(from, ivec2(SIZE))) ? vec2(0.0) : texelFetch(uState, from, 0).xy;
+    vec2 here = any(lessThan(from, ivec2(0))) || any(greaterThanEqual(from, ivec2(uSize))) ? vec2(0.0) : texelFetch(uState, from, 0).xy;
     here.y -= 9.81 * (press + draught(place, uHullBefore)) * 0.5 * uDelta;
 
     vec2 at = aboard(place, uHull);
@@ -226,21 +226,22 @@ const PRESS = /* glsl */ `
 const TRAVEL = /* glsl */ `
   layout(location = 0) out highp vec4 oField0;
   uniform highp sampler2D uSpectrum;
+  uniform int uSize;
   uniform float uDelta;
   void main() {
     ivec2 at = ivec2(gl_FragCoord.xy);
     vec2 z = texelFetch(uSpectrum, at, 0).xy;
-    vec2 m = texelFetch(uSpectrum, (ivec2(SIZE) - at) % SIZE, 0).xy;
+    vec2 m = texelFetch(uSpectrum, (ivec2(uSize) - at) % uSize, 0).xy;
     m.y = -m.y;
     vec2 height = (z + m) * 0.5;
     vec2 deep = vec2(z.y - m.y, m.x - z.x) * 0.5;
-    vec2 n = vec2(at - SIZE * ivec2(greaterThanEqual(at, ivec2(SIZE / 2))));
+    vec2 n = vec2(at - uSize * ivec2(greaterThanEqual(at, ivec2(uSize / 2))));
     float k = length(n) * ${((2 * Math.PI) / WAKE_REACH).toFixed(7)};
     if (k == 0.0) { oField0 = vec4(0.0); return; }
     float pace = sqrt(9.81 * k + 0.000074 * k * k * k);
     float c = cos(pace * uDelta);
     float s = sin(pace * uDelta);
-    float loss = exp(-(0.035 + 0.0035 * k * k) * uDelta) / float(SIZE * SIZE);
+    float loss = exp(-(0.035 + 0.0035 * k * k) * uDelta) / float(uSize * uSize);
     vec2 h = (height * c + deep * (k / pace) * s) * loss;
     vec2 p = (deep * c - height * (pace / k) * s) * loss;
     oField0 = vec4(h.x - p.y, h.y + p.x, 0.0, 0.0);
@@ -253,8 +254,8 @@ const CHURN = /* glsl */ `
   ${PLACES}
   void main() {
     vec2 place = uRect.xy + (vUv - 0.5) * uRect.z;
-    vec2 uv = vUv + uShift / float(SIZE);
-    vec2 texel = vec2(1.0 / float(SIZE));
+    vec2 uv = vUv + uShift / float(uSize);
+    vec2 texel = vec2(1.0 / float(uSize));
     vec2 at = aboard(place, uHull);
     vec2 here = texture2D(uFoam, uv).rg;
     vec2 around = texture2D(uFoam, uv + texel * vec2(1.3, 0.4)).rg + texture2D(uFoam, uv + texel * vec2(-1.3, -0.4)).rg
@@ -285,12 +286,12 @@ const SHOW = /* glsl */ `
   ${PLACES}
   /** High waves bend over before they grow into walls, so the eye gets them lower than the sum of all waves says. */
   float level(ivec2 at) {
-    float height = texelFetch(uState, clamp(at, ivec2(0), ivec2(SIZE - 1)), 0).x;
+    float height = texelFetch(uState, clamp(at, ivec2(0), ivec2(uSize - 1)), 0).x;
     return height / (1.0 + abs(height) * 1.9);
   }
   void main() {
     ivec2 at = ivec2(gl_FragCoord.xy);
-    float metres = uRect.z / float(SIZE);
+    float metres = uRect.z / float(uSize);
     vec2 edge = smoothstep(vec2(0.5), vec2(0.42), abs(vUv - 0.5));
     float inside = edge.x * edge.y;
     vec2 slope = vec2(level(at + ivec2(1, 0)) - level(at - ivec2(1, 0)), level(at + ivec2(0, 1)) - level(at - ivec2(0, 1))) / (2.0 * metres);

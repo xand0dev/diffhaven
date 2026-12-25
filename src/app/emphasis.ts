@@ -2,6 +2,7 @@ import type { Emphasis, Signal } from '../scene/port.ts';
 import type { AppState, City } from './state.ts';
 import { directUsers } from '../code/graph.ts';
 import { baseName } from '../domain/paths.ts';
+import { signposts } from '../layout/signposts.ts';
 
 const MOST_LINKS = 160;
 const PINS = 9;
@@ -28,8 +29,11 @@ export function emphasisOf({ city, review, atlas, guide, lens }: Pick<AppState, 
   const inside = new Set(change.files.map(({ path }) => path));
   if (atlas) for (const { path } of present) for (const user of directUsers(atlas.graph, path)) if (!inside.has(user)) links.push([path, user, false]);
   const notes = new Map<number, number>();
+  const named = signposts(city.layout);
   for (const { path } of present) {
-    const island = city.layout.parcels[city.layout.parcelByPath.get(path) ?? -1]?.island;
+    const { islands, parcels, parcelByPath } = city.layout;
+    // Only one quarter of a folder carries its name, and the note belongs under the name.
+    const island = named.get(islands[parcels[parcelByPath.get(path) ?? -1]?.island ?? -1]?.label ?? '\0');
     if (island !== undefined) notes.set(island, (notes.get(island) ?? 0) + 1);
   }
   const stops = (review?.stops ?? []).map(({ path }) => path);

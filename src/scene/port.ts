@@ -79,6 +79,8 @@ export interface Stage {
   setMood(mood: Mood): void;
   /** Fetches a look that does not travel with the scene. Rejects when it cannot be had. */
   bringLook(look: string): Promise<void>;
+  /** Somebody is about to ask for a look: it begins to be made in what is left of each frame. */
+  expectLook(look: string): Promise<void>;
   /** Rebuilds the whole city in another look at one of its hours, from the boat or from where the visitor stands. */
   setLook(look: string, mood: Mood): void;
   /** The next picture, larger than the screen where the device can take it, without the interface. `null` when there is none. */

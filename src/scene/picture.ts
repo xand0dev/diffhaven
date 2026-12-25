@@ -1,7 +1,8 @@
 import {
-  HalfFloatType, LinearFilter, RGBAFormat, UnsignedByteType, Vector2, WebGLRenderTarget,
-  type Camera, type Scene, type Texture, type WebGLRenderer,
+  DepthTexture, HalfFloatType, LinearFilter, RGBAFormat, UnsignedByteType, Vector2, WebGLRenderTarget,
+  type Camera, type PerspectiveCamera, type Scene, type Texture, type WebGLRenderer,
 } from 'three';
+import { Passage, type Front } from './passage.ts';
 import type { Quality } from './quality.ts';
 import { ScreenPass } from './screen.ts';
 
@@ -18,6 +19,8 @@ export interface Exposure {
 }
 
 const LEVELS = 6;
+/** Side of each picture while a city is drawn in two looks at once, as a share of the usual one: two of them cost as much as one before. */
+const PASSING = 0.7;
 /** How much of the sharpness that leaves no halos is used. */
 const SHARP = '0.6';
 
@@ -140,13 +143,18 @@ export class Picture {
   private small: WebGLRenderTarget[] = [];
   private wide: WebGLRenderTarget[] = [];
   private glows = true;
+  private samples = 0;
+  /** The old look, the new look, and what both of them make. */
+  private pair: readonly [WebGLRenderTarget, WebGLRenderTarget, WebGLRenderTarget] | null = null;
+  private easel: WebGLRenderTarget | null = null;
+  private readonly passage = new Passage();
   private readonly shrink = new ScreenPass(SHRINK, { uSource: { value: null }, uTexel: { value: new Vector2() } });
   private readonly spread = new ScreenPass(SPREAD, { uSource: { value: null }, uBase: { value: null }, uTexel: { value: new Vector2() } });
   private readonly develop = new ScreenPass(DEVELOP, {
     uSize: { value: new Vector2(1, 1) }, uDense: { value: 1 },
     uSource: { value: null }, uSpread: { value: null }, uGlow: { value: 0 }, uBrightness: { value: 1 }, uVignette: { value: 0 }, uContrast: { value: 0 },
     uSeconds: { value: 0 }, uShadows: { value: [0, 0, 0] }, uAspect: { value: 1 },
-  }, { SHARP });
+  }, null, { SHARP });
 
   constructor(renderer: WebGLRenderer) {
     this.renderer = renderer;
@@ -160,10 +168,20 @@ export class Picture {
     return this.target;
   }
 
+  /** A few pixels of the same kind as the picture. A shader that has been drawn here is ready to be seen. */
+  get sketch(): WebGLRenderTarget {
+    return (this.easel ??= this.make(8, 8, this.samples));
+  }
+
   /** Sizes in drawn pixels. The canvas may have more or fewer of them. */
   resize(width: number, height: number, quality: Quality): void {
     this.release();
     this.glows = quality.glow;
+    if (quality.samples !== this.samples) {
+      this.easel?.dispose();
+      this.easel = null;
+    }
+    this.samples = quality.samples;
     this.target = this.make(width, height, quality.samples);
     if (!this.glows) return;
     for (let i = 1; i <= LEVELS; i++) {
@@ -174,17 +192,40 @@ export class Picture {
   }
 
   render(scene: Scene, camera: Camera, exposure: Exposure, seconds: number): void {
-    const { renderer, target } = this;
-    renderer.setRenderTarget(target);
-    renderer.clear();
-    renderer.render(scene, camera);
+    if (this.pair) this.part();
+    this.take(this.target, scene, camera);
+    this.finish(this.target, exposure, seconds);
+  }
+
+  /** The same with two looks and the edge between them. `turn` puts one of them before the camera. */
+  renderBoth(scene: Scene, camera: PerspectiveCamera, front: Front, exposure: Exposure, seconds: number, turn: (side: 0 | 1, canvas: WebGLRenderTarget) => void): void {
+    const [width, height] = [this.target.width, this.target.height].map((side) => Math.max(1, Math.round(side * PASSING))) as [number, number];
+    this.pair ??= [this.make(width, height, this.samples, true), this.make(width, height, this.samples, true), this.make(width, height)];
+    const [before, after, both] = this.pair;
+    for (const side of [0, 1] as const) {
+      const target = side ? after : before;
+      turn(side, target);
+      this.take(target, scene, camera);
+    }
+    this.passage.draw(this.renderer, camera, [before, after], front, both);
+    this.finish(both, exposure, seconds);
+  }
+
+  private take(target: WebGLRenderTarget, scene: Scene, camera: Camera): void {
+    this.renderer.setRenderTarget(target);
+    this.renderer.clear();
+    this.renderer.render(scene, camera);
+  }
+
+  private finish(target: WebGLRenderTarget, exposure: Exposure, seconds: number): void {
+    const { renderer } = this;
     const uniforms = this.develop.material.uniforms as Record<string, { value: unknown }>;
     const set = (name: string, value: unknown) => {
       const uniform = uniforms[name];
       if (uniform) uniform.value = value;
     };
     set('uSource', target.texture);
-    set('uSpread', this.glows ? this.scatter() : null);
+    set('uSpread', this.glows ? this.scatter(target) : null);
     set('uGlow', this.glows ? exposure.glow : 0);
     set('uBrightness', exposure.brightness);
     set('uVignette', exposure.vignette);
@@ -199,12 +240,13 @@ export class Picture {
 
   dispose(): void {
     this.release();
-    for (const pass of [this.shrink, this.spread, this.develop]) pass.dispose();
+    this.easel?.dispose();
+    for (const pass of [this.passage, this.shrink, this.spread, this.develop]) pass.dispose();
   }
 
   /** Halves the picture again and again, then adds the copies up from the smallest. */
-  private scatter(): Texture {
-    let from = this.target;
+  private scatter(picture: WebGLRenderTarget): Texture {
+    let from = picture;
     for (const to of this.small) {
       this.pass(this.shrink, from, to);
       from = to;
@@ -227,14 +269,21 @@ export class Picture {
     pass.draw(this.renderer, to);
   }
 
-  private make(width: number, height: number, samples?: number): WebGLRenderTarget {
+  private make(width: number, height: number, samples?: number, deep = false): WebGLRenderTarget {
     const depthBuffer = samples !== undefined;
     return new WebGLRenderTarget(width, height, {
       type: this.type, format: RGBAFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer, samples: samples ?? 0,
+      ...(deep ? { depthTexture: new DepthTexture(width, height) } : {}),
     });
   }
 
+  private part(): void {
+    for (const target of this.pair ?? []) target.dispose();
+    this.pair = null;
+  }
+
   private release(): void {
+    this.part();
     for (const target of [this.target, ...this.small, ...this.wide]) target.dispose();
     this.small = [];
     this.wide = [];

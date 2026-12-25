@@ -9,7 +9,6 @@ import { DIGITS, ink, LIGHT, type SharedUniforms } from './light.ts';
 export function createVoid(shared: SharedUniforms): Layer {
   const geometry = new SphereGeometry(4600, 24, 16);
   const material = new ShaderMaterial({
-    defines: { ALOFT: '' },
     side: BackSide,
     depthWrite: false,
     uniforms: shared,

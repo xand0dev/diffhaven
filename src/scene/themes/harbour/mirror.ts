@@ -3,8 +3,15 @@ import {
   type Object3D, type Scene, type Texture, type WebGLRenderer,
 } from 'three';
 
+import { seesAs } from '../flock.ts';
+
 /** The mirrored picture covers a little more than the frame, because waves look past its edge. */
 const OVERSCAN = 1.16;
+/**
+ * Samples per pixel, as many as the picture has: a graphics card builds every shader once for each number of them, and the mirror is
+ * no reason to build the whole city twice.
+ */
+export const ALIKE = 4;
 
 /** Draws the scene as the water sees it: from below the surface, clipped at the water line. */
 export class Mirror {
@@ -13,7 +20,7 @@ export class Mirror {
   readonly inverse = new Matrix4();
   private readonly camera = new PerspectiveCamera();
   private readonly target = new WebGLRenderTarget(2, 2, {
-    type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, depthTexture: new DepthTexture(2, 2),
+    type: HalfFloatType, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, depthTexture: new DepthTexture(2, 2), samples: ALIKE,
   });
   private readonly eye = new Vector3();
   private readonly look = new Vector3();
@@ -37,6 +44,7 @@ export class Mirror {
   /** `hidden` are the things that must not be in the picture, first of all the water itself. */
   draw(renderer: WebGLRenderer, scene: Scene, from: PerspectiveCamera, level: number, hidden: readonly Object3D[]): void {
     const { camera, eye, look, up } = this;
+    seesAs(camera, 'mirror');
     eye.setFromMatrixPosition(from.matrixWorld);
     look.set(0, 0, -1).transformDirection(from.matrixWorld);
     up.set(0, 1, 0).transformDirection(from.matrixWorld);

@@ -41,15 +41,16 @@ export function placeLamps(layout: CityLayout): Spot[] {
     }
   };
   const inset = QUAY_EDGE * 0.45;
-  for (const { rect, blocks } of layout.islands) {
+  for (const { land: rect, blocks } of layout.islands) {
     along(rect.minX + 4, rect.maxX - 4, (x) => ({ x, z: rect.maxZ - inset }));
     along(rect.minX + 4, rect.maxX - 4, (x) => ({ x, z: rect.minZ + inset }));
     along(rect.minZ + 8, rect.maxZ - 8, (z) => ({ x: rect.minX + inset, z }));
     along(rect.minZ + 8, rect.maxZ - 8, (z) => ({ x: rect.maxX - inset, z }));
     for (const block of blocks) {
       const spots = [
-        { x: block.rect.minX - 1.2, z: block.rect.maxZ + 1.2 },
-        { x: block.rect.maxX + 1.2, z: block.rect.minZ - 1.2 },
+        // On the kerb of the street, not in the alley, which may be narrow.
+        { x: block.rect.minX + 1.2, z: block.rect.maxZ + 1.2 },
+        { x: block.rect.maxX - 1.2, z: block.rect.minZ - 1.2 },
       ];
       lamps.push(...spots.filter(free));
     }

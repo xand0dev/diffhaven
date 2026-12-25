@@ -1,7 +1,8 @@
-import { DoubleSide, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, ShaderMaterial } from 'three';
+import { DoubleSide, Group, InstancedBufferAttribute, Matrix4, ShaderMaterial } from 'three';
 import type { BuildingKind, CityLayout } from '../../../domain/types.ts';
 import { QUAY_Y } from '../../../layout/metrics.ts';
 import type { Emphasis } from '../../port.ts';
+import { Flock, type Sight } from '../flock.ts';
 import { Seams } from '../seams.ts';
 import type { SelectionState } from '../types.ts';
 import { ARCHITECTURE } from './architecture.ts';
@@ -31,6 +32,7 @@ const VERTEX = /* glsl */ `
   varying vec2 vTrait;
   varying vec3 vSeam;
   varying float vPart;
+  varying float vTone;
   void main() {
     float height = aAnchor < 0.5 ? position.y * aSize.y : aAnchor < 1.5 ? position.y : aSize.y + position.y;
     vec3 local = vec3(position.x * aSize.x, height, position.z * aSize.z);
@@ -40,7 +42,9 @@ const VERTEX = /* glsl */ `
     vNormalW = normalize(vec3(normal.x * aFacing, normal.y, normal.z * aFacing));
     vWorld = origin + vec3(local.x * aFacing, local.y, local.z * aFacing);
     vSize = aSize;
-    vTrait = aTrait;
+    // The colour family of the quarter lies before the point of the number that belongs to the house.
+    vTrait = vec2(fract(aTrait.x), aTrait.y);
+    vTone = floor(aTrait.x);
     vSeam = aSeam;
     vPart = aPart;
     vName = aName;
@@ -61,6 +65,7 @@ const FRAGMENT = /* glsl */ `
   varying vec2 vTrait;
   varying vec3 vSeam;
   varying float vPart;
+  varying float vTone;
 
   varying vec4 vName;
   uniform sampler2D uNames;
@@ -81,6 +86,8 @@ const FRAGMENT = /* glsl */ `
     float house = uKind > 3.5 && height > 3.9 ? step(0.0, vLocal.x) * 0.31 + step(0.0, vLocal.z) * 0.57 : 0.0;
     float seed = fract(vTrait.x + house);
     vec3 stone = mix(${ink('concrete')}, ${ink('concreteDark')}, 0.3 + 0.4 * step(0.62, fract(seed * 7.3))) * mix(0.8, 1.0, seed);
+    if (vTone > 1.5 && vTone < 2.5) stone *= vec3(1.12, 0.92, 0.68);
+    else if (vTone > 2.5 && vTone < 3.5) stone *= 0.5;
     vec3 metal = mix(${ink('verdigris')}, ${ink('rust')}, step(0.6, fract(vTrait.x * 3.7)));
     vec2 place = vec2(along, height);
     Wall wall = Wall(stone, noise2(place * 7.0) * 0.003 * smoothstep(0.12, 0.02, pixel));
@@ -222,6 +229,9 @@ const FRAGMENT = /* glsl */ `
       glow = mix(glow, seam, line * reach) + ${ink('amber')} * halo * reach * min(1.0, vSeam.x * 1.4);
     }
 
+    // Oil in one quarter, gas in the next: the light behind the windows is not the same everywhere.
+    const vec3 FLAMES[5] = vec3[5](vec3(1.0), vec3(0.9, 1.06, 1.36), vec3(1.12, 0.84, 0.6), vec3(0.95, 0.98, 1.02), vec3(1.0, 1.08, 1.14));
+    glow *= FLAMES[int(vTone + 0.5)];
     glow *= uLamps * mix(1.0 / uHushed, 0.3, vSeam.z);
     color *= 1.0 - 0.45 * vSeam.z;
     vec3 through = throughAir(color + glow, vWorld);
@@ -235,12 +245,15 @@ export interface Buildings extends Layer {
   setEmphasis(emphasis: Emphasis | null): void;
   /** Eases every seam towards its wanted state. */
   update(delta: number, time: number): void;
+  /** Draws those in view. */
+  choose(detail: number): void;
 }
 
-export function createBuildings(layout: CityLayout, shared: SharedUniforms): Buildings {
+export function createBuildings(layout: CityLayout, sight: Sight, shared: SharedUniforms): Buildings {
   const root = new Group();
   const owned: { dispose(): void }[] = [];
   const seams = new Seams();
+  const flocks: Flock[] = [];
   const matrix = new Matrix4();
   const names = drawNames(layout.parcels);
   owned.push(names.texture);
@@ -248,9 +261,9 @@ export function createBuildings(layout: CityLayout, shared: SharedUniforms): Bui
   for (const kind of Object.keys(KIND_INDEX) as BuildingKind[]) {
     const designs = ARCHITECTURE[kind];
     designs.forEach((design, variant) => {
-    const parcels = layout.parcels.filter(
+    const parcels = sight.sorted(layout.parcels.filter(
       (parcel) => parcel.kind === kind && Math.floor(((parcel.seed * 13) % 1) * designs.length) === variant,
-    );
+    ));
     if (parcels.length === 0) return;
     const geometry = design();
     const material = new ShaderMaterial({
@@ -259,26 +272,28 @@ export function createBuildings(layout: CityLayout, shared: SharedUniforms): Bui
       fragmentShader: FRAGMENT,
       uniforms: { ...shared, uKind: { value: KIND_INDEX[kind] }, uNames: { value: names.texture }, uAspect: { value: names.aspect } },
     });
-    const mesh = new InstancedMesh(geometry, material, parcels.length);
+    const matrices = new Float32Array(parcels.length * 16);
     const size = new Float32Array(parcels.length * 3);
     const trait = new Float32Array(parcels.length * 2);
     const facing = new Float32Array(parcels.length);
     const plates = new Float32Array(parcels.length * 4);
     parcels.forEach((parcel, i) => {
-      mesh.setMatrixAt(i, matrix.makeTranslation(parcel.x, QUAY_Y, parcel.z));
+      matrix.makeTranslation(parcel.x, QUAY_Y, parcel.z).toArray(matrices, i * 16);
       size.set([parcel.width, parcel.height, parcel.depth], i * 3);
-      trait.set([parcel.seed, parcel.rhythm], i * 2);
+      trait.set([parcel.tone + Math.min(parcel.seed, 0.9999), parcel.rhythm], i * 2);
       facing[i] = parcel.facing;
       names.place(parcel).toArray(plates, i * 4);
     });
-    geometry.setAttribute('aSize', new InstancedBufferAttribute(size, 3));
-    geometry.setAttribute('aTrait', new InstancedBufferAttribute(trait, 2));
-    geometry.setAttribute('aFacing', new InstancedBufferAttribute(facing, 1));
-    geometry.setAttribute('aSeam', seams.attribute(parcels.map(({ index }) => index)));
-    geometry.setAttribute('aName', new InstancedBufferAttribute(plates, 4));
-    mesh.frustumCulled = false;
-    root.add(mesh);
-    owned.push(geometry, material);
+    const flock = new Flock(sight, {
+      fine: geometry, material, places: parcels, matrices,
+      own: {
+        aSize: new InstancedBufferAttribute(size, 3), aTrait: new InstancedBufferAttribute(trait, 2), aFacing: new InstancedBufferAttribute(facing, 1),
+        aSeam: seams.attribute(parcels.map(({ index }) => index)), aName: new InstancedBufferAttribute(plates, 4),
+      },
+    });
+    root.add(...flock.meshes);
+    flocks.push(flock);
+    owned.push(flock, material);
     });
   }
 
@@ -287,5 +302,6 @@ export function createBuildings(layout: CityLayout, shared: SharedUniforms): Bui
     setSelection: (selection) => seams.select(selection),
     setEmphasis: (emphasis) => seams.emphasise(emphasis),
     update: (delta, time) => seams.update(delta, time),
+    choose: (detail) => flocks.forEach((flock) => flock.update(detail)),
   };
 }

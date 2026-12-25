@@ -372,6 +372,43 @@ export function fountain(): Mold {
   return mold;
 }
 
+/** Metres between the two posts of a garland before it is stretched over a canal. */
+export const GARLAND = 15;
+
+/** Little flags on a line between two posts, over the heads of those who pass in a boat. */
+export function garland(): Mold {
+  const mold = new Mold();
+  const at = (t: number): Point => [(t - 0.5) * GARLAND, 6.6 - 1.25 * Math.sin(Math.PI * t), 0];
+  for (const side of [-1, 1]) {
+    turned(mold, [(side * GARLAND) / 2, 0], [[0, 0.13], [0.1, 0.13], [0.5, 0.07], [6.8, 0.045]], WARE.wood, 7);
+    turned(mold, [(side * GARLAND) / 2, 0], [[6.78, 0.02], [6.84, 0.1], [6.96, 0.1], [7.04, 0.01]], WARE.glaze, 8);
+  }
+  const count = 26;
+  for (let i = 0; i < count; i++) {
+    const [a, b] = [at(i / count), at((i + 1) / count)];
+    bar(mold, a, b, 0.012, WARE.wood, 3);
+    const [x0, x1] = [a[0] + 0.06, b[0] - 0.06];
+    const part = [WARE.cloth, WARE.signal, WARE.fruit, WARE.second][i % 4] ?? WARE.cloth;
+    const [y0, y1] = [a[1] - 0.02, b[1] - 0.02];
+    const tip: Point = [(x0 + x1) / 2, (y0 + y1) / 2 - 0.62, 0.06 * Math.sin(i * 2.1)];
+    mold.facet([x0, y0, 0], tip, tip, [x1, y1, 0], part);
+  }
+  return mold;
+}
+
+/** Two beds of canvas under a sunshade, for a beach. */
+export function sunbeds(): Mold {
+  const mold = new Mold();
+  bar(mold, [0, -0.3, 0], [0, 2.36, 0], 0.026, WARE.wood, 6);
+  shade(mold, 1.35, 2.3);
+  for (const x of [-0.95, 0.95]) {
+    mold.box([x - 0.32, x + 0.32], [0.24, 0.31], [-0.45, 1.05], WARE.awn);
+    mold.facet([x - 0.32, 0.31, -0.45], [x + 0.32, 0.31, -0.45], [x + 0.32, 0.72, -0.98], [x - 0.32, 0.72, -0.98], WARE.awn);
+    for (const z of [-0.4, 0.95]) for (const side of [-0.28, 0.28]) bar(mold, [x + side, -0.1, z], [x + side, 0.27, z], 0.02, WARE.wood, 4);
+  }
+  return mold;
+}
+
 /** A chimney under a little roof of its own. */
 export function chimney(): Mold {
   const mold = new Mold().box([-0.3, 0.3], [0, 1], [-0.26, 0.26], WARE.paint).box([-0.35, 0.35], [0.96, 1.02], [-0.31, 0.31], WARE.stone);

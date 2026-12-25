@@ -26,6 +26,8 @@ export class Caustics {
   private readonly nets: readonly Mesh<BufferGeometry, ShaderMaterial>[];
   private sheet: BufferGeometry | null = null;
   private rays = 0;
+  /** Which net is next; below zero as long as there is no picture. */
+  private turn = -1;
 
   constructor(rays: number) {
     this.target.texture.anisotropy = 4;
@@ -52,11 +54,13 @@ export class Caustics {
   resize(rays: number): void {
     if (rays === this.rays) return;
     this.rays = rays;
+    this.turn = -1;
     this.sheet?.dispose();
     this.sheet = rays > 0 ? sheetOf(rays) : null;
     for (const net of this.nets) if (this.sheet) net.geometry = this.sheet;
   }
 
+  /** The nets take turns, one in a frame. Thirty pictures of light in a second flow as well as sixty, and cost half as much. */
   draw(renderer: WebGLRenderer, sea: Surface, wind: number): void {
     if (!this.sheet) return;
     this.nets.forEach(({ material }, i) => {
@@ -64,9 +68,20 @@ export class Caustics {
       if (uSlope) uSlope.value = sea.slopes[NETS[i] ?? 1] ?? null;
       if (uPull) uPull.value = (PULL * wind) / (material.userData.tile as number);
     });
+    const { turn } = this;
+    this.nets.forEach((net, i) => (net.visible = turn < 0 || turn === i));
+    this.turn = turn < 0 ? 0 : 1 - turn;
     renderer.setRenderTarget(this.target);
-    renderer.clear();
+    const { color } = renderer.state.buffers;
+    const gl = renderer.getContext();
+    // Each net has a channel, and the one that rests keeps its light.
+    color.setMask(true);
+    if (turn >= 0) gl.colorMask(turn === 0, turn === 1, false, false);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
     renderer.render(this.scene, this.camera);
+    gl.colorMask(true, true, true, true);
+    color.reset();
   }
 
   dispose(): void {
@@ -125,7 +140,7 @@ export const CAUSTICS = /* glsl */ `
   float causticAt(vec2 place, float blur) {
     if (uCausticsOn < 0.5) return 1.0;
     float wide = textureLod(uCaustics, netted(place, ${turnOf(1)}) / ${SETS[1].tile.toFixed(2)}, blur).r;
-    float fine = textureLod(uCaustics, netted(place, ${turnOf(2)}) / ${SETS[2].tile.toFixed(2)}, max(blur - 2.0, 0.0)).g;
+    float fine = textureLod(uCaustics, netted(place, ${turnOf(2)}) / ${SETS[2].tile.toFixed(2)}, log2(1.0 + (exp2(blur) - 1.0) * 5.0)).g;
     return wide * mix(1.0, fine, 0.75);
   }
   float thrownLight(vec3 world, vec3 normal) {

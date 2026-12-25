@@ -136,7 +136,8 @@ export class Residents {
 function settle(layout: CityLayout, clearance: Clearance, random: () => number): Resident | null {
   const home = layout.parcels[Math.floor(random() * layout.parcels.length)];
   if (!home) return null;
-  const pier = layout.piers[home.island];
+  const serving = layout.islands[home.island]?.pier;
+  const pier = layout.piers.find(({ island }) => island === serving);
   if (!pier) return null;
   const crossing = layout.bridges.filter((bridge) => bridge.from === home.island || bridge.to === home.island);
   const bridge = crossing[Math.floor(random() * crossing.length)];

@@ -32,8 +32,9 @@ export function Atmosphere() {
     <div className="atmosphere">
       {(Object.keys(LOOKS) as Look[]).filter((name) => name !== look).map((name) => {
         const [word, deed, shape] = LOOKS[name];
+        const soon = () => controller.expectLook(name);
         return (
-          <button key={name} type="button" className="icon icon--look" title={deed} aria-label={deed} onClick={() => void controller.setLook(name)}>
+          <button key={name} type="button" className="icon icon--look" title={deed} aria-label={deed} onPointerEnter={soon} onFocus={soon} onClick={() => void controller.setLook(name)}>
             <svg viewBox="0 0 18 18" aria-hidden="true"><path d={shape} /></svg>
             <span className="icon__word">{word}</span>
           </button>

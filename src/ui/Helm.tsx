@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { Controller } from '../app/controller.ts';
 import type { Voyage } from '../app/state.ts';
 import { baseName, folderOf } from '../domain/paths.ts';
+import { landsAt } from '../layout/signposts.ts';
 import { RUSH } from '../simulation/boat.ts';
 import { Chart } from './Chart.tsx';
 import { useApp, useController } from './context.ts';
@@ -15,7 +16,7 @@ export function Helm({ voyage }: { voyage: Voyage }) {
   const { to, report, choices } = voyage;
   const island = report?.alongside ?? null;
   const target = to === null ? undefined : city?.layout.parcels[city.layout.parcelByPath.get(to) ?? -1];
-  const there = target !== undefined && target.island === island;
+  const there = city !== null && target !== undefined && island !== null && landsAt(city.layout, island, target.index);
   const pier = island === null ? undefined : city?.layout.islands[island];
   const learned = useKeys(controller);
   // On an upright screen the words take the foot of the picture, so the boat moves up.

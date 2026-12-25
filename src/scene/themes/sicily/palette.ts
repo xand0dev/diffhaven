@@ -15,6 +15,15 @@ export const PALETTE = {
   coral: '#E37456',
   sky: '#9ACBDC',
   sage: '#BFD09B',
+  blush: '#F6C6BB',
+  primrose: '#F7E39A',
+  lilac: '#CDB8DA',
+  mint: '#A9DCC3',
+  chalk: '#FBF7EE',
+  dove: '#B9B4AD',
+  /** Plaster mixed with the ash of the volcano. */
+  ash: '#7C7674',
+  pumice: '#D8CFC2',
   /** Stone that feet have polished. */
   paving: '#F2E8D2',
   limestone: '#E4D2AE',
@@ -59,5 +68,15 @@ export function choice(name: string, colours: readonly (keyof typeof PALETTE)[])
   return `vec3 ${name}(float pick) {
     const vec3 COLOURS[${colours.length}] = vec3[${colours.length}](${colours.map((colour) => ink(colour)).join(', ')});
     return COLOURS[int(clamp(pick, 0.0, 0.9999) * ${colours.length}.0)];
+  }`;
+}
+
+/** The same for several families of equally many colours; `family` is an expression that tells which one. */
+export function choices(name: string, family: string, families: readonly (readonly (keyof typeof PALETTE)[])[]): string {
+  const [first = []] = families;
+  const all = families.flat();
+  return `vec3 ${name}(float pick) {
+    const vec3 COLOURS[${all.length}] = vec3[${all.length}](${all.map((colour) => ink(colour)).join(', ')});
+    return COLOURS[${family} * ${first.length} + int(clamp(pick, 0.0, 0.9999) * ${first.length}.0)];
   }`;
 }

@@ -1,5 +1,5 @@
 import type { City, Look } from '../app/state.ts';
-import type { BuildingKind } from '../domain/types.ts';
+import type { BuildingKind, Character } from '../domain/types.ts';
 import { useApp } from './context.ts';
 
 interface Words {
@@ -18,7 +18,7 @@ const WORDS: Readonly<Record<Look, Words>> = {
     path: 'Thread of light',
     changed: 'Light on the roof',
     course: 'Marked water',
-    scenery: 'People, boats, waves, lit windows, weather and the northern light',
+    scenery: 'People, boats, beaches, cranes and towers on squares, waves, lit windows, weather and the northern light',
     quiet: 'Dark windows',
   },
   blocks: {
@@ -26,7 +26,7 @@ const WORDS: Readonly<Record<Look, Words>> = {
     path: 'Line of red cubes',
     changed: 'Red top',
     course: 'Marked water',
-    scenery: 'Walking cubes, falling digits, digits on walls, lit panes, lamps, the disc in the sky, waves and weather',
+    scenery: 'Walking cubes, beaches, cranes and towers on squares, falling digits, digits on walls, lit panes, lamps, the disc in the sky, waves and weather',
     quiet: 'Black steel',
   },
   sicily: {
@@ -34,7 +34,7 @@ const WORDS: Readonly<Record<Look, Words>> = {
     path: 'Carpet of petals',
     changed: 'Flag on the roof',
     course: 'Paper lanterns on the water',
-    scenery: 'People, boats, trees, flowers, laundry, market stalls, lamps, waves, weather, the volcano and its smoke',
+    scenery: 'People, boats, beaches, cranes and towers on squares, trees, flowers, laundry, market stalls, lamps, waves, weather, the volcano and its smoke',
     quiet: 'Faded walls',
   },
 };
@@ -47,11 +47,25 @@ const MEANINGS: readonly (readonly [BuildingKind, string])[] = [
   ['group', 'small files of one folder'],
 ];
 
+/** What a quarter is like follows from what most stands out in it, see `layout/quarters.ts`. */
+const QUARTERS: readonly (readonly [Character, string])[] = [
+  ['gardens', 'gardens where there is much documentation'],
+  ['shipyard', 'shipyards where there are many tests'],
+  ['docks', 'docks where there are many settings, data and images'],
+  ['village', 'fishing villages where there are examples and playgrounds'],
+];
+
+const sentence = (parts: readonly string[]): string => {
+  const text = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
 export function Legend({ city, onClose }: { city: City; onClose: () => void }) {
   const { look, lens } = useApp();
   const words = WORDS[look];
   const { snapshot, layout } = city;
   const { change } = snapshot;
+  const characters = new Set(layout.islands.map(({ character }) => character));
   const present = new Set(layout.parcels.map((parcel) => parcel.kind));
   const { lastCommit } = snapshot;
   return (
@@ -83,8 +97,14 @@ export function Legend({ city, onClose }: { city: City; onClose: () => void }) {
         )}
         <div>
           <dt>Islands</dt>
-          <dd>Folders. Files at the top level stand on the wharf.</dd>
+          <dd>Folders. A large folder is several quarters with narrow canals between them. Files at the top level stand on the wharf.</dd>
         </div>
+        {QUARTERS.some(([character]) => characters.has(character)) && (
+          <div>
+            <dt>Quarters</dt>
+            <dd>{sentence(QUARTERS.filter(([character]) => characters.has(character)).map(([, text]) => text))}. The rest are towns, and their colours only tell them apart.</dd>
+          </div>
+        )}
         {MEANINGS.filter(([kind]) => present.has(kind)).map(([kind, meaning]) => (
           <div key={kind}>
             <dt>{words.kinds[kind]}</dt>

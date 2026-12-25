@@ -1,5 +1,5 @@
 import { DESIGNS, GROUND_FLOOR } from './architecture.ts';
-import { choice, ink } from './palette.ts';
+import { choices, ink } from './palette.ts';
 
 const named = (build: string): number => DESIGNS.findIndex((design) => design.build.name === build);
 const f = (value: number): string => value.toFixed(3);
@@ -9,8 +9,22 @@ const f = (value: number): string => value.toFixed(3);
  * it; shutters, frames and sills throw shadows of their own. None of it is geometry.
  */
 export const FACADE = /* glsl */ `
-  ${choice('paintOf', ['ochre', 'cream', 'apricot', 'limewash', 'rose', 'honey', 'terracotta', 'sky', 'coral', 'cream', 'sage', 'honey', 'limewash', 'rose'])}
-  ${choice('shutterOf', ['shutterGreen', 'shutterBlue', 'shutterGreen', 'shutterTeal', 'shutterOlive', 'shutterGreen', 'shutterBlue', 'shutterWalnut'])}
+  /** The colour family of a quarter: Palermo, the Aeolian islands, Noto, Catania, Procida. */
+  int family() { return int(vTone + 0.5); }
+  ${choices('paintOf', 'family()', [
+    ['ochre', 'cream', 'apricot', 'rose', 'honey', 'terracotta', 'coral', 'ochre'],
+    ['chalk', 'limewash', 'chalk', 'limewash', 'chalk', 'primrose', 'limewash', 'chalk'],
+    ['honey', 'sandstone', 'honey', 'cream', 'apricot', 'limestone', 'honey', 'sandstone'],
+    ['ash', 'dove', 'pumice', 'ash', 'rose', 'dove', 'cream', 'terracotta'],
+    ['sky', 'primrose', 'blush', 'mint', 'coral', 'lilac', 'sage', 'primrose'],
+  ])}
+  ${choices('shutterOf', 'family()', [
+    ['shutterGreen', 'shutterOlive', 'shutterGreen', 'shutterWalnut'],
+    ['shutterBlue', 'cobalt', 'shutterBlue', 'shutterTeal'],
+    ['shutterOlive', 'shutterWalnut', 'shutterGreen', 'shutterTeal'],
+    ['shutterGreen', 'shutterWalnut', 'dome', 'shutterGreen'],
+    ['shutterTeal', 'shutterBlue', 'shutterGreen', 'shutterWalnut'],
+  ])}
 
   float layers(vec2 p) { return noise2(p) * 0.55 + noise2(p * 2.13 + 7.3) * 0.28 + noise2(p * 4.37 - 3.1) * 0.17; }
 
@@ -85,7 +99,7 @@ export const FACADE = /* glsl */ `
     float base = ${f(GROUND_FLOOR)} + storey * vGrid.y;
     float lift = row ? (hash1(vec2(column, seed * 19.0)) - 0.5) * 0.5 : 0.0;
     bool balcony = front && storey < 11.5 && mod(floor(vGrid.w / exp2(storey * 2.0 + (row ? step(1.5, column) : column))), 2.0) > 0.5 && !(row && column > 0.5 && column < 2.5);
-    bool terrace = uDesign == ${named('stepped')} && front && abs(base + 0.2 - vGrid.z) < 0.3;
+    bool terrace = (uDesign == ${named('stepped')} || uDesign == ${named('vaulted')}) && front && abs(base + 0.2 - vGrid.z) < 0.3;
     if (balcony || terrace) {
       spot.at = vec2(x, base + 1.24);
       spot.hold = vec2(0.52, 1.12);
@@ -119,7 +133,9 @@ export const FACADE = /* glsl */ `
 
   /** Paint over older paint over stone. The sun has bleached it, rain has run down it, and near the ground it falls off. */
   vec3 plasterAt(vec2 at, float seed, float pixel, float poor, out float height) {
-    vec3 paint = uKind > 2.5 && uKind < 3.5 ? ${ink('limewash')} : uKind > 1.5 && uKind < 2.5 ? mix(${ink('cream')}, ${ink('limewash')}, step(0.5, fract(seed * 9.0))) : paintOf(fract(seed * 7.31));
+    vec3 paint = paintOf(fract(seed * 7.31));
+    if (uKind > 2.5 && uKind < 3.5) paint = mix(paint, ${ink('limewash')}, 0.8);
+    else if (uKind > 1.5 && uKind < 2.5) paint = mix(paint, mix(${ink('cream')}, ${ink('limewash')}, step(0.5, fract(seed * 9.0))), 0.62);
     float broad = layers(at * 0.36 + seed * 37.0);
     float middle = layers(at * 1.7 + seed * 91.0);
     float fine = noise2(at * 23.0) * smoothstep(0.03, 0.006, pixel);
@@ -168,6 +184,8 @@ export const FACADE = /* glsl */ `
     vec2 lean = sun.z > 0.02 ? sun.xy / max(sun.z, 0.16) : vec2(0.0);
     float soft = pixel + 0.004;
     vec3 trim = mix(${ink('limestone')}, ${ink('limewash')}, step(0.55, fract(seed * 41.0))) * (0.82 + 0.18 * noise2(at * 6.0));
+    // On the pastel walls of the fishermen every frame is white.
+    if (family() == 4) trim = ${ink('chalk')} * 0.92;
     float near = smoothstep(0.42, 0.14, pixel);
 
     // The frame around the opening, a sill or a cornice, and what they shade.
@@ -310,6 +328,8 @@ export const FACADE = /* glsl */ `
     float patchy = layers(at * 0.5 + seed * 23.0);
     vec3 clay = mix(${ink('tile')}, ${ink('tilePale')}, smoothstep(0.3, 1.0, pick * 0.6 + patchy * 0.6));
     clay = mix(clay, ${ink('tileBurnt')}, step(0.86, pick) * 0.75);
+    if (family() == 2) clay = mix(clay, ${ink('honey')} * 0.86, 0.42);
+    else if (family() == 3) clay = mix(clay, ${ink('tileBurnt')} * 0.8, 0.5);
     clay = mix(mix(${ink('tile')}, ${ink('tilePale')}, 0.45) * (0.86 + 0.3 * patchy), clay, fine);
     // Lichen, yellow and grey.
     float lichen = smoothstep(0.62, 0.72, layers(at * 1.9 + seed * 7.0));

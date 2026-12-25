@@ -9,7 +9,7 @@ import type { BoatView, CityTheme } from '../types.ts';
 import { createAgents, createTrail } from './agents.ts';
 import { createDigitRain, createSigns, createVoid } from './air.ts';
 import { createBoat } from './boat.ts';
-import { pile, steelMaterial, type Cube } from './cubes.ts';
+import { piles, steelMaterial, type Cube } from './cubes.ts';
 import { createHour, PALETTE, type SharedUniforms } from './light.ts';
 import { Parcels } from './parcels.ts';
 import { buildingCubes, groundCubes } from './plan.ts';
@@ -26,7 +26,7 @@ const AWAY = 130;
 export const blocks: CityTheme = {
   id: 'blocks',
   accent: PALETTE.red,
-  create({ layout, marks, quality: first, mood }) {
+  *build({ layout, marks, quality: first, mood }) {
     const root = new Group();
     const { bounds } = layout;
     const reach = Math.hypot(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) / 2;
@@ -43,28 +43,37 @@ export const blocks: CityTheme = {
       uParcels: { value: parcels.texture },
       uBoat: { value: new Vector4() },
       uBeam: { value: new Vector3(0, 0, 1) },
+      uFront: { value: new Vector4(0, 0, 0, 0) },
       uAboard: { value: new Matrix4() },
     };
     let quality = first;
     let boat: Readonly<BoatView> | null = null;
     let sinceLast = 0;
+    yield;
     const waterway = new Waterway(layout);
     const mirror = new Mirror();
     const wake = new Wake(quality.wake, shared);
     const steel = (cubes: readonly Cube[]): Layer => {
       const material = steelMaterial(shared);
-      const mesh = pile(cubes, material);
-      return layer(mesh, mesh.geometry, material);
+      const { root: parts, geometries } = piles(cubes, material);
+      return layer(parts, ...geometries, material);
     };
+    yield;
     const agents = createAgents(shared);
     const trail = createTrail(bounds, (x, z) => waterway.clear(x, z), shared);
     const runabout = createBoat(shared);
     const sea = createSea(bounds, shared);
     const splash = createSplash(shared);
+    yield;
     const digits = createDigitRain(shared);
     const signals = createSignals(layout, PALETTE.red, shared);
+    yield;
+    const buildings = steel(buildingCubes(layout, marks));
+    yield;
+    const ground = steel(groundCubes(layout));
+    yield;
     const layers = [
-      createVoid(shared), steel(buildingCubes(layout, marks)), steel(groundCubes(layout)), createSigns(layout, shared), agents, trail, runabout, sea, splash, digits, signals,
+      createVoid(shared), buildings, ground, createSigns(layout, shared), agents, trail, runabout, sea, splash, digits, signals,
     ];
     for (const { object } of layers) root.add(object);
 
@@ -104,6 +113,10 @@ export const blocks: CityTheme = {
         runabout.set(next);
       },
       setCourse: trail.setCourse,
+      setFront(front) {
+        if (front) shared.uFront.value.copy(front.at).setW(front.arriving ? 1 : -1);
+        else shared.uFront.value.setW(0);
+      },
       update({ time, delta, eye, pixelsPerRadian }) {
         hour.update(delta);
         shared.uTime.value = time;
@@ -115,9 +128,10 @@ export const blocks: CityTheme = {
         trail.update(delta);
         splash.update(delta, boat);
       },
-      prepare({ renderer, scene, camera, width, height }) {
+      *prepare({ renderer, scene, camera, width, height }) {
         const near = boat !== null && camera.position.distanceTo(runabout.object.position) < AWAY;
         wake.advance(renderer, sinceLast, near ? boat : null);
+        yield;
         const mirrored = quality.mirror > 0 && camera.position.y < HIGH;
         if (mirrored) {
           mirror.resize(width * quality.mirror, height * quality.mirror);

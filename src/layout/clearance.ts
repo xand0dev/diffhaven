@@ -1,5 +1,6 @@
 import type { Bridge, CityLayout, Vec3 } from '../domain/types.ts';
-import { BRIDGE_RISE, PIER_LENGTH, PIER_WIDTH, QUAY_Y } from './metrics.ts';
+import { bridgeRise } from './bridges.ts';
+import { PIER_LENGTH, PIER_WIDTH, QUAY_Y } from './metrics.ts';
 import { lighthouseOf } from './waterway.ts';
 
 const CELL = 16;
@@ -14,21 +15,24 @@ export interface NearBridge {
 /** Answers questions about heights and lines of sight from the plan alone, whatever the city looks like. */
 export class Clearance {
   private readonly layout: CityLayout;
+  /** Buildings, by their index, and after them the landmarks. */
+  private readonly solids: readonly { readonly x: number; readonly z: number; readonly width: number; readonly depth: number; readonly height: number }[];
   private readonly cells = new Map<string, number[]>();
 
   constructor(layout: CityLayout) {
     this.layout = layout;
-    for (const parcel of layout.parcels) {
+    this.solids = [...layout.parcels, ...layout.landmarks.map(({ x, z, radius, height }) => ({ x, z, width: radius * 2, depth: radius * 2, height }))];
+    this.solids.forEach((parcel, index) => {
       const { minX, maxX, minZ, maxZ } = footprint(parcel);
       for (let cx = Math.floor(minX / CELL); cx <= Math.floor(maxX / CELL); cx++) {
         for (let cz = Math.floor(minZ / CELL); cz <= Math.floor(maxZ / CELL); cz++) {
           const key = `${cx}:${cz}`;
           const list = this.cells.get(key);
-          if (list) list.push(parcel.index);
-          else this.cells.set(key, [parcel.index]);
+          if (list) list.push(index);
+          else this.cells.set(key, [index]);
         }
       }
-    }
+    });
   }
 
   /** Highest roof within `margin` of a point, or 0 where nothing stands. */
@@ -37,7 +41,7 @@ export class Clearance {
     for (let cx = Math.floor((x - margin) / CELL); cx <= Math.floor((x + margin) / CELL); cx++) {
       for (let cz = Math.floor((z - margin) / CELL); cz <= Math.floor((z + margin) / CELL); cz++) {
         for (const index of this.cells.get(`${cx}:${cz}`) ?? []) {
-          const parcel = this.layout.parcels[index];
+          const parcel = this.solids[index];
           if (!parcel) continue;
           const inside =
             Math.abs(x - parcel.x) < parcel.width / 2 + margin && Math.abs(z - parcel.z) < parcel.depth / 2 + margin;
@@ -124,18 +128,6 @@ export class Clearance {
     return hit;
   }
 }
-
-/** A shallow arch that meets both quays without a kink. */
-export const bridgeRise = (t: number): number => BRIDGE_RISE * Math.sin(Math.PI * Math.min(1, Math.max(0, t))) ** 1.5;
-
-/** Shares of a bridge at which its pillars stand. */
-export const PILLARS = [0.33, 0.67] as const;
-
-/** How far the masonry of an arch hangs below the deck: deep over a pillar, slender in the middle of a span. */
-export const haunch = (t: number): number => {
-  const near = Math.min(...PILLARS.map((pillar) => Math.abs(t - pillar)));
-  return 0.42 + 1.15 * Math.max(0, 1 - near / 0.12) ** 2;
-};
 
 const lineOf = ({ a, b, axis }: Bridge) =>
   axis === 'x' ? { start: a.x, end: b.x, at: a.z } : { start: a.z, end: b.z, at: a.x };

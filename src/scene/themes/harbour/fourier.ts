@@ -26,9 +26,9 @@ export class Fourier {
   constructor(size: number, fields = 1, textures = 1) {
     [this.size, this.fields, this.textures] = [size, fields, textures];
     this.sources = Array.from({ length: textures }, () => ({ value: null }));
-    const uniforms: Record<string, IUniform> = { uSpan: this.span, uWays: this.ways, uDown: this.down, uSign: this.sign };
+    const uniforms: Record<string, IUniform> = { uSize: { value: size }, uSpan: this.span, uWays: this.ways, uDown: this.down, uSign: this.sign };
     this.sources.forEach((source, i) => (uniforms[`uSource${i}`] = source));
-    this.pass = new ScreenPass(butterfly(textures), uniforms, { SIZE: size }, GLSL3);
+    this.pass = new ScreenPass(butterfly(textures), uniforms, GLSL3);
   }
 
   /** `draw` writes the input. `inverse` goes from waves to places. The result is overwritten by the next call. */
@@ -66,6 +66,7 @@ const butterfly = (textures: number): string => {
   const each = (line: (i: number) => string) => Array.from({ length: textures }, (_, i) => line(i)).join('\n    ');
   return /* glsl */ `
     ${each((i) => `layout(location = ${i}) out highp vec4 oField${i};\n    uniform highp sampler2D uSource${i};`)}
+    uniform int uSize;
     uniform int uSpan;
     uniform int uWays;
     uniform bool uDown;
@@ -75,14 +76,14 @@ const butterfly = (textures: number): string => {
     }
     void main() {
       ivec2 at = ivec2(gl_FragCoord.xy);
-      int field = (at.x / SIZE) * SIZE;
+      int field = (at.x / uSize) * uSize;
       int index = uDown ? at.y : at.x - field;
       int piece = uSpan / uWays;
       int first = (index / uSpan) * piece + index % piece;
       float angle = uSign * 6.283185307179586 * float(index % uSpan) / float(uSpan);
       ${each((i) => `oField${i} = vec4(0.0);`)}
       for (int way = 0; way < uWays; way++) {
-        int from = first + way * (SIZE / uWays);
+        int from = first + way * (uSize / uWays);
         ivec2 place = uDown ? ivec2(at.x, from) : ivec2(field + from, at.y);
         vec2 w = vec2(cos(angle * float(way)), sin(angle * float(way)));
         ${each((i) => `oField${i} += turned(texelFetch(uSource${i}, place, 0), w);`)}

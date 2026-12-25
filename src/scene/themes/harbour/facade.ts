@@ -19,7 +19,12 @@ export const FACADE = /* glsl */ `
 
   /** Paint and stone. The seed of the building picks them, so the same commit always has the same street. */
   Wall wallAt(vec2 at, float seed, float pixel) {
-    float pick = fract(seed * 7.3);
+    // Every quarter has walls of its own: brick, blue slate and timber, warm sandstone, tarred black, pale lime.
+    int family = int(vTone + 0.5);
+    const vec2 SHARES[5] = vec2[5](vec2(0.72, 0.84), vec2(0.08, 0.3), vec2(0.2, 0.32), vec2(0.4, 0.62), vec2(0.06, 0.24));
+    float share = fract(seed * 7.3);
+    vec2 cut = SHARES[family];
+    float pick = share < cut.x ? 0.33 * share / cut.x : share < cut.y ? 0.34 + 0.27 * (share - cut.x) / (cut.y - cut.x) : 0.62 + 0.38 * (share - cut.y) / (1.0 - cut.y);
     float tone = mix(0.84, 1.12, fract(seed * 23.0));
     float cloudy = noise2(at * 0.7 + seed * 50.0);
     float grain = noise2(at * 9.0) * smoothstep(0.12, 0.02, pixel);
@@ -27,6 +32,8 @@ export const FACADE = /* glsl */ `
       // Brick in running bond.
       vec2 brick = masonry(at, vec2(0.27, 0.09), 0.012, pixel);
       vec3 clay = mix(vec3(0.2, 0.082, 0.056), vec3(0.33, 0.15, 0.1), brick.y * 0.7 + cloudy * 0.3) * tone;
+      if (family == 3) clay = clay * 0.34 + 0.018;
+      else if (family == 2) clay = mix(clay, vec3(0.42, 0.3, 0.17), 0.7);
       return Wall(mix(clay, vec3(0.2, 0.19, 0.175), brick.x), -0.008 * brick.x + grain * 0.002);
     }
     if (pick < 0.62) {
@@ -41,6 +48,17 @@ export const FACADE = /* glsl */ `
     }
     // Lime plaster in the colours of old harbour houses.
     vec3 lime = pick < 0.72 ? vec3(0.13, 0.215, 0.225) : pick < 0.82 ? vec3(0.44, 0.31, 0.19) : pick < 0.9 ? vec3(0.38, 0.17, 0.13) : vec3(0.52, 0.5, 0.45);
+    if (family == 1) lime = pick < 0.76 ? vec3(0.1, 0.17, 0.23) : pick < 0.9 ? vec3(0.2, 0.29, 0.33) : vec3(0.46, 0.49, 0.5);
+    else if (family == 2) lime = pick < 0.8 ? vec3(0.5, 0.36, 0.2) : pick < 0.92 ? vec3(0.46, 0.27, 0.15) : vec3(0.55, 0.47, 0.34);
+    else if (family == 3) lime = pick < 0.8 ? vec3(0.045, 0.05, 0.055) : pick < 0.92 ? vec3(0.26, 0.07, 0.05) : vec3(0.3, 0.3, 0.29);
+    else if (family == 4) lime = pick < 0.74 ? vec3(0.62, 0.6, 0.54) : pick < 0.84 ? vec3(0.58, 0.44, 0.4) : pick < 0.93 ? vec3(0.42, 0.52, 0.5) : vec3(0.62, 0.55, 0.36);
+    if (family == 1 || family == 3) {
+      // Boards, one over the other.
+      float lap = fract(at.y / 0.19);
+      float seen = smoothstep(0.09, 0.02, pixel);
+      lime *= mix(1.0, 0.62 + 0.46 * smoothstep(0.0, 0.2, lap), seen);
+      grain += (lap - 0.5) * 3.0 * seen;
+    }
     float worn = smoothstep(0.62, 0.8, noise2(at * 0.45 + seed * 31.0) * 0.7 + noise2(at * 2.1) * 0.3);
     lime = mix(lime * tone * (0.86 + 0.26 * cloudy), ${ink('concreteDark')} * 0.8, worn * 0.55);
     return Wall(lime, grain * 0.004 - worn * 0.004);

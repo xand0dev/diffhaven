@@ -2,6 +2,7 @@ import { Group, MathUtils, Matrix4, Vector3, Vector4, type Scene, type WebGLRend
 import { Waterway } from '../../../layout/waterway.ts';
 import type { CityTheme } from '../types.ts';
 import { Around } from './around.ts';
+import { highestOf, Sight } from '../flock.ts';
 import { createSignals } from '../signals.ts';
 import { createBuildings } from './buildings.ts';
 import { createCourse } from './course.ts';
@@ -18,7 +19,7 @@ import { Ocean } from './ocean.ts';
 import { PALETTE } from './palette.ts';
 import { createPeople } from './people.ts';
 import { drawPlan } from './plan-texture.ts';
-import { createProps } from './props.ts';
+import { createCopies, propMaterial } from './props.ts';
 import { createRain } from './rain.ts';
 import type { SharedUniforms } from './shading.ts';
 import { createSky } from './sky.ts';
@@ -37,7 +38,7 @@ const AWAY = 130;
 export const harbour: CityTheme = {
   id: 'harbour',
   accent: PALETTE.amber,
-  create({ layout, marks, quality: first, mood }) {
+  *build({ layout, marks, quality: first, mood }) {
     const root = new Group();
     const lamps = placeLamps(layout);
     const plan = drawPlan(layout, lamps);
@@ -66,6 +67,7 @@ export const harbour: CityTheme = {
     let sinceLast = 0;
     const pixels = { value: 900 };
     const waterway = new Waterway(layout);
+    yield;
     const heaven = new Heaven(shared);
     shared.uHeaven.value = heaven.texture;
     const ocean = new Ocean(quality.waves);
@@ -75,17 +77,24 @@ export const harbour: CityTheme = {
     const wake = new Wake(quality.wake, shared);
     const sky = createSky(shared);
     const water = createWater(bounds, shared);
-    const buildings = createBuildings(layout, shared);
+    yield;
+    const sight = new Sight(layout.bounds, highestOf(layout));
+    const buildings = createBuildings(layout, sight, shared);
     const signals = createSignals(layout, PALETTE.amber, shared);
+    yield;
     const people = createPeople(shared);
     const thread = createThread(shared, pixels);
     const launch = createLaunch(shared);
     const course = createCourse(bounds, (x, z) => waterway.clear(x, z), shared, pixels);
     const rain = createRain(shared);
     const spray = createSpray(shared, pixels);
-    const ferries = { ships: createProps(steamer().build(), crewed(FERRIES), shared), rounds: FERRIES };
+    yield;
+    const stuff = propMaterial(shared);
+    const ferries = { ships: createCopies(steamer().build(), stuff, crewed(FERRIES)), rounds: FERRIES };
     const traffic = createTraffic(layout, [ferries], createGulls(layout, shared));
-    const dressing = createDressing(layout, marks, lamps, shared, pixels);
+    yield;
+    const dressing = createDressing(layout, marks, lamps, sight, stuff, shared, pixels);
+    yield;
     const layers = [
       sky, water, createFjord(layout, shared), traffic, createGround(layout, shared), buildings, ...dressing.layers, people, thread, launch, course, spray, rain, signals,
     ];
@@ -159,17 +168,25 @@ export const harbour: CityTheme = {
         buildings.update(delta, time);
         signals.update(delta, pixelsPerRadian);
         traffic.update(time);
-        dressing.update(eye);
         course.update(delta);
         spray.update(delta, boat);
       },
-      prepare({ renderer, scene, camera, width, height }) {
+      *prepare({ renderer, scene, camera, width, height }) {
+        sight.see(camera);
+        if (boat) sight.sail(boat);
+        buildings.choose(quality.detail);
+        dressing.choose(quality.detail);
         heaven.draw(renderer, quality.tier === 0);
+        yield;
         ocean.draw(renderer, shared.uTime.value);
+        yield;
         foam.draw(renderer);
+        yield;
         const near = boat !== null && camera.position.distanceTo(launch.object.position) < AWAY;
         wake.advance(renderer, sinceLast, near ? boat : null);
+        yield;
         lookAround(renderer, scene, near);
+        yield;
         const mirrored = quality.mirror > 0 && camera.position.y < HIGH;
         if (mirrored) {
           mirror.resize(width * quality.mirror, height * quality.mirror);
@@ -178,7 +195,7 @@ export const harbour: CityTheme = {
         water.prepare(camera.position, { sea: ocean, mirror: mirrored ? mirror : null, wake: wake.texture, wakeRect: wake.rect, foam: foam.texture });
       },
       dispose() {
-        for (const item of [...layers, heaven, ocean, foam, around, mirror, wake]) item.dispose();
+        for (const item of [...layers, stuff, heaven, ocean, foam, around, mirror, wake]) item.dispose();
         plan.texture.dispose();
         root.removeFromParent();
       },

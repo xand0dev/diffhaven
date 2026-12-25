@@ -1,8 +1,9 @@
 import {
-  DepthTexture, DoubleSide, InstancedBufferAttribute, InstancedMesh, LessEqualCompare, LinearFilter, Matrix4, Mesh, OrthographicCamera, RedFormat, Scene,
+  DepthTexture, DoubleSide, InstancedMesh, LessEqualCompare, LinearFilter, Matrix4, Mesh, OrthographicCamera, RedFormat, Scene,
   ShaderMaterial, Sphere, Vector3, WebGLRenderTarget, type BufferGeometry, type IUniform, type Object3D, type WebGLRenderer,
 } from 'three';
 import type { Rect } from '../../../domain/types.ts';
+import type { Flock } from '../flock.ts';
 
 /** Metres around the visitor that get a picture of their own, and the way after which it is taken again. */
 const CLOSE = 27;
@@ -99,9 +100,9 @@ class SunPicture {
   }
 }
 
-/** Something that stands in the light. Its caster is the same shape without a surface. */
+/** Something that stands in the light. Its casters have the same shape without a surface. */
 export interface Solid {
-  readonly caster: Object3D;
+  readonly casters: readonly Object3D[];
   /** Draws only the copies within, or all of them. */
   choose?(within: Within | null): void;
 }
@@ -112,10 +113,9 @@ const EMPTY = 'void main() { gl_FragColor = vec4(1.0); }';
 export const casting = ({ vertexShader, uniforms, defines }: ShaderMaterial, fragmentShader = EMPTY): ShaderMaterial =>
   new ShaderMaterial({ vertexShader, fragmentShader, uniforms, defines, side: DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 3 });
 
-/** A caster for a mesh, or for many copies of it. */
-export function casterOf(geometry: BufferGeometry, material: ShaderMaterial, matrices: Float32Array | null = null): Mesh {
-  const mesh = matrices ? new InstancedMesh(geometry, material, matrices.length / 16) : new Mesh(geometry, material);
-  if (matrices && mesh instanceof InstancedMesh) mesh.instanceMatrix = new InstancedBufferAttribute(matrices, 16);
+/** A caster for a mesh that is there once. */
+export function casterOf(geometry: BufferGeometry, material: ShaderMaterial): Mesh {
+  const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
   return mesh;
 }
@@ -123,31 +123,12 @@ export function casterOf(geometry: BufferGeometry, material: ShaderMaterial, mat
 /** Copies are never larger than this times their shape. */
 const LARGEST = 1.4;
 
-/** Many copies of a small thing. Hardly any of them reaches the surroundings of one visitor with its shadow; the others can be left out. */
-export function crowdOf(geometry: BufferGeometry, material: ShaderMaterial, matrices: Float32Array): Solid {
-  const caster = new InstancedMesh(geometry, material, matrices.length / 16);
-  const chosen = new InstancedBufferAttribute(new Float32Array(matrices.length), 16);
-  caster.instanceMatrix = chosen;
-  caster.frustumCulled = false;
-  geometry.computeBoundingSphere();
-  const { center, radius } = geometry.boundingSphere ?? new Sphere();
-  const size = (center.length() + radius) * LARGEST;
-  return {
-    caster,
-    choose(within) {
-      let count = 0;
-      for (let i = 0; i < matrices.length; i += 16) {
-        if (within && !within(matrices[i + 12] ?? 0, matrices[i + 13] ?? 0, matrices[i + 14] ?? 0, size)) continue;
-        for (let k = 0; k < 16; k++) chosen.array[count * 16 + k] = matrices[i + k] ?? 0;
-        count++;
-      }
-      caster.count = count;
-      caster.visible = count > 0;
-      chosen.clearUpdateRanges();
-      chosen.addUpdateRange(0, count * 16);
-      chosen.needsUpdate = true;
-    },
-  };
+/** Hardly any copy of a flock reaches the surroundings of one visitor with its shadow; the others are left out there. `size` is the largest reach of a copy. */
+export function crowdOf(flock: Flock, material: ShaderMaterial, size?: number): Solid {
+  flock.fine.computeBoundingSphere();
+  const { center, radius } = flock.fine.boundingSphere ?? new Sphere();
+  const { caster, choose } = flock.caster(material, size ?? (center.length() + radius) * LARGEST);
+  return { casters: caster, choose };
 }
 
 /**
@@ -182,12 +163,12 @@ export class Shadows {
   }
 
   add(...solids: readonly Solid[]): void {
-    for (const solid of solids) this.city.add(solid.caster);
+    for (const { casters } of solids) this.city.add(...casters);
     this.solids.push(...solids);
   }
 
-  launch({ caster }: Solid): void {
-    this.afloat.add(caster);
+  launch({ casters }: Solid): void {
+    this.afloat.add(...casters);
   }
 
   resize(tier: number): void {
@@ -257,7 +238,10 @@ export class Shadows {
     this.release();
     for (const scene of [this.city, this.afloat]) {
       scene.traverse((object) => {
-        if (object instanceof Mesh) (object.material as ShaderMaterial).dispose();
+        if (object instanceof Mesh) {
+          (object.material as ShaderMaterial).dispose();
+          (object.geometry as BufferGeometry).dispose();
+        }
         if (object instanceof InstancedMesh) object.dispose();
       });
       scene.clear();

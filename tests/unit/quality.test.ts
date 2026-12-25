@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawnRatio, LADDER, QualityGovernor } from '../../src/scene/quality.ts';
+import { drawnRatio, LADDER, powerOf, QualityGovernor } from '../../src/scene/quality.ts';
 
 /** Feeds frames of a length that may depend on the picture, and counts the changes. */
 const run = (governor: QualityGovernor, seconds: number, frame: number | ((governor: QualityGovernor) => number)) => {
@@ -59,7 +59,26 @@ describe('QualityGovernor', () => {
   });
 
   it('begins at the bottom where the processor draws', () => {
-    expect(new QualityGovernor(false, true).quality.tier).toBe(0);
+    expect(new QualityGovernor(false, 'software').quality.tier).toBe(0);
+  });
+
+  it('forgives several stalls in a row, which other programs cause', () => {
+    const governor = new QualityGovernor(false);
+    for (let i = 0; i < 400; i++) governor.sample(i % 13 === 0 ? 0.05 : 1 / 60);
+    expect(governor.scale).toBe(1);
+  });
+
+  it('begins carefully on a weak card, and finds the best picture within ten seconds if the guess was wrong', () => {
+    const governor = new QualityGovernor(false, 'weak');
+    expect(governor.scale).toBeLessThan(0.6);
+    run(governor, 10, 1 / 60);
+    expect([governor.quality.tier, governor.scale]).toEqual([3, 1]);
+  });
+
+  it('is smooth within three seconds on a card eight times too slow', () => {
+    const governor = new QualityGovernor(false, 'weak');
+    run(governor, 3, card(0.13));
+    expect(card(0.13)(governor)).toBeLessThan(1 / 54);
   });
 });
 
@@ -73,5 +92,15 @@ describe('the picture', () => {
     expect(drawnRatio(1440, 900, 2, 1)).toBe(2);
     expect(2560 * 1300 * drawnRatio(2560, 1300, 2, 1) ** 2).toBeLessThan(5.5e6);
     expect(drawnRatio(1440, 900, 2, 0.5)).toBe(1);
+  });
+});
+
+describe('the first guess', () => {
+  it('reads the name of the graphics card', () => {
+    const named = (name: string) => powerOf(name);
+    expect(['ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Pro, Unspecified Version)', 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)'].map(named)).toEqual(['strong', 'strong']);
+    expect(['ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)', 'Mali-G78', 'Adreno (TM) 730', 'ANGLE (AMD, AMD Radeon(TM) Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)'].map(named)).toEqual(['weak', 'weak', 'weak', 'weak']);
+    expect(named('Google SwiftShader')).toBe('software');
+    expect(['Apple GPU', 'ANGLE (NVIDIA, NVIDIA GeForce GTX 1060 6GB Direct3D11 vs_5_0 ps_5_0, D3D11)'].map(named)).toEqual(['fair', 'fair']);
   });
 });

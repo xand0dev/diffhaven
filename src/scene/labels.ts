@@ -1,6 +1,7 @@
 import { Vector3, type PerspectiveCamera } from 'three';
 import type { CityLayout, Parcel } from '../domain/types.ts';
 import { QUAY_Y } from '../layout/metrics.ts';
+import { signposts } from '../layout/signposts.ts';
 import type { Emphasis } from './port.ts';
 
 interface Tag {
@@ -32,7 +33,9 @@ export class Labels {
 
   setCity(layout: CityLayout): void {
     this.clear();
+    const named = signposts(layout);
     for (const { index: island, rect, label, parcels } of [...layout.islands].sort((a, b) => b.parcels.length - a.parcels.length)) {
+      if (named.get(label) !== island) continue;
       const element = document.createElement('span');
       element.className = 'tag tag--district';
       element.textContent = label === '' ? 'wharf' : label;

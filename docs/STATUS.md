@@ -9,7 +9,8 @@
 opens in Sicily, the demo makes no GitHub request, and a repository or a pull request takes three. 232 unit tests and 52 browser
 tests pass on this laptop.
 
-**In `main`, built after that check**: [any frame](../specs/010-any-frame/tasks.md): the camera aboard, photos, smooth steps of quality. 259 unit tests
+**In `main`, built after that check**: [any frame](../specs/010-any-frame/tasks.md), the camera aboard, photos and smooth steps of quality; and
+[districts](../specs/011-districts/tasks.md), quarters of different character, a change of look without long stops, and new water. 274 unit tests
 and 53 browser tests pass on this laptop.
 
 **Known limits**
@@ -17,7 +18,8 @@ and 53 browser tests pass on this laptop.
 - Frame times are measured on one laptop only (Apple M5 Pro, 1728×1000 at 2×, no frame limit): 5 to 9 ms at the median in the harbour, 8 to 15 ms in Sicily. A slower machine gets fewer pixels first; see [any frame](../specs/010-any-frame/plan.md).
 - Without a graphics card Sicily is slow: 6 to 9 frames a second on this laptop, about one on the hosted runner.
 - No physical phone has been tested. Phone screens are checked in an emulated viewport with touch.
-- A change of look holds the picture once while the new city is built: up to 0.2 s in the demo and 0.27 s for a project of 3,000 files, on the same laptop.
+- The first change to a look stops the picture for up to 0.4 s in a project of 3,000 files, on the same laptop with a game running. Before it was 3.2 s; see [the table](../specs/011-districts/tasks.md#change-of-look-before-and-after).
+- No weak laptop has been tested. Such a machine starts with fewer pixels, guessed from the name of its graphics card.
 - Sound was checked by its controls and in one browser, Chromium. Safari and Firefox have not been tried.
 - The map has been tried on finished pull requests only. How often it finds a real mistake is not known.
 - The bookmark in the readme was tried as a script on a page of GitHub in Chromium, not as a bookmark in other browsers.

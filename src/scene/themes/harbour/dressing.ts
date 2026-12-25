@@ -1,17 +1,21 @@
-import type { BufferGeometry, Object3D } from 'three';
+import { Group, type BufferGeometry, type Object3D, type ShaderMaterial } from 'three';
 import { createRandom } from '../../../domain/random.ts';
-import type { CityLayout, Parcel, Rect } from '../../../domain/types.ts';
+import type { Character, CityLayout, Island, Parcel } from '../../../domain/types.ts';
 import { PIER_LENGTH, PIER_WIDTH, QUAY_EDGE, QUAY_Y } from '../../../layout/metrics.ts';
 import { lighthouseOf } from '../../../layout/waterway.ts';
+import type { Sight } from '../flock.ts';
+import { LANDMARK_SHAPES, landmarkPlaces } from '../landmarks.ts';
+import { crossingsOf } from '../canals.ts';
+import { beachesOf, sandHeight } from '../shores.ts';
 import { createBeacon } from './beam.ts';
 import { createHalos, createPools, type Halo } from './glow.ts';
 import { freeSpots, type Spot } from './lamps.ts';
-import type { Layer } from './layer.ts';
+import { layer, type Layer } from './layer.ts';
 import { Mold } from './mold.ts';
-import { createProps, type Placement, type Props } from './props.ts';
+import { coarseWare, flockOf, type Placement } from './props.ts';
 import {
   awning, balcony, bench, bicycle, bollard, buoy, cafe, cargo, chimneys, cutter, fender, ladder, lampPost, lifebuoy, lighthouse, mast, planter,
-  skylight, STUFF, tank, tree, vent, wallLamp,
+  skylight, STUFF, tank, tree, turned, vent, wallLamp,
 } from './shapes.ts';
 import { createFarShore } from './shore.ts';
 import type { SharedUniforms } from './shading.ts';
@@ -29,8 +33,8 @@ export interface Dressing {
   readonly small: readonly Object3D[];
   /** The weakest devices do without everything that can only be made out from close by. */
   thin(thinned: boolean): void;
-  /** Leaves out what is too far from the eye to be seen. */
-  update(eye: Parameters<Props['near']>[0]): void;
+  /** Draws what is in view, finely up to `detail` metres. */
+  choose(detail: number): void;
 }
 
 /** The small things that tell the eye how large a door is, and that somebody lives here. */
@@ -38,6 +42,8 @@ export function createDressing(
   layout: CityLayout,
   marks: ReadonlySet<number>,
   lamps: readonly Spot[],
+  sight: Sight,
+  material: ShaderMaterial,
   shared: SharedUniforms,
   pixels: { value: number },
 ): Dressing {
@@ -61,15 +67,30 @@ export function createDressing(
     spans.push({ from: [lamp.x, QUAY_Y + LAMP_HEIGHT - 0.55, lamp.z], to: [next.x, QUAY_Y + LAMP_HEIGHT - 0.55, next.z], sag: 0.75 });
   });
 
-  for (const { rect } of layout.islands) furnishQuay(rect, free, random, put);
+  for (const island of layout.islands) furnishQuay(island, free, random, put);
   for (const parcel of layout.parcels) furnishBuilding(parcel, lamps, random, put, spans, halos);
 
   const trees: Placement[] = [];
-  for (const { blocks } of layout.islands) {
-    for (const { rect } of blocks) {
-      if (rect.maxZ - rect.minZ < 20) continue;
-      const z = (rect.minZ + rect.maxZ) / 2;
-      for (let x = rect.minX + 4; x < rect.maxX - 2; x += 5.5) {
+  const grow = (x: number, z: number) => {
+    trees.push({ x: x + random() * 2 - 1, y: QUAY_Y, z: z + random() * 2 - 1, turn: random() * 6, scale: 0.8 + random() * 0.6, tint: random() });
+  };
+  for (const { character, squares, index } of layout.islands) {
+    // Rows of trees around a square, except where goods and hulls need the room.
+    if (character === 'docks' || character === 'shipyard') continue;
+    const marked = layout.landmarks.some(({ island }) => island === index);
+    for (const { minX, maxX, minZ, maxZ } of squares) {
+      for (let x = minX + 3; x < maxX - 2; x += character === 'gardens' ? 4.6 : 6.4) for (const z of [minZ + 2.5, maxZ - 2.5]) if (free({ x, z }, 1.4)) grow(x, z);
+      if (character !== 'gardens') continue;
+      for (let z = minZ + 7; z < maxZ - 6; z += 4.8) for (const x of [minX + 2.5, maxX - 2.5]) if (free({ x, z }, 1.4)) grow(x, z);
+      if (!marked) put(SHAPES.planter, { x: (minX + maxX) / 2, y: QUAY_Y + 0.4, z: (minZ + maxZ) / 2, tint: 0.4 });
+    }
+  }
+  for (const { blocks, character } of layout.islands) {
+    for (const { garden } of blocks) {
+      if (!garden) continue;
+      const rows = garden.maxZ - garden.minZ > 9 ? [0.25, 0.75] : [0.5];
+      for (const row of rows) for (let x = garden.minX + 2.6; x < garden.maxX - 1; x += character === 'gardens' ? 4.4 : 5.5) {
+        const z = garden.minZ + (garden.maxZ - garden.minZ) * row;
         const place = { x: x + random() * 2 - 1, y: QUAY_Y, z: z + random() * 2 - 1, turn: random() * 6, scale: 0.8 + random() * 0.6, tint: random() };
         trees.push(place);
         if (random() < 0.4) wind(place, random, sparks);
@@ -86,6 +107,19 @@ export function createDressing(
     // The other side of the pier is the berth of the visitor.
     put(SHAPES.cutter, { x: x - PIER_WIDTH / 2 - 2.1, y: 0, z: z + 0.6, turn: random() * 0.1, tint: random(), float: 0.06 });
     put(SHAPES.lifebuoy, { x: x + PIER_WIDTH / 2 - 0.4, y: QUAY_Y, z: z - PIER_LENGTH / 2 + 1.4, turn: -Math.PI / 2, tint: 0.1 });
+  }
+
+  for (const kind of new Set(layout.landmarks.map((landmark) => landmark.kind))) {
+    for (const place of landmarkPlaces(layout, kind)) {
+      put(LANDMARKS[kind], place);
+      halos.push({ x: place.x, y: place.y + (kind === 'town' ? 3.7 : 6), z: place.z + (kind === 'town' ? 0 : 3.4), size: kind === 'town' ? 9 : 5, strength: 0.6 });
+    }
+  }
+
+  for (const { x, z, turn, wide } of crossingsOf(layout)) {
+    const [dx, dz] = [(Math.cos(turn) * (wide + 1.2)) / 2, (Math.sin(turn) * (wide + 1.2)) / 2];
+    for (const side of [-1, 1]) put(SHAPES.post, { x: x + dx * side, z: z + dz * side, y: QUAY_Y, tint: 0.2 });
+    spans.push({ from: [x - dx, QUAY_Y + 5.7, z - dz], to: [x + dx, QUAY_Y + 5.7, z + dz], sag: 1 });
   }
 
   // The harbour light stands outside every island, on its own rock.
@@ -107,23 +141,29 @@ export function createDressing(
   }
 
   const pools = createPools(lamps, shared);
-  const props = [...bin].map(([shape, places]) => ({ shape, layer: createProps(shape(), places, shared, SMALL.has(shape) ? 130 : FINE.has(shape) ? 230 : undefined) }));
+  const crowd = new Group();
+  const props = [...bin].map(([shape, places]) => {
+    const fine = shape();
+    const flock = flockOf(sight, places, fine, coarseWare(fine), material, SMALL.has(shape) ? 130 : FINE.has(shape) ? 230 : undefined);
+    crowd.add(...flock.meshes);
+    return { shape, flock };
+  });
   const strings = createStrings(spans, sparks, layout.seed, shared, pixels);
   return {
     layers: [
       createFarShore(layout, shared),
       pools,
-      ...props.map((prop) => prop.layer),
+      layer(crowd, ...props.map(({ flock }) => flock)),
       createBeacon(light, shared),
       strings,
       createHalos(halos, shared, pixels),
     ],
-    small: [pools.object, ...props.filter(({ shape }) => SMALL.has(shape)).map((prop) => prop.layer.object)],
+    small: [pools.object, ...props.filter(({ shape }) => SMALL.has(shape)).flatMap(({ flock }) => flock.meshes)],
     thin(thinned) {
       strings.object.visible = !thinned;
-      for (const { shape, layer } of props) if (shape !== SHAPES.lamp && (SMALL.has(shape) || FINE.has(shape))) layer.omit(thinned);
+      for (const { shape, flock } of props) if (shape !== SHAPES.lamp && (SMALL.has(shape) || FINE.has(shape))) flock.omit(thinned);
     },
-    update: (eye) => props.forEach((prop) => prop.layer.near(eye)),
+    choose: (detail) => props.forEach(({ flock }) => flock.update(detail)),
   };
 }
 
@@ -152,7 +192,14 @@ const SHAPES = {
   lighthouse: () => lighthouse().build(),
   shelter,
   marker,
+  skiff,
+  post: () => turned(new Mold(), [0, 0], [[0, 0.13], [0.1, 0.13], [0.5, 0.06], [5.8, 0.04]], STUFF.metal, 7).build(),
 } as const;
+
+const built = (kind: Character) => () => LANDMARK_SHAPES[kind]().build();
+const LANDMARKS: Readonly<Record<Character, () => BufferGeometry>> = {
+  market: built('market'), town: built('town'), gardens: built('gardens'), shipyard: built('shipyard'), docks: built('docks'), village: built('village'),
+};
 
 const SMALL: ReadonlySet<() => BufferGeometry> = new Set([
   SHAPES.bollard, SHAPES.bench, SHAPES.cargo, SHAPES.bicycle, SHAPES.planter, SHAPES.lifebuoy, SHAPES.ladder, SHAPES.cafe, SHAPES.wallLamp, SHAPES.vent,
@@ -161,14 +208,25 @@ const SMALL: ReadonlySet<() => BufferGeometry> = new Set([
 const FINE: ReadonlySet<() => BufferGeometry> = new Set([SHAPES.balcony, SHAPES.awning, SHAPES.fender, SHAPES.skylight, SHAPES.lamp, SHAPES.cutter, SHAPES.shelter]);
 
 /** Along the edge: what boats need, what waits for a boat, and a place to sit and look at the water. */
-function furnishQuay(rect: Rect, free: (spot: Spot, room?: number) => boolean, random: () => number, put: (shape: () => BufferGeometry, place: Placement) => void): void {
+function furnishQuay(island: Island, free: (spot: Spot, room?: number) => boolean, random: () => number, put: (shape: () => BufferGeometry, place: Placement) => void): void {
+  const { land: rect } = island;
+  const { north, east, south, west } = beachesOf(island);
   const sides = [
-    { length: rect.maxX - rect.minX, turn: 0, at: (s: number, out: number) => ({ x: rect.minX + s, z: rect.maxZ + out }) },
-    { length: rect.maxX - rect.minX, turn: Math.PI, at: (s: number, out: number) => ({ x: rect.minX + s, z: rect.minZ - out }) },
-    { length: rect.maxZ - rect.minZ, turn: Math.PI / 2, at: (s: number, out: number) => ({ x: rect.maxX + out, z: rect.minZ + s }) },
-    { length: rect.maxZ - rect.minZ, turn: -Math.PI / 2, at: (s: number, out: number) => ({ x: rect.minX - out, z: rect.minZ + s }) },
+    { beach: south, length: rect.maxX - rect.minX, turn: 0, at: (s: number, out: number) => ({ x: rect.minX + s, z: rect.maxZ + out }) },
+    { beach: north, length: rect.maxX - rect.minX, turn: Math.PI, at: (s: number, out: number) => ({ x: rect.minX + s, z: rect.minZ - out }) },
+    { beach: east, length: rect.maxZ - rect.minZ, turn: Math.PI / 2, at: (s: number, out: number) => ({ x: rect.maxX + out, z: rect.minZ + s }) },
+    { beach: west, length: rect.maxZ - rect.minZ, turn: -Math.PI / 2, at: (s: number, out: number) => ({ x: rect.minX - out, z: rect.minZ + s }) },
   ] as const;
-  for (const { length, turn, at } of sides) {
+  for (const { beach, length, turn, at } of sides) {
+    if (beach > 0) {
+      // Boats rest on the sand, and somebody has left a bench there.
+      for (let s = 9; s < length - 9; s += 5.2) {
+        const pick = random();
+        if (pick < 0.3) put(SHAPES.bench, { ...at(s, -0.9), y: QUAY_Y, turn, tint: random() });
+        else if (pick < 0.62) put(SHAPES.skiff, { ...at(s, beach * 0.3), y: sandHeight(0.48) + 0.3, turn: turn + (random() - 0.5) * 0.6, tint: random() });
+      }
+      continue;
+    }
     for (let s = 6; s < length - 5; s += 6.5) {
       const post = at(s, -QUAY_EDGE * 0.34);
       if (free(post)) put(SHAPES.bollard, { ...post, y: QUAY_Y, tint: random() });
@@ -279,6 +337,30 @@ function shelter(): BufferGeometry {
   for (const z of [-2.15, 0, 2.15]) mold.box([-0.58, -0.46], [0, 2.6], [z - 0.06, z + 0.06], STUFF.dark);
   for (const z of [-2.15, 2.15]) mold.box([0.9, 1], [0, 2.6], [z - 0.05, z + 0.05], STUFF.dark);
   for (const z of [-1.4, 1.4]) mold.box([-0.36, -0.04], [0, 0.42], [z - 0.04, z + 0.04], STUFF.metal);
+  return mold.build();
+}
+
+/** An open boat of five metres, pulled up on the sand. Its bow is at +z. */
+function skiff(): BufferGeometry {
+  const mold = new Mold();
+  const at = (t: number, v: number, side: number, thick = 0): readonly [number, number, number] => {
+    const beam = 0.92 * Math.sin(Math.PI * Math.min(1, 0.2 + 0.8 * t)) ** 0.7;
+    return [side * Math.max(0, beam * (1 - (1 - v) ** 2.2) ** 0.7 - thick), -0.28 + 0.78 * v + 0.3 * Math.max(0, t - 0.5) ** 1.6 * v * 2, -2.5 + 5 * t];
+  };
+  for (const side of [1, -1]) {
+    for (const [thick, part] of [[0, STUFF.signal], [0.05, STUFF.wood]] as const) {
+      mold.skin(Array.from({ length: 13 }, (_, i) => {
+        const row = [0, 0.3, 0.7, 1].map((v) => at(i / 12, v, side, thick));
+        return side > 0 === (thick === 0) ? row.reverse() : row;
+      }), part);
+    }
+    mold.skin(Array.from({ length: 13 }, (_, i) => (side > 0 ? [at(i / 12, 1, side, -0.02), at(i / 12, 1, side, 0.07)] : [at(i / 12, 1, side, 0.07), at(i / 12, 1, side, -0.02)])), STUFF.paint);
+  }
+  for (const t of [0.3, 0.52, 0.74]) {
+    const [x, , z] = at(t, 0.8, 1, 0.05);
+    mold.box([-x, x], [0.3, 0.35], [z - 0.13, z + 0.13], STUFF.wood);
+  }
+  mold.box([-0.7, 0.7], [-0.2, 0.52], [-2.53, -2.46], STUFF.signal);
   return mold.build();
 }
 

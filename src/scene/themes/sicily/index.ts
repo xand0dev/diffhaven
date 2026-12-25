@@ -15,6 +15,7 @@ import { createSpray } from '../harbour/spray.ts';
 import { createStrings } from '../harbour/strings.ts';
 import { Wake } from '../harbour/wake.ts';
 import { createWater } from '../harbour/water.ts';
+import { highestOf, Sight } from '../flock.ts';
 import { createSignals } from '../signals.ts';
 import type { CityTheme } from '../types.ts';
 import { createBay } from './bay.ts';
@@ -50,16 +51,18 @@ const AWAY = 130;
 export const sicily: CityTheme = {
   id: 'sicily',
   accent: PALETTE.bloom,
-  create({ layout, marks, quality: first, mood }) {
+  *build({ layout, marks, quality: first, mood }) {
     const root = new Group();
     const lamps = placeLamps(layout);
     const plan = drawPlan(layout, lamps);
     const { bounds } = layout;
     const reach = Math.hypot(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) / 2;
     const haze = 1 / (Math.min(420, Math.max(110, reach)) * 3.4);
+    yield;
     const hour = createHour(mood);
-    const top = layout.parcels.reduce((most, { height }) => Math.max(most, height), 6) + 6;
+    const top = highestOf(layout);
     const shadows = new Shadows(bounds, top);
+    yield;
     const shoals = measureShoals(layout);
     const base = { ...hour.uniforms, uPlan: { value: plan.texture }, uPlanRect: { value: plan.rect }, ...shadows.uniforms };
     const openness = new Openness(base, first.tier === 0);
@@ -90,6 +93,7 @@ export const sicily: CityTheme = {
     let frame = 0;
     let cutSky = true;
     const pixels = { value: 900 };
+    yield;
     const waterway = new Waterway(layout);
     const ocean = new Ocean(quality.waves);
     const foam = new FoamTile();
@@ -97,26 +101,38 @@ export const sicily: CityTheme = {
     const mirror = new Mirror();
     const wake = new Wake(quality.wake, shared);
     const sky = createSky(shared);
+    yield;
     const water = createWater(bounds, shared, SEA);
     const ground = createGround(layout, shared);
-    const buildings = createBuildings(layout, shared);
+    yield;
+    const sight = new Sight(bounds, top);
+    const buildings = createBuildings(layout, sight, shared);
+    yield;
     const open = freeSpots(layout);
     const yards = layout.islands.map((island) => new Yard(layout, island, open, lamps));
     const furniture = furnish(layout, yards, lamps);
-    const wares = createWares(furniture.wares, shared);
-    const greenery = createGreenery(plantGardens(layout, yards), shared);
+    yield;
+    const wares = createWares(furniture.wares, sight, shared);
+    yield;
+    const greenery = createGreenery(plantGardens(layout, yards), sight, shared);
+    yield;
     const signals = createSignals(layout, PALETTE.bloom, shared, true);
     const people = createPeople(shared, FOLK);
     const silhouettes = createSilhouettes(shared);
+    yield;
     const bloom = createBloom(layout, greenery.material, pixels);
+    yield;
     const flags = createFlags(layout, marks, shared, pixels);
     const path = createInfiorata(shared, pixels);
     const launch = createLaunch(shared, JULY);
     const course = createCourse(bounds, (x, z) => waterway.clear(x, z), shared, pixels, FESTA);
+    yield;
     const rain = createRain(shared);
     const spray = createSpray(shared, pixels, DAYLIGHT);
     const bay = createBay(layout, wares, shared);
+    yield;
     const evening = [createHalos(furniture.halos, shared, pixels), createStrings(furniture.spans, [], layout.seed, shared, pixels, DAYLIGHT)];
+    yield;
     const layers = [
       sky, water, createCoast(layout, shared), bay, ground, buildings, greenery, bloom, wares, flags, silhouettes, people, path, launch, course, spray, rain, ...evening, signals,
     ];
@@ -124,7 +140,7 @@ export const sicily: CityTheme = {
     shadows.add(ground, ...buildings.solids, ...greenery.solids, ...wares.solids);
     const hull = casterOf(launch.hull.geometry, casting(launch.hull.material));
     hull.matrixAutoUpdate = false;
-    shadows.launch({ caster: hull });
+    shadows.launch({ casters: [hull] });
 
     /** The weakest devices do without small things. */
     const economise = () => {
@@ -134,7 +150,7 @@ export const sicily: CityTheme = {
       bay.object.visible = tier > 0;
       shadows.resize(tier);
       clouds.resize(tier);
-      caustics.resize([0, 96, 192, 256][tier] ?? 0);
+      caustics.resize([0, 96, 128, 176][tier] ?? 0);
       glints.uCaustics.value = caustics.texture;
       glints.uCausticsOn.value = tier === 0 ? 0 : 1;
     };
@@ -209,26 +225,36 @@ export const sicily: CityTheme = {
         sinceLast = delta;
         buildings.update(delta, time);
         bloom.update(buildings.shown(), delta);
-        greenery.near(eye);
-        wares.near(eye);
         bay.update(time);
         signals.update(delta, pixelsPerRadian);
         course.update(delta);
         spray.update(delta, boat);
       },
-      prepare({ renderer, scene, camera, width, height }) {
+      *prepare({ renderer, scene, camera, width, height }) {
+        sight.see(camera);
+        if (boat) sight.sail(boat);
+        buildings.choose(quality.detail);
+        for (const crowd of [greenery, wares]) crowd.update(quality.detail);
         const near = boat !== null && camera.position.distanceTo(launch.object.position) < AWAY;
         camera.getWorldDirection(look);
         // Apart from its mirror the town is drawn once more in a frame: for the sun if light or place have changed, else for the varnish, whose turn comes at least every fifth time.
         const lit = shadows.draw(renderer, hour.key, camera.position, look, near ? boat : null, near && ++frame % 5 === 0);
+        yield;
         openness.draw(renderer, lit === 'far');
+        yield;
         clouds.draw(renderer, shared.uTime.value, cutSky);
         cutSky = false;
+        yield;
         ocean.draw(renderer, shared.uTime.value);
+        yield;
         caustics.draw(renderer, ocean, hour.wind);
+        yield;
         foam.draw(renderer);
+        yield;
         wake.advance(renderer, sinceLast, near ? boat : null);
+        yield;
         lookAround(renderer, scene, near, lit === null);
+        yield;
         const mirrored = quality.mirror > 0 && camera.position.y < HIGH;
         if (mirrored) {
           mirror.resize(width * quality.mirror, height * quality.mirror);

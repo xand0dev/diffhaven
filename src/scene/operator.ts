@@ -1,5 +1,6 @@
 import { eyeOf, poseFrom, type Pose } from '../domain/pose.ts';
-import { bridgeRise, haunch, type Clearance } from '../layout/clearance.ts';
+import { bridgeRise, haunch, openSpan } from '../layout/bridges.ts';
+import type { Clearance } from '../layout/clearance.ts';
 import { BRIDGE_RISE, QUAY_Y } from '../layout/metrics.ts';
 import type { BoatView } from './themes/types.ts';
 import { seenFov } from './viewpoints.ts';
@@ -214,12 +215,13 @@ export class Operator {
     const bridge = this.clearance?.bridgeAt(eye.x, eye.z, 14);
     if (!bridge) return pose;
     // Through the middle of the span, so that the pillars frame the picture on both sides.
-    const open = 1 - smooth(clamp((Math.abs(bridge.t - 0.5) - 0.14) / 0.16, 0, 1));
+    const [near, far] = openSpan(bridge.length);
+    const open = 1 - smooth(clamp((Math.abs(bridge.t - 0.5) - (far - 0.5)) / 0.16, 0, 1));
     const pull = open * (1 - smooth(clamp((bridge.away - 1) / 8, 0, 1)));
     const t = bridge.t + (clamp(bridge.t, 0.46, 0.54) - bridge.t) * pull;
     const along = (t - bridge.t) * bridge.length;
-    const under = clamp(t, 0.36, 0.64);
-    const ceiling = QUAY_Y + bridgeRise(under) - haunch(under) - HEADROOM + Math.max(0, bridge.away - 0.5) * DIP;
+    const under = clamp(t, near, far);
+    const ceiling = QUAY_Y + bridgeRise(under) - haunch(under, bridge.length) - HEADROOM + Math.max(0, bridge.away - 0.5) * DIP;
     const above = clamp((eye.y - QUAY_Y - BRIDGE_RISE - 2.5) / 2, 0, 1);
     const [x, z] = bridge.axis === 'x' ? [eye.x + along, eye.z] : [eye.x, eye.z + along];
     return poseFrom({ x, y: Math.min(eye.y, ceiling + (eye.y - ceiling) * above), z }, pose, pose.fov);
@@ -239,8 +241,9 @@ export class Operator {
       const bridge = towed ? null : clearance.bridgeAt(x, z, 0.5);
       if (!bridge) continue;
       const deck = QUAY_Y + bridgeRise(bridge.t);
-      const open = bridge.t > 0.36 && bridge.t < 0.64;
-      if (y < deck + 1.5 && !(open && y < deck - haunch(bridge.t))) return (i - 2) / 30;
+      const [from, to] = openSpan(bridge.length);
+      const open = bridge.t > from && bridge.t < to;
+      if (y < deck + 1.5 && !(open && y < deck - haunch(bridge.t, bridge.length))) return (i - 2) / 30;
     }
     return 1;
   }

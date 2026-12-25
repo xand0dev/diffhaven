@@ -204,21 +204,55 @@ export interface Parcel {
   readonly seed: number;
   /** Window rhythm derived from the language, in [0, 1). */
   readonly rhythm: number;
+  /** Colour family of its quarter. */
+  readonly tone: number;
 }
 
 export interface Block {
   readonly folder: string;
   readonly rect: Rect;
+  /** The ground between its two rows of houses, if it has two. */
+  readonly garden: Rect | null;
 }
 
+/**
+ * What a quarter is like. It follows from its files: source code is a town, documents are gardens, tests a shipyard, resources are
+ * docks, examples a fishing village, and the files of the root folder stand around a market.
+ */
+export type Character = 'town' | 'gardens' | 'shipyard' | 'docks' | 'village' | 'market';
+
+/** A quarter of the city with water around it. */
 export interface Island {
   readonly index: number;
   readonly id: string;
   /** Folder path, or an empty string for the wharf that holds the root files. */
   readonly label: string;
+  /** Quarters of one district share this number. Their canals are narrow. */
+  readonly district: number;
+  readonly character: Character;
+  /** Colour family, 0 to `TONES` - 1. Districts next to each other differ. */
+  readonly tone: number;
+  /** Everything that is not open water, with beaches. */
   readonly rect: Rect;
+  /** The level part, which is all of it where there are quays on all sides. */
+  readonly land: Rect;
   readonly blocks: readonly Block[];
+  /** Open places between the houses. */
+  readonly squares: readonly Rect[];
   readonly parcels: readonly number[];
+  /** The island whose pier serves this one: itself if it has room for one. */
+  readonly pier: number;
+}
+
+/** Something tall on a square that is seen from afar, so that people know where they are. It stands for no file. */
+export interface Landmark {
+  readonly island: number;
+  readonly kind: Character;
+  readonly x: number;
+  readonly z: number;
+  /** Metres that it takes to every side, and its height. */
+  readonly radius: number;
+  readonly height: number;
 }
 
 export interface Bridge {
@@ -262,5 +296,6 @@ export interface CityLayout {
   readonly graph: StreetGraph;
   readonly bridges: readonly Bridge[];
   readonly piers: readonly Pier[];
+  readonly landmarks: readonly Landmark[];
   readonly bounds: Rect;
 }

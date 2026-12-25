@@ -68,6 +68,7 @@ class FakeStage implements Stage {
   photograph = () => Promise.resolve(new Blob(['photo']));
   looks: string[] = [];
   bringLook: Stage['bringLook'] = () => Promise.resolve();
+  expectLook = () => Promise.resolve();
   setLook = (look: string, mood: string) => void this.looks.push(`${look} ${mood}`);
   emphasis: Emphasis | null = null;
   setEmphasis = (emphasis: Emphasis | null) => void (this.emphasis = emphasis);

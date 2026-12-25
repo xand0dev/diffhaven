@@ -6,7 +6,7 @@
   <img src="docs/media/ride.webp" alt="A motorboat passes a city at night. The city is rebuilt around it as a Sicilian town by day, and the boat goes on along a canal.">
 </picture>
 
-Diffhaven draws a public GitHub repository as a 3D city in the browser. A folder is an island, a file is a building, and larger files are taller. You can open any building and read its source, follow an import to the next file, or go there by boat.
+Diffhaven draws a public GitHub repository as a 3D city in the browser. A folder is an island, or several with canals between them if it is large. A file is a building, and larger files are taller. You can open any building and read its source, follow an import to the next file, or go there by boat.
 
 It can also map a pull request. For JavaScript and TypeScript it finds the files that import something the pull request changed but are not part of it, and lists them with line numbers.
 
@@ -49,7 +49,7 @@ The comparison works on declarations and does not check types, so an entry in th
 - "Sicily" and "Blocks" at the top right rebuild the same city in another style. To link to one, put `?theme=sicily` or `?theme=blocks` before the `#`.
 - "Copy link" keeps the commit, file and line.
 
-People, boats, weather and lit windows are decoration. The Legend button on the page says which things stand for something in the repository.
+People, boats, weather, lit windows, cranes and towers on squares are decoration. The Legend button on the page says which things stand for something in the repository.
 
 ## Limits
 

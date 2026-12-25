@@ -1,4 +1,6 @@
 import { DoubleSide, InstancedBufferAttribute, InstancedMesh, Matrix4, ShaderMaterial, type BufferGeometry } from 'three';
+import { coarse, trianglesOf } from '../coarse.ts';
+import { Flock, type Sight } from '../flock.ts';
 import { layer, type Layer } from './layer.ts';
 import { ink } from './palette.ts';
 import { AIR, type SharedUniforms } from './shading.ts';
@@ -107,70 +109,47 @@ const FRAGMENT = /* glsl */ `
   }
 `;
 
-export interface Props extends Layer {
-  /** Where every copy stands, also those that are not drawn. */
-  readonly matrices: Float32Array;
-  /** Keeps only the copies that can be made out from here. Does nothing while the eye stays about where it was. */
-  near(eye: { readonly x: number; readonly y: number; readonly z: number }): void;
-  /** Leaves the whole kind out. */
-  omit(omitted: boolean): void;
-}
+/** The material of what stands about in the harbour. */
+export const propMaterial = (shared: SharedUniforms): ShaderMaterial =>
+  new ShaderMaterial({ side: DoubleSide, uniforms: shared, vertexShader: VERTEX, fragmentShader: FRAGMENT });
 
-/** Metres the eye may move before the copies are sorted out again. */
-const STRIDE = 12;
-
-/** Many copies of one small object in a single draw call. Those farther away than `reach` metres are not drawn. */
-export function createProps(geometry: BufferGeometry, places: readonly Placement[], shared: SharedUniforms, reach = Infinity): Props {
-  const material = new ShaderMaterial({ side: DoubleSide, uniforms: shared, vertexShader: VERTEX, fragmentShader: FRAGMENT });
-  const props = createCopies(geometry, material, places, reach);
-  return { ...props, ...layer(props.object, geometry, material) };
-}
-
-/** The same for any material. It learns the tint and the float of a copy from `aVary` and is not owned by the copies. */
-export function createCopies(geometry: BufferGeometry, material: ShaderMaterial, places: readonly Placement[], reach = Infinity): Props {
-  const mesh = new InstancedMesh(geometry, material, places.length);
+/** Copies as a graphics card wants them: a matrix for each, and `aVary` with its tint and how far it floats up and down. */
+function laid(places: readonly Placement[]): { matrices: Float32Array; vary: InstancedBufferAttribute } {
+  const matrices = new Float32Array(places.length * 16);
   const varied = new Float32Array(places.length * 2);
   const matrix = new Matrix4();
   const scaling = new Matrix4();
   places.forEach((place, i) => {
     const scale = place.scale ?? 1;
-    matrix.makeRotationY(place.turn ?? 0).multiply(scaling.makeScale(scale, scale, scale)).setPosition(place.x, place.y, place.z);
-    mesh.setMatrixAt(i, matrix);
+    matrix.makeRotationY(place.turn ?? 0).multiply(scaling.makeScale(scale, scale, scale)).setPosition(place.x, place.y, place.z).toArray(matrices, i * 16);
     varied.set([place.tint ?? 0.5, place.float ?? 0], i * 2);
   });
-  const vary = new InstancedBufferAttribute(varied, 2);
+  return { matrices, vary: new InstancedBufferAttribute(varied, 2) };
+}
+
+/** A few copies that move about: ships. All of them are drawn. The material is not theirs. */
+export function createCopies(geometry: BufferGeometry, material: ShaderMaterial, places: readonly Placement[]): Layer & { readonly object: InstancedMesh } {
+  const mesh = new InstancedMesh(geometry, material, places.length);
+  const { matrices, vary } = laid(places);
+  mesh.instanceMatrix.set(matrices);
   geometry.setAttribute('aVary', vary);
   mesh.frustumCulled = false;
-  // Every copy as it was placed; the buffers of the mesh hold a selection of them.
-  const all = { matrices: Float32Array.from(mesh.instanceMatrix.array), varied: varied.slice() };
-  // Layers take turns, so that they never all sort in one frame.
-  const stride = STRIDE + (places.length % 7);
-  let omitted = false;
-  let last: { x: number; y: number; z: number } | null = null;
-  return {
-    ...layer(mesh, geometry),
-    matrices: all.matrices,
-    omit(value) {
-      omitted = value;
-      mesh.visible = !value;
-      last = null;
-    },
-    near(eye) {
-      if (reach === Infinity || omitted || (last && Math.hypot(eye.x - last.x, eye.y - last.y, eye.z - last.z) < stride)) return;
-      last = { x: eye.x, y: eye.y, z: eye.z };
-      let count = 0;
-      const far = (reach + stride) ** 2;
-      places.forEach(({ x, y, z }, i) => {
-        if ((x - eye.x) ** 2 + (y - eye.y) ** 2 + (z - eye.z) ** 2 > far) return;
-        for (let k = 0; k < 16; k++) mesh.instanceMatrix.array[count * 16 + k] = all.matrices[i * 16 + k] ?? 0;
-        varied[count * 2] = all.varied[i * 2] ?? 0;
-        varied[count * 2 + 1] = all.varied[i * 2 + 1] ?? 0;
-        count++;
-      });
-      mesh.count = count;
-      mesh.visible = count > 0 && !omitted;
-      mesh.instanceMatrix.needsUpdate = true;
-      vary.needsUpdate = true;
-    },
-  };
+  return { ...layer(mesh, geometry), object: mesh };
+}
+
+/** Pieces of things that people make: finer than this they are not worth drawing from afar. */
+const GRAIN = 0.17;
+/** Below this number of triangles a thing is not worth a second shape. */
+const FEW = 260;
+
+export const coarseWare = (fine: BufferGeometry): BufferGeometry | null =>
+  trianglesOf(fine) < FEW ? null : coarse(fine, { mark: 'aPart', grain: () => GRAIN });
+
+/** Many copies of a thing that stays where it is. */
+export function flockOf(
+  sight: Sight, places: readonly Placement[], fine: BufferGeometry, simple: BufferGeometry | null, material: ShaderMaterial, reach?: number, distant?: BufferGeometry,
+): Flock {
+  const sorted = sight.sorted(places);
+  const { matrices, vary } = laid(sorted);
+  return new Flock(sight, { fine, ...(simple ? { coarse: simple } : {}), ...(distant ? { distant } : {}), material, places: sorted, matrices, own: { aVary: vary }, ...(reach === undefined ? {} : { reach }) });
 }

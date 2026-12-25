@@ -1,6 +1,8 @@
-import { DoubleSide, Group, ShaderMaterial, type BufferGeometry } from 'three';
+import { DoubleSide, Group, ShaderMaterial, type BufferGeometry, type Object3D } from 'three';
+import { coarse } from '../coarse.ts';
+import type { Sight } from '../flock.ts';
 import { layer, type Layer } from '../harbour/layer.ts';
-import { createCopies, type Placement, type Props } from '../harbour/props.ts';
+import { flockOf, type Placement } from '../harbour/props.ts';
 import { DAYLIGHT, type SunUniforms } from './daylight.ts';
 import { drawLeaves, TWIGS } from './leaves.ts';
 import { ink } from './palette.ts';
@@ -179,8 +181,9 @@ export interface Greenery extends Layer {
   readonly material: ShaderMaterial;
   readonly solids: readonly Solid[];
   /** Pots and the like, which neither the water nor the hull of the boat has to show. */
-  readonly small: readonly Props['object'][];
-  near(eye: Parameters<Props['near']>[0]): void;
+  readonly small: readonly Object3D[];
+  /** Draws what is in view, leaf by leaf up to `detail` metres. */
+  update(detail: number): void;
   /** Leaves the small ones out. */
   thin(thinned: boolean): void;
 }
@@ -188,24 +191,37 @@ export interface Greenery extends Layer {
 /** What nobody makes out from farther away than this is small. */
 const SMALL = 160;
 
-export function createGreenery(beds: readonly Bed[], shared: SunUniforms): Greenery {
+/** Size of the smallest pieces in a plant seen from afar: of three or four small leaves one large one is left. */
+const GRAIN: Partial<Record<number, number>> = {
+  [GREEN.fruit]: 1.8, [GREEN.balcony]: 0.55, [GREEN.palm]: 0.8, [GREEN.dry]: 0.8, [GREEN.pine]: 2.2, [GREEN.cypress]: 1.15, [GREEN.olive]: 1.3, [GREEN.lemon]: 1.35,
+};
+
+export const coarsePlant = (fine: BufferGeometry): BufferGeometry =>
+  coarse(fine, { mark: 'aTrait', grain: (kind) => GRAIN[kind] ?? (kind < BARE ? 1 : 0.26), round: (kind) => kind === GREEN.fruit });
+
+/** From across the water a tree is a few pixels high. The pieces are three times as large, and there are nine times fewer of them. */
+const BLOB = 3;
+export const distantPlant = (fine: BufferGeometry): BufferGeometry =>
+  coarse(fine, { mark: 'aTrait', grain: (kind) => (kind === GREEN.fruit ? 40 : (GRAIN[kind] ?? (kind < BARE ? 1 : 0.2)) * BLOB), round: (kind) => kind === GREEN.fruit });
+
+export function createGreenery(beds: readonly Bed[], sight: Sight, shared: SunUniforms): Greenery {
   const root = new Group();
   const material = greenMaterial(shared);
   const mask = casting(material, SHADE);
   const planted = beds.filter(({ places }) => places.length > 0).map(({ grow, places, reach }) => {
-    const geometry = grow();
-    const props = createCopies(geometry, material, places, reach);
-    root.add(props.object);
-    return { props, reach, solid: crowdOf(geometry, mask, props.matrices) };
+    const fine = grow();
+    const flock = flockOf(sight, places, fine, coarsePlant(fine), material, reach, reach === undefined ? distantPlant(fine) : undefined);
+    root.add(...flock.meshes);
+    return { flock, reach, solid: crowdOf(flock, mask) };
   });
   const leaves = material.uniforms.uLeaves?.value as { dispose(): void };
-  const small = planted.filter(({ reach = Infinity }) => reach < SMALL).map(({ props }) => props);
+  const small = planted.filter(({ reach = Infinity }) => reach < SMALL).map(({ flock }) => flock);
   return {
-    ...layer(root, material, mask, leaves, ...planted.map(({ props }) => props)),
+    ...layer(root, material, mask, leaves, ...planted.map(({ flock }) => flock)),
     material,
     solids: planted.map(({ solid }) => solid),
-    small: small.map(({ object }) => object),
-    near: (eye) => planted.forEach(({ props }) => props.near(eye)),
-    thin: (thinned) => small.forEach((props) => props.omit(thinned)),
+    small: small.flatMap(({ meshes }) => meshes),
+    update: (detail) => planted.forEach(({ flock }) => flock.update(detail)),
+    thin: (thinned) => small.forEach((flock) => flock.omit(thinned)),
   };
 }
