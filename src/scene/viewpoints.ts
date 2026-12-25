@@ -62,6 +62,14 @@ export function cityPose(layout: CityLayout, aspect: number): Pose {
   return framing(corners, -0.5, aspect < 0.8 ? 0.66 : 0.5, aspect, CITY_FRAME);
 }
 
+/** The buildings of an answer with their light above them, in the part of the screen that no panel covers. */
+export function answerPose(parcels: readonly Parcel[], aspect: number, [right, bottom]: readonly [number, number]): Pose {
+  const points = parcels.flatMap(({ x, z, height }) => [{ x, y: 0, z }, { x, y: QUAY_Y + height + 14, z }]);
+  const frame = { side: 0.8 * (1 - right), top: 0.62 * (1 - bottom), bottom: 0.74 * (1 - bottom) };
+  const pose = framing(points, -0.5, aspect < 0.8 ? 0.7 : 0.58, aspect, frame);
+  return { ...pose, distance: Math.max(pose.distance, 110) };
+}
+
 /** Just above the roofs, with the invited address in the middle distance. */
 export function invitationPose(parcel: Parcel): Pose {
   return {

@@ -13,7 +13,13 @@ describe('parseRepoAddress', () => {
     'HTTPS://GitHub.com/vitejs/vite/',
   ])('accepts %s', (text) => expect(parseRepoAddress(text)).toEqual({ ok: true, ref }));
 
+  it.each(['vitejs/vite#12', 'https://github.com/vitejs/vite/pull/12', 'github.com/vitejs/vite/pull/12/files?w=1', 'https://github.com/vitejs/vite/pull/12#issuecomment-1'])(
+    'takes the pull request from %s',
+    (text) => expect(parseRepoAddress(text)).toEqual({ ok: true, ref, pull: 12 }),
+  );
+
   it.each([
+    ['https://github.com/a/b/pull/x', 'not-a-root'],
     ['', 'blank'],
     ['https://example.com/a/b', 'not-github'],
     ['http://github.com/a/b', 'not-github'],

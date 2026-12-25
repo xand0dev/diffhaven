@@ -8,6 +8,7 @@ interface Words {
   readonly changed: string;
   readonly course: string;
   readonly scenery: string;
+  readonly quiet: string;
 }
 
 /** What the same facts look like in each look. */
@@ -18,6 +19,7 @@ const WORDS: Readonly<Record<Look, Words>> = {
     changed: 'Light on the roof',
     course: 'Marked water',
     scenery: 'People, boats, waves, lit windows, weather and the northern light',
+    quiet: 'Dark windows',
   },
   blocks: {
     kinds: { tower: 'Broken top', library: 'Steps on all sides', workshop: 'Top like a comb', warehouse: 'Plain block', group: 'Row of small stacks' },
@@ -25,6 +27,7 @@ const WORDS: Readonly<Record<Look, Words>> = {
     changed: 'Red top',
     course: 'Marked water',
     scenery: 'Walking cubes, falling digits, digits on walls, waves and weather',
+    quiet: 'Black steel',
   },
 };
 
@@ -37,13 +40,39 @@ const MEANINGS: readonly (readonly [BuildingKind, string])[] = [
 ];
 
 export function Legend({ city, onClose }: { city: City; onClose: () => void }) {
-  const words = WORDS[useApp().look];
+  const { look, lens } = useApp();
+  const words = WORDS[look];
   const { snapshot, layout } = city;
+  const { change } = snapshot;
   const present = new Set(layout.parcels.map((parcel) => parcel.kind));
   const { lastCommit } = snapshot;
   return (
     <section className="legend" aria-label="Legend">
       <dl>
+        {(lens || change) && (
+          <>
+            <div>
+              <dt>Column of light</dt>
+              <dd>{lens?.kind === 'users' ? 'The file you asked about' : lens ? 'A stop of the first walk' : 'Changed in the pull request. In pieces: a new file. Beating, with an exclamation mark: it imports something that is gone'}</dd>
+            </div>
+            {!lens && (
+              <div>
+                <dt>Question mark</dt>
+                <dd>Not in the pull request, but the declaration of something it imports changed</dd>
+              </div>
+            )}
+            {lens?.kind !== 'start' && (
+              <div>
+                <dt>Arc</dt>
+                <dd>An import. Sparks run from {lens ? 'the file' : 'what changed'} to what uses it</dd>
+              </div>
+            )}
+            <div>
+              <dt>{words.quiet}</dt>
+              <dd>Not part of the answer</dd>
+            </div>
+          </>
+        )}
         <div>
           <dt>Islands</dt>
           <dd>Folders. Files at the top level stand on the wharf.</dd>

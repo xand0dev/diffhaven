@@ -11,6 +11,7 @@ The interface is `src/scene/themes/types.ts`; the code is the contract. In short
 | `create({ layout, marks, quality, mood })` | builds the whole city once |
 | `root`, `exposure`, `wind` | what to draw, how bright, and how strong the shared swell is |
 | `setSelection`, `setThread`, `setPeople` | state owned by the stage and the simulation |
+| `setEmphasis(emphasis)` | an answer: buildings to light, buildings that stay, arcs between them; the rest steps back. `null` gives the city back |
 | `setMood(mood, cut)` | `night`, `dawn` or `rain`; every theme answers all three |
 | `setBoat`, `setCourse` | the boat and its course; `null` when nobody sails |
 | `update(frame)` | time, eye, pixel scale; no allocation |
@@ -21,15 +22,17 @@ Rules
 
 1. Building volumes stay inside `parcel.width × parcel.depth × parcel.height`; the camera relies on it.
 2. A door is at `parcel.door`, facing `parcel.facing`; the seam is on the axis of that façade.
-3. The accent marks habitation and the chosen path only: `#FFB15B` in `harbour`, `#FF2A2A` in `blocks`. The interface
+3. The accent marks habitation, the chosen path and the answer to a question only: `#FFB15B` in `harbour`, `#FF2A2A` in `blocks`. The interface
    repeats it in `src/ui/styles.css` under `[data-look]`.
 4. No network access, DOM, timers, `Math.random` or `Date.now`.
 5. At most 220 draw calls for a frame, mirror and wave transforms included, and no per-building or per-window objects.
 6. `dispose()` returns `renderer.info.memory` to its value before `create()`.
 7. The drawn sea has the height that `src/simulation/sea.ts` gives for the theme's `wind`; the boat floats on it.
 8. Materials write linear light. `src/scene/picture.ts` alone sets tone and writes to the screen.
-9. Two themes may be drawn at once while one replaces the other (`src/scene/look.ts`). A theme must bear being created
+9. Columns and arcs come from `src/scene/themes/signals.ts`, so that they mean the same in every look. A theme decides
+   how its own lights go down while there is an answer.
+10. Two themes may be drawn at once while one replaces the other (`src/scene/look.ts`). A theme must bear being created
    in the middle of a voyage, and being told its whole state again. It keeps nothing outside its `root`.
-10. Every material is a `ShaderMaterial` with one `void main()` in each shader, because `src/scene/front.ts` makes a copy
+11. Every material is a `ShaderMaterial` with one `void main()` in each shader, because `src/scene/front.ts` makes a copy
     that ends at the edge of the change. `ALOFT` marks the sky. `FLIES` marks shaders that move their own cubes by
     `FRONT_ARRIVING` and `FRONT_LEAVING`. Opaque materials may glow at the edge, transparent ones only end there.

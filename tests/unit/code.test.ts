@@ -8,7 +8,7 @@ const files = [
   'src/data.json', 'src/a.b.ts', 'root.ts', 'src/вокзал.ts',
 ];
 const resolve = createResolver(snapshotOf(files));
-const read = (text: string, path = 'src/a.ts') => readDocument(path, text, resolve);
+const read = (text: string, path = 'src/a.ts') => readDocument(path, text, () => resolve);
 
 describe('resolution', () => {
   it.each([
@@ -61,7 +61,7 @@ describe('reading a file', () => {
       ['./lib', ['*'], 'reexport', 9, 9],
       ['./a.b', ['*'], 'import', 10, 10],
     ]);
-    expect(document.external).toEqual(['react']);
+    expect(document.outside.map((edge) => edge.specifier)).toEqual(['react']);
   });
 
   it('reads TSX and survives a cycle', async () => {
@@ -80,7 +80,7 @@ describe('reading a file', () => {
   it('keeps the text whole', async () => {
     const text = "\ufeffconst a = `one\r\n${'two'}`;\r\n\r\n// <b>end</b>\n";
     for (const path of ['src/a.ts', 'a.py', 'a.md', 'a.unknown']) {
-      const { lines } = await readDocument(path, text, resolve);
+      const { lines } = await readDocument(path, text, () => resolve);
       expect(lines.map((line) => line.map((token) => token.text).join(''))).toEqual(['const a = `one', "${'two'}`;", '', '// <b>end</b>']);
     }
   });

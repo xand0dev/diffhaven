@@ -116,7 +116,7 @@ describe('sharing and cancelling', () => {
     await expect(one).rejects.toMatchObject({ name: 'AbortError' });
     answer({ body: { encoding: 'base64', content: btoa('const a = 1;') } });
     await expect(two).resolves.toEqual({ kind: 'text', text: 'const a = 1;' });
-    expect(asked).toHaveLength(1);
+    expect(asked.filter((path) => path.startsWith('/git'))).toHaveLength(1);
   });
 
   it('keeps a bounded number of answers', async () => {
@@ -149,6 +149,68 @@ describe('a tree that GitHub has cut', () => {
     const all = await source.loadFolder(src, 'docs', signal());
     expect(all.complete).toBe(true);
     expect(all.files.map((file) => file.path)).toEqual(['a.ts', 'docs/guide.md', 'src/b.ts', 'src/deep/c.ts']);
+  });
+});
+
+const RAW = `https://raw.githubusercontent.com/some/project/${COMMIT}`;
+
+describe('the text of a file', () => {
+  const file = blob('src/a b.ts');
+  const snapshot = snapshotOf([file]);
+  const record = snapshot.files[0] ?? expect.fail();
+
+  it('comes from the host of raw files, once', async () => {
+    const { asked, source } = transport({ [`${RAW}/src/a%20b.ts`]: { body: 'const a = 1;' } });
+    for (let i = 0; i < 2; i++) await expect(source.readFile(snapshot, record, signal())).resolves.toEqual({ kind: 'text', text: 'const a = 1;' });
+    expect(asked).toEqual([`${RAW}/src/a%20b.ts`]);
+  });
+
+  it('comes from the API when that host does not answer, but a skim stops there', async () => {
+    const { asked, source } = transport({ [`${RAW}/src/a%20b.ts`]: { status: 503 }, [`/git/blobs/${file.sha}`]: { body: { encoding: 'base64', content: btoa('x') } } });
+    await expect(source.readFile(snapshot, record, signal())).resolves.toEqual({ kind: 'text', text: 'x' });
+    expect(asked).toHaveLength(2);
+    await expect(source.skim(snapshot, record, signal())).rejects.toMatchObject({ kind: 'network' });
+    expect(asked).toHaveLength(3);
+  });
+});
+
+describe('a pull request', () => {
+  const OLD = 'a'.repeat(40);
+  const BASE = 'b'.repeat(40);
+  const listed = (ref: string) => [
+    { filename: 'src/new.ts', previous_filename: 'src/old.ts', status: 'renamed', additions: 1, deletions: 1, patch: '@@ -1 +1 @@ top\n-a\n+b', contents_url: `https://x/?ref=${ref}` },
+    { filename: 'gone.ts', status: 'removed', additions: 0, deletions: 4, contents_url: `https://x/?ref=${ref}` },
+    { filename: 'big.bin', status: 'modified', additions: 0, deletions: 0, contents_url: `https://x/?ref=${ref}` },
+  ];
+  const pull = { title: 'Move it', state: 'open', draft: false, merged_at: null, changed_files: 3, user: { login: 'someone' }, head: { sha: COMMIT }, base: { sha: BASE, repo: { name: 'project', owner: { login: 'some' } } } };
+  const tree = { body: { truncated: false, tree: [blob('src/new.ts'), blob('big.bin')] } };
+  const answers = { '/pulls/7': { body: pull }, '/pulls/7/files?per_page=100&page=1': { body: listed(COMMIT) }, [`/git/trees/${COMMIT}?recursive=1`]: tree };
+  const open = (source: ReturnType<typeof transport>['source'], commitSha: string | null = null) => source.load({ ref: REF, commitSha, pull: 7 }, signal(), () => undefined);
+
+  it('takes three requests and says what became of every file', async () => {
+    const { asked, source } = transport(answers);
+    const { change, id } = await open(source);
+    expect(asked).toHaveLength(3);
+    expect(id).toMatchObject({ commitSha: COMMIT });
+    expect(change).toMatchObject({ number: 7, title: 'Move it', author: 'someone', state: 'open', total: 3, outdated: false });
+    expect(change?.files.map(({ path, previousPath, status, hunks }) => [path, previousPath, status, hunks?.length ?? null])).toEqual([
+      ['big.bin', null, 'modified', null], ['gone.ts', null, 'removed', null], ['src/new.ts', 'src/old.ts', 'renamed', 1],
+    ]);
+  });
+
+  it('keeps a link to an older commit as it was, and says that there are newer ones', async () => {
+    const { asked, source } = transport({ ...answers, [`/compare/${BASE}...${OLD}`]: { body: { files: listed(OLD).slice(1) } }, [`/git/trees/${OLD}?recursive=1`]: tree });
+    expect((await open(source, OLD)).change).toMatchObject({ outdated: true, total: 2 });
+    expect(asked).toEqual(['/pulls/7', `/compare/${BASE}...${OLD}`, `/git/trees/${OLD}?recursive=1`]);
+  });
+
+  it('does not mix two commits when somebody pushes in between', async () => {
+    const { source } = transport({ ...answers, '/pulls/7/files?per_page=100&page=1': { body: listed(OLD) }, [`/compare/${BASE}...${COMMIT}`]: { body: { files: listed(COMMIT) } } });
+    expect((await open(source)).change).toMatchObject({ outdated: false, total: 3 });
+  });
+
+  it('has its own word for a number that does not exist', async () => {
+    await expect(open(transport({}).source)).rejects.toMatchObject({ kind: 'no-pull' });
   });
 });
 

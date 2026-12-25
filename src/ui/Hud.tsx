@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { City } from '../app/state.ts';
 import { baseName } from '../domain/paths.ts';
 import { githubRepoUrl } from '../domain/links.ts';
+import { canTravelFrom } from '../domain/roles.ts';
 import { refLabel } from '../domain/repo-ref.ts';
 import { useApp, useController } from './context.ts';
 import { Atmosphere } from './Atmosphere.tsx';
@@ -12,7 +13,7 @@ import { Search } from './Search.tsx';
 
 export function Hud({ city }: { city: City }) {
   const controller = useController();
-  const { file, panel, motion, scene, routeView, voyage } = useApp();
+  const { file, panel, motion, scene, routeView, voyage, lens } = useApp();
   const [legend, setLegend] = useState(false);
   const { snapshot } = city;
   const link = githubRepoUrl(snapshot);
@@ -34,6 +35,7 @@ export function Hud({ city }: { city: City }) {
             )}
           </p>
           <p className="hud__facts">
+            {snapshot.change && `pull request #${snapshot.change.number}, `}
             {snapshot.id.kind === 'github' ? `commit ${snapshot.id.commitSha.slice(0, 7)}, ` : 'bundled sample, '}
             {snapshot.files.length.toLocaleString('en')} {snapshot.files.length === 1 ? 'file' : 'files'}
           </p>
@@ -48,19 +50,24 @@ export function Hud({ city }: { city: City }) {
 
       {!moving && !(panel && file) && !voyage && (
         <footer className="tools">
-          {(file || routeView) && (
+          {(file || routeView || lens) && (
             <button type="button" className="button button--quiet" onClick={() => controller.back()}>
               Back
             </button>
           )}
           {scene === 'ready' && (
-            <button type="button" className="button button--light" onClick={() => controller.takeBoat()}>
+            <button type="button" className={`tools__boat button ${lens || snapshot.change ? 'button--quiet' : 'button--light'}`} onClick={() => controller.takeBoat()}>
               Take the boat
             </button>
           )}
           {scene !== 'absent' && (
             <button type="button" className="button button--quiet" onClick={() => controller.openOverview()}>
-              Whole city
+              {snapshot.change ? 'Whole change' : 'Whole city'}
+            </button>
+          )}
+          {!snapshot.change && !lens && !routeView && snapshot.files.some(({ path }) => canTravelFrom(path)) && (
+            <button type="button" className="button button--quiet" onClick={() => controller.askStart()}>
+              Where to start
             </button>
           )}
           <button type="button" className="button button--quiet" aria-expanded={legend} onClick={() => setLegend(!legend)}>

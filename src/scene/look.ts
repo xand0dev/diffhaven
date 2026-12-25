@@ -2,6 +2,7 @@ import { Color, Group, type PerspectiveCamera, type Scene, type WebGLRenderer, t
 import type { PeopleBuffer } from '../simulation/people.ts';
 import { Costume, createFront } from './front.ts';
 import type { Exposure } from './picture.ts';
+import type { Emphasis } from './port.ts';
 import type { Quality } from './quality.ts';
 import type { BoatView, CityTheme, CourseState, FrameInfo, Mood, PrepareInfo, SelectionState, ThemeInput, ThemeInstance, ThreadState } from './themes/types.ts';
 
@@ -38,6 +39,7 @@ export class Look implements ThemeInstance {
   private quality: Quality;
   private mood: Mood;
   private selection: Readonly<SelectionState> | null = null;
+  private emphasis: Emphasis | null = null;
   private thread: Readonly<ThreadState> | null = null;
   private people: PeopleBuffer | null = null;
   private boat: Readonly<BoatView> | null = null;
@@ -112,6 +114,11 @@ export class Look implements ThemeInstance {
     this.each((look) => look.setSelection(selection));
   }
 
+  setEmphasis(emphasis: Emphasis | null): void {
+    this.emphasis = emphasis;
+    this.each((look) => look.setEmphasis(emphasis));
+  }
+
   setThread(thread: Readonly<ThreadState> | null): void {
     this.thread = thread;
     this.each((look) => look.setThread(thread));
@@ -169,6 +176,7 @@ export class Look implements ThemeInstance {
   private brief(look: ThemeInstance): void {
     if (this.selection) look.setSelection(this.selection);
     if (this.people) look.setPeople(this.people);
+    look.setEmphasis(this.emphasis);
     look.setThread(this.thread);
     look.setBoat(this.boat);
     look.setCourse(this.course);

@@ -6,12 +6,13 @@ const POLICY = [
   "style-src 'self'",
   "font-src 'self'",
   "img-src 'self' data:",
-  "connect-src 'self' https://api.github.com",
+  "worker-src 'self'",
+  "connect-src 'self' https://api.github.com https://raw.githubusercontent.com",
   "base-uri 'none'",
   "form-action 'none'",
 ].join('; ');
 
-/** Lets the published page talk to itself and to the GitHub API only. The development server needs inline code, so it goes without. */
+/** Lets the published page talk to itself, to the GitHub API and to the host of raw files only. The development server needs inline code, so it goes without. */
 export function contentPolicy(): Plugin {
   return {
     name: 'content-policy',

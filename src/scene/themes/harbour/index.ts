@@ -2,6 +2,7 @@ import { Group, MathUtils, Matrix4, Vector3, Vector4, type Scene, type WebGLRend
 import { Waterway } from '../../../layout/waterway.ts';
 import type { CityTheme } from '../types.ts';
 import { Around } from './around.ts';
+import { createSignals } from '../signals.ts';
 import { createBuildings } from './buildings.ts';
 import { createCourse } from './course.ts';
 import { createDressing } from './dressing.ts';
@@ -74,6 +75,7 @@ export const harbour: CityTheme = {
     const sky = createSky(shared);
     const water = createWater(bounds, shared);
     const buildings = createBuildings(layout, shared);
+    const signals = createSignals(layout, PALETTE.amber, shared);
     const people = createPeople(shared);
     const thread = createThread(shared, pixels);
     const launch = createLaunch(shared);
@@ -83,7 +85,7 @@ export const harbour: CityTheme = {
     const traffic = createTraffic(layout, shared);
     const dressing = createDressing(layout, marks, lamps, shared, pixels);
     const layers = [
-      sky, water, createFjord(layout, shared), traffic, createGround(layout, shared), buildings, ...dressing.layers, people, thread, launch, course, spray, rain,
+      sky, water, createFjord(layout, shared), traffic, createGround(layout, shared), buildings, ...dressing.layers, people, thread, launch, course, spray, rain, signals,
     ];
     for (const { object } of layers) root.add(object);
 
@@ -128,6 +130,11 @@ export const harbour: CityTheme = {
         economise();
       },
       setSelection: buildings.setSelection,
+      setEmphasis(emphasis) {
+        moods.hush(emphasis !== null);
+        buildings.setEmphasis(emphasis);
+        signals.set(emphasis);
+      },
       setThread: thread.set,
       setPeople: people.set,
       setMood(next, cut) {
@@ -148,6 +155,7 @@ export const harbour: CityTheme = {
         pixels.value = pixelsPerRadian;
         sinceLast = delta;
         buildings.update(delta, time);
+        signals.update(delta, pixelsPerRadian);
         traffic.update(time);
         dressing.update(eye);
         course.update(delta);

@@ -21,7 +21,7 @@ async function tripsOf(): Promise<[number, number][]> {
   const resolve = createResolver(snapshot);
   const trips: [number, number][] = [];
   for (const [path, text] of Object.entries(contents)) {
-    const { imports } = await readDocument(path, text, resolve);
+    const { imports } = await readDocument(path, text, () => resolve);
     for (const { resolution } of imports) {
       if (resolution.status !== 'resolved') continue;
       const [from, to] = [demo.parcelByPath.get(path), demo.parcelByPath.get(resolution.path)];

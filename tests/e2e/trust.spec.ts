@@ -12,10 +12,10 @@ test('shows hostile text as text', async ({ page }) => {
   expect(await page.evaluate(() => 'hacked' in window)).toBe(false);
 });
 
-test('the page may talk only to itself and the GitHub API', async ({ page, trouble }) => {
+test('the page may talk only to itself and GitHub', async ({ page, trouble }) => {
   await page.goto('./');
   const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
-  expect(policy).toContain("connect-src 'self' https://api.github.com;");
+  expect(policy).toContain("connect-src 'self' https://api.github.com https://raw.githubusercontent.com;");
   expect(policy).not.toContain('unsafe');
   const blocked = await page.evaluate(() => fetch('https://example.com').then(() => false, () => true));
   expect(blocked).toBe(true);

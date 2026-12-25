@@ -4,6 +4,7 @@ import type { AppState } from '../app/state.ts';
 import { baseName } from '../domain/paths.ts';
 import { refLabel } from '../domain/repo-ref.ts';
 import type { HarbourSound } from '../sound/harbour.ts';
+import { Brief } from './Brief.tsx';
 import { ControllerContext, useApp, useController } from './context.ts';
 import { FolderBrowser } from './FolderBrowser.tsx';
 import { GroupList } from './GroupList.tsx';
@@ -50,6 +51,7 @@ function Shell() {
     dataset.look = look;
     dataset.phase = phase;
     dataset.panel = open ? 'open' : 'closed';
+    dataset.brief = !open && !voyage && phase === 'city' && (app.lens || city?.snapshot.change) ? 'open' : 'closed';
     dataset.voyage = voyage ? 'on' : 'off';
     document.title = titleOf(app);
   });
@@ -85,6 +87,7 @@ function Shell() {
           <Hud city={city} />
           <main>
             {scene === 'absent' && <FolderBrowser city={city} />}
+            {!open && !voyage && app.motion === 'still' && !app.routeView && (app.lens || city.snapshot.change) && <Brief key={app.lens?.kind === 'users' ? app.lens.path : (app.lens?.kind ?? 'change')} city={city} />}
             {group && !open && <GroupList {...group} />}
             {open && <Inspector key={file.path} city={city} file={file} />}
           </main>
@@ -100,13 +103,17 @@ function Shell() {
   );
 }
 
-function titleOf({ phase, city, file }: AppState): string {
+function titleOf({ phase, city, file, lens }: AppState): string {
   if (phase !== 'city' || !city) return 'Diffhaven: walk through your code';
   const project = refLabel(city.snapshot.ref);
+  const { change } = city.snapshot;
+  if (lens?.kind === 'users') return `Who uses ${baseName(lens.path)} · ${project} · Diffhaven`;
+  if (lens?.kind === 'start') return `Where to start · ${project} · Diffhaven`;
+  if (change && !file) return `#${change.number} ${change.title} · ${project} · Diffhaven`;
   return file ? `${baseName(file.path)} · ${project} · Diffhaven` : `${project} · Diffhaven`;
 }
 
-function announce({ motion, file, panel, journey, routeView, phase, city, voyage }: AppState): string {
+function announce({ motion, file, panel, journey, routeView, phase, city, voyage, survey, review }: AppState): string {
   if (phase !== 'city' || !city) return '';
   if (voyage) {
     if (voyage.to === null) return 'You have the helm. The way is open.';
@@ -116,5 +123,9 @@ function announce({ motion, file, panel, journey, routeView, phase, city, voyage
   if (motion === 'paused') return 'Paused. You have the camera.';
   if (routeView && journey) return `Route from ${journey.from} to ${journey.to}`;
   if (panel && file?.status === 'ready') return `${file.path} opened${file.line ? ` at line ${file.line}` : ''}`;
+  if (!file && survey.status === 'ready' && city.snapshot.change) {
+    const open = review?.findings.filter(({ level }) => level !== 'inside').length ?? 0;
+    return `Imports read. ${open === 0 ? 'Nothing' : open} to look at outside the pull request.`;
+  }
   return file ? '' : `${refLabel(city.snapshot.ref)}, ${city.snapshot.files.length} files`;
 }

@@ -1,6 +1,6 @@
 # Feature Specification: Rebuild in Blocks
 
-**Feature branch**: `005-rebuild-in-blocks` · **Created**: 2026-12-25 · **Status**: Verified locally
+**Feature branch**: `005-rebuild-in-blocks` · **Created**: 2026-12-25 · **Status**: Published
 **Builds on**: [004-real-water](../004-real-water/spec.md)
 
 ## Why

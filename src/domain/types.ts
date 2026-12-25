@@ -6,6 +6,7 @@ export type RepoRef =
 
 export type SnapshotId =
   | { readonly kind: 'demo'; readonly version: 'v1' }
+  /** `treeSha` may be the commit itself, which GitHub accepts wherever it wants a tree. */
   | { readonly kind: 'github'; readonly commitSha: string; readonly treeSha: string };
 
 export type FileMode = 'regular' | 'executable' | 'symlink' | 'submodule';
@@ -29,6 +30,46 @@ export interface LastCommit {
   readonly partial: boolean;
 }
 
+export type ChangeStatus = 'added' | 'modified' | 'removed' | 'renamed';
+
+export interface DiffLine {
+  readonly kind: 'context' | 'added' | 'removed';
+  readonly text: string;
+  /** Numbers in the new and in the old file, 1-based; `null` where the line does not exist. */
+  readonly line: number | null;
+  readonly oldLine: number | null;
+}
+
+export interface Hunk {
+  /** The name of the function or section, as Git found it. */
+  readonly heading: string;
+  readonly lines: readonly DiffLine[];
+}
+
+export interface ChangedFile {
+  readonly path: string;
+  readonly previousPath: string | null;
+  readonly status: ChangeStatus;
+  readonly additions: number;
+  readonly deletions: number;
+  /** `null` when GitHub sent no difference: the file is binary or the change is too large. */
+  readonly hunks: readonly Hunk[] | null;
+}
+
+/** A pull request at one head commit. */
+export interface Change {
+  readonly number: number;
+  readonly title: string;
+  readonly author: string | null;
+  readonly state: 'open' | 'draft' | 'merged' | 'closed';
+  /** Sorted by path. Paths of removed files are not in the snapshot. */
+  readonly files: readonly ChangedFile[];
+  /** How many files the pull request has, even if GitHub listed fewer. */
+  readonly total: number;
+  /** The pull request has newer commits than the one shown. */
+  readonly outdated: boolean;
+}
+
 export interface Snapshot {
   readonly ref: RepoRef;
   readonly id: SnapshotId;
@@ -40,16 +81,20 @@ export interface Snapshot {
   /** Folders whose contents may still be missing. An empty string is the root listing itself. */
   readonly pending: readonly string[];
   readonly lastCommit: LastCommit | null;
+  /** The pull request this snapshot is the head of. */
+  readonly change: Change | null;
   /** An invitation to start somewhere, never a fact about the project. */
   readonly suggestedPath: string | null;
 }
 
-export type LoadStage = 'repository' | 'commit' | 'tree' | 'plan';
+export type LoadStage = 'repository' | 'commit' | 'pull' | 'changes' | 'tree' | 'plan';
 
 export interface SnapshotTarget {
   readonly ref: RepoRef;
   /** A full commit SHA pins the snapshot; `null` asks for the default branch. */
   readonly commitSha: string | null;
+  /** The number of a pull request; its head is the snapshot. */
+  readonly pull?: number;
 }
 
 export type RefusalReason = 'too-large' | 'binary' | 'lfs' | 'symlink' | 'submodule' | 'encoding';
@@ -61,6 +106,8 @@ export type FileContent =
 export interface SnapshotSource {
   load(target: SnapshotTarget, signal: AbortSignal, onStage: (stage: LoadStage) => void): Promise<Snapshot>;
   readFile(snapshot: Snapshot, file: FileRecord, signal: AbortSignal): Promise<FileContent>;
+  /** Reads one of many files for its imports: outside the hourly limit, and nothing is kept. */
+  skim(snapshot: Snapshot, file: FileRecord, signal: AbortSignal): Promise<FileContent>;
   loadFolder(snapshot: Snapshot, folder: string, signal: AbortSignal): Promise<Snapshot>;
 }
 
@@ -74,7 +121,7 @@ export interface SourceRange {
   readonly endColumn: number;
 }
 
-export type UnresolvedReason = 'not-found' | 'outside-repository' | 'partial-tree';
+export type UnresolvedReason = 'not-found' | 'outside-repository' | 'partial-tree' | 'package';
 
 export type Resolution =
   | { readonly status: 'resolved'; readonly path: string }
@@ -110,8 +157,8 @@ export interface SourceDocument {
   readonly path: string;
   readonly lines: readonly (readonly Token[])[];
   readonly imports: readonly ImportEdge[];
-  /** Specifiers of packages and aliases. They are text, not streets. */
-  readonly external: readonly string[];
+  /** Imports of packages that are not in this repository. They are text, not streets. */
+  readonly outside: readonly ImportEdge[];
   /** Export name to its 1-based line, only where one declaration carries the name. */
   readonly exports: ReadonlyMap<string, number>;
   /** Whether import travel is supported for this language, and whether the file could be read as syntax. */

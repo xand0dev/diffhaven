@@ -36,12 +36,28 @@ export interface VoyageReport {
   readonly heading: number;
 }
 
+/** `steady` belongs to the answer, `added` was not there before, `alarm` should be looked at. */
+export type Signal = 'steady' | 'added' | 'alarm';
+
+/** The answer to a question about the project, in buildings. The rest of the city steps back. */
+export interface Emphasis {
+  readonly focus: ReadonlyMap<number, Signal>;
+  /** Buildings that stand next to the answer: they stay lit and carry no signal. */
+  readonly around: ReadonlySet<number>;
+  readonly links: readonly { readonly from: number; readonly to: number; readonly alarm: boolean }[];
+  readonly pins: readonly { readonly parcel: number; readonly text: string; readonly tone?: 'alarm' | 'doubt' }[];
+  /** A few words under the name of an island. */
+  readonly notes: ReadonlyMap<number, string>;
+}
+
 /** Everything the application may ask of the scene. `done` fires on arrival and never after a newer command. */
 export interface Stage {
   loadCity(layout: CityLayout, marks: ReadonlySet<number>): void;
+  /** Lights an answer in the city, or gives the city back to itself. */
+  setEmphasis(emphasis: Emphasis | null): void;
   landing(cut: boolean): void;
-  /** A view of the city: whole, down at the invited building, or as it was left. */
-  overview(invited: number | null, view: Pose | 'city' | 'invitation', cut: boolean): void;
+  /** A view of the city: whole, down at the invited building, on the answer alone, or as it was left. */
+  overview(invited: number | null, view: Pose | 'city' | 'invitation' | 'answer', cut: boolean): void;
   approach(parcel: number, pose: Pose | null, cut: boolean, done: () => void): void;
   /** Sends the courier. Returns `false` when there is no way between the doors. */
   transit(from: number, to: number, done: () => void): boolean;

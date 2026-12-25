@@ -14,7 +14,7 @@ export const test = base.extend<{ trouble: string[] }>({
       });
       page.on('request', (request) => {
         const { hostname, protocol } = new URL(request.url());
-        if (protocol.startsWith('http') && !['localhost', 'api.github.com'].includes(hostname)) trouble.push(request.url());
+        if (protocol.startsWith('http') && !['localhost', 'api.github.com', 'raw.githubusercontent.com'].includes(hostname)) trouble.push(request.url());
       });
       await use(trouble);
       expect(trouble).toEqual([]);
@@ -67,15 +67,22 @@ export const viewpoint = (page: Page) =>
 export const COMMIT = 'a1b2c3d4'.repeat(5);
 const TREE = 'f0'.repeat(20);
 
+export interface FakePull {
+  readonly title: string;
+  readonly files: readonly { filename: string; status: string; patch?: string; additions?: number; deletions?: number }[];
+}
+
 export interface FakeRepository {
+  /** Pull request 7, whose head is the commit of this repository. */
+  readonly pull?: FakePull;
   readonly files: Readonly<Record<string, string>>;
   readonly truncated?: boolean;
   /** Listings of single trees, by SHA. */
   readonly trees?: Readonly<Record<string, readonly { path: string; type: string; sha: string }[]>>;
 }
 
-/** Serves a repository in place of GitHub. Returns the list of requests that were made. */
-export async function serveRepository(page: Page, { files, truncated = false, trees = {} }: FakeRepository): Promise<string[]> {
+/** Serves a repository in place of GitHub. Returns the requests to its API, which are limited. Files are another matter. */
+export async function serveRepository(page: Page, { files, truncated = false, trees = {}, pull }: FakeRepository): Promise<string[]> {
   const asked: string[] = [];
   const paths = Object.keys(files);
   const sha = (path: string) => paths.indexOf(path).toString(16).padStart(40, '0');
@@ -88,7 +95,12 @@ export async function serveRepository(page: Page, { files, truncated = false, tr
     if (path === '/commits/main' || path === `/commits/${COMMIT}`) {
       return json({ sha: COMMIT, commit: { message: 'Add the tide table', tree: { sha: TREE } }, files: paths.slice(0, 1).map((filename) => ({ filename, status: 'modified' })) });
     }
-    if (path === `/git/trees/${TREE}?recursive=1`) return json({ truncated, tree: paths.map(entry) });
+    if (pull && path === '/pulls/7') {
+      const base = { sha: 'b'.repeat(40), repo: { name: 'project', owner: { login: 'some' } } };
+      return json({ title: pull.title, state: 'open', draft: false, merged_at: null, changed_files: pull.files.length, user: { login: 'someone' }, head: { sha: COMMIT }, base });
+    }
+    if (pull && path === '/pulls/7/files?per_page=100&page=1') return json(pull.files.map((file) => ({ additions: 1, deletions: 1, contents_url: `?ref=${COMMIT}`, ...file })));
+    if (path === `/git/trees/${TREE}?recursive=1` || path === `/git/trees/${COMMIT}?recursive=1`) return json({ truncated, tree: paths.map(entry) });
     const [, tree] = /^\/git\/trees\/(\w+)/.exec(path) ?? [];
     if (tree === TREE || (tree && trees[tree])) {
       return json({ truncated: false, tree: (trees[tree === TREE ? 'root' : tree] ?? []).map((item) => ({ mode: item.type === 'tree' ? '040000' : '100644', size: 10, ...item })) });
@@ -96,6 +108,11 @@ export async function serveRepository(page: Page, { files, truncated = false, tr
     const blob = paths.find((name) => path === `/git/blobs/${sha(name)}`);
     if (blob !== undefined) return json({ encoding: 'base64', content: Buffer.from(files[blob] ?? '').toString('base64') });
     return route.fulfill({ status: 404, json: { message: 'Not Found' }, headers: { 'access-control-allow-origin': '*' } });
+  });
+  await page.route('https://raw.githubusercontent.com/**', (route) => {
+    const path = decodeURIComponent(new URL(route.request().url()).pathname).replace(`/some/project/${COMMIT}/`, '');
+    const headers = { 'access-control-allow-origin': '*', 'content-type': 'text/plain; charset=utf-8' };
+    return route.fulfill(path in files ? { body: files[path] ?? '', headers } : { status: 404, body: '404: Not Found', headers });
   });
   return asked;
 }

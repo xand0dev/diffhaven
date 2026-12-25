@@ -205,7 +205,7 @@ Residents walk a repeating route, so the harbour reads as a place and gives huma
 
 - **FR-015**: Visitors MUST be able to turn and zoom within limits and select a building by click, tap, search or keyboard.
 - **FR-016**: Opening a file MUST connect façade and text: a seam opens and its line becomes the line-number rule.
-- **FR-017**: Relative static imports and re-exports in JavaScript and TypeScript files MUST be offered only when found by
+- **FR-017**: Relative static imports (since 006 also aliases from the project's settings) and re-exports in JavaScript and TypeScript files MUST be offered only when found by
   syntax, and followed only to one unambiguous file. Ambiguous targets MUST offer a choice; others MUST state why not.
 - **FR-018**: Following an import MUST name the target first, then move a courier door to door along streets and bridges,
   with the camera slightly behind, looking ahead, easing at both ends and never entering a building.

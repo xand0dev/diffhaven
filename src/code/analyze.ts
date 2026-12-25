@@ -10,11 +10,12 @@ export interface Analysis {
   readonly exports: ReadonlyMap<string, number>;
 }
 
-type Parsed = ReturnType<typeof parse>;
+export type Parsed = ReturnType<typeof parse>;
 type Statement = Parsed['program']['body'][number];
-type Name = { type: string; name?: string; value?: string };
+export type Name = { type: string; name?: string; value?: string };
 
-export function analyze(path: string, text: string): Analysis | null {
+/** `null` when the file cannot be read as syntax at all. */
+export function parseSource(path: string, text: string, tokens: boolean): Parsed | null {
   const extension = extensionOf(path);
   const typed = /^[mc]?tsx?$/.test(extension);
   const plugins: ParserOptions['plugins'] = ['decorators-legacy'];
@@ -23,22 +24,26 @@ export function analyze(path: string, text: string): Analysis | null {
   if (!typed || extension === 'tsx') plugins.push('jsx');
   // Plain JavaScript may carry Flow annotations, as React itself does.
   if (!typed) plugins.push('flow');
-  let file: Parsed;
   try {
-    file = parse(text, {
+    return parse(text, {
       sourceType: 'unambiguous',
       plugins,
-      tokens: true,
+      tokens,
       errorRecovery: true,
       allowReturnOutsideFunction: true,
     });
   } catch {
     return null;
   }
+}
+
+export function analyze(path: string, text: string): Analysis | null {
+  const file = parseSource(path, text, true);
+  if (!file) return null;
   return { spans: toSpans(file, text), imports: findImports(file), exports: findExports(file) };
 }
 
-const nameOf = (node: Name): string => node.name ?? node.value ?? '';
+export const nameOf = (node: Name): string => node.name ?? node.value ?? '';
 
 function findImports(file: Parsed): Omit<ImportEdge, 'resolution'>[] {
   const edges: Omit<ImportEdge, 'resolution'>[] = [];

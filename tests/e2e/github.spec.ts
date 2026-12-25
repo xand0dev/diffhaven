@@ -31,7 +31,6 @@ test('opens a repository with three requests, pins it and links to the same comm
 
   await find(page, 'index.ts');
   await expect(line(page, 1)).toContainText("import { tide } from './sea/tide';");
-  expect(asked).toHaveLength(4);
   await expect(line(page, 3)).toContainText('not in this repository');
   await expect(page.getByText('Packages outside this city: lodash')).toBeVisible();
   await follow(page, 'src/sea/tide.ts').click();
@@ -42,7 +41,8 @@ test('opens a repository with three requests, pins it and links to the same comm
   );
   await page.goBack();
   await expect(line(page, 1)).toHaveAttribute('data-selected', 'true');
-  expect(asked).toHaveLength(5);
+  // Reading files is free: the limit of the API is for finding projects.
+  expect(asked).toHaveLength(3);
 });
 
 test('releases one city before it draws the next', async ({ page }) => {

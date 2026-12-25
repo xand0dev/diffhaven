@@ -3,6 +3,7 @@ import '@fontsource/commit-mono/400.css';
 import { createRoot } from 'react-dom/client';
 import { Controller } from './app/controller.ts';
 import { browserVisits } from './app/history.ts';
+import { workerReader } from './app/reader.ts';
 import type { Stage } from './scene/port.ts';
 import { BrowserStore } from './source/cache.ts';
 import { demoSource } from './source/demo.ts';
@@ -21,9 +22,12 @@ const query = new URLSearchParams(window.location.search);
 const stillness = window.matchMedia('(prefers-reduced-motion: reduce)');
 const compact = Math.min(window.screen.width, window.screen.height) < 700;
 
+const answers = new BrowserStore();
 const controller = new Controller({
   demo: demoSource,
-  github: createGithubSource(new BrowserStore()),
+  github: createGithubSource(answers),
+  store: answers,
+  reader: workerReader,
   visits: browserVisits,
   compact,
   reducedMotion: stillness.matches,

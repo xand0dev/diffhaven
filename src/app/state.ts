@@ -1,3 +1,6 @@
+import type { GuideStop } from '../code/guide.ts';
+import type { Review } from '../code/impact.ts';
+import type { Atlas } from './atlas.ts';
 import type { SourceErrorKind } from '../domain/errors.ts';
 import type { Mood, VoyageReport } from '../scene/port.ts';
 import type { CityLayout, LoadStage, RefusalReason, RepoRef, Snapshot, SourceDocument } from '../domain/types.ts';
@@ -32,10 +35,20 @@ export interface OpenFile {
 
 export type Motion = 'still' | 'approach' | 'transit' | 'paused';
 
+/** How far the reading of all imports has come. It starts only when a question needs it. */
+export interface Survey {
+  readonly status: 'idle' | 'reading' | 'ready' | 'failed';
+  readonly read: number;
+  readonly total: number;
+}
+
+/** The question that the whole city answers at the moment. */
+export type Lens = { readonly kind: 'users'; readonly path: string } | { readonly kind: 'start' };
+
 export interface AppState {
   readonly phase: 'landing' | 'loading' | 'failed' | 'city';
   /** What is being loaded, or what could not be. */
-  readonly target: { readonly ref: RepoRef; readonly pinned: boolean } | null;
+  readonly target: { readonly ref: RepoRef; readonly pinned: boolean; readonly pull: number | null } | null;
   readonly stage: LoadStage | null;
   readonly failure: Failure | null;
   readonly city: City | null;
@@ -54,6 +67,14 @@ export interface AppState {
     readonly ashore?: boolean;
   } | null;
   readonly voyage: Voyage | null;
+  readonly survey: Survey;
+  readonly atlas: Atlas | null;
+  /** The pull request put in order. Without an atlas it knows the files and not yet who depends on them. */
+  readonly review: Review | null;
+  readonly guide: readonly GuideStop[] | null;
+  readonly lens: Lens | null;
+  /** Files opened in this city. */
+  readonly visited: ReadonlySet<string>;
   readonly mood: Mood;
   readonly look: Look;
   readonly notice: Notice | null;
@@ -64,15 +85,17 @@ export interface AppState {
 
 export interface Voyage {
   readonly to: string | null;
-  /** Places worth a voyage from here: imports of the file just read, or the changes of the last commit. */
-  readonly choices: { readonly why: 'imports' | 'changes' | 'start'; readonly paths: readonly string[] };
+  /** Places worth a voyage from here: the next stops of a route, imports of the file just read, or the last commit. */
+  readonly choices: { readonly why: 'imports' | 'changes' | 'start' | 'review' | 'guide' | 'users'; readonly paths: readonly string[] };
   readonly report: VoyageReport | null;
 }
 
 export type Notice =
   | { readonly kind: 'missing-file'; readonly path: string; readonly partial: boolean }
-  | { readonly kind: 'copied' }
+  | { readonly kind: 'copied'; readonly what: 'link' | 'summary' }
   | { readonly kind: 'copy-by-hand'; readonly link: string };
+
+export const IDLE: Survey = { status: 'idle', read: 0, total: 0 };
 
 export const INITIAL: AppState = {
   phase: 'landing',
@@ -87,6 +110,12 @@ export const INITIAL: AppState = {
   routeView: false,
   group: null,
   voyage: null,
+  survey: IDLE,
+  atlas: null,
+  review: null,
+  guide: null,
+  lens: null,
+  visited: new Set(),
   mood: 'night',
   look: 'harbour',
   notice: null,

@@ -13,6 +13,7 @@ import { Moods, PALETTE, type SharedUniforms } from './light.ts';
 import { Parcels } from './parcels.ts';
 import { buildingCubes, groundCubes } from './plan.ts';
 import { createSea } from './sea.ts';
+import { createSignals } from '../signals.ts';
 import { createSplash } from './splash.ts';
 
 const HIGH = 260;
@@ -58,8 +59,9 @@ export const blocks: CityTheme = {
     const sea = createSea(bounds, shared);
     const splash = createSplash(shared);
     const digits = createDigitRain(shared);
+    const signals = createSignals(layout, PALETTE.red, shared);
     const layers = [
-      createVoid(shared), steel(buildingCubes(layout, marks)), steel(groundCubes(layout)), createSigns(layout, shared), agents, trail, runabout, sea, splash, digits,
+      createVoid(shared), steel(buildingCubes(layout, marks)), steel(groundCubes(layout)), createSigns(layout, shared), agents, trail, runabout, sea, splash, digits, signals,
     ];
     for (const { object } of layers) root.add(object);
 
@@ -84,6 +86,10 @@ export const blocks: CityTheme = {
         economise();
       },
       setSelection: (selection) => parcels.select(selection),
+      setEmphasis(emphasis) {
+        parcels.emphasise(emphasis);
+        signals.set(emphasis);
+      },
       setThread: trail.setThread,
       setPeople: agents.set,
       setMood(next, cut) {
@@ -95,13 +101,14 @@ export const blocks: CityTheme = {
         runabout.set(next);
       },
       setCourse: trail.setCourse,
-      update({ time, delta, eye }) {
+      update({ time, delta, eye, pixelsPerRadian }) {
         moods.update(delta);
         shared.uTime.value = time;
         // From above the dark is thinner.
         shared.uHaze.value = haze * moods.haze * (1 - 0.72 * MathUtils.smoothstep(eye.y, 18, 120));
         sinceLast = delta;
         parcels.update(delta, time);
+        signals.update(delta, pixelsPerRadian);
         trail.update(delta);
         splash.update(delta, boat);
       },

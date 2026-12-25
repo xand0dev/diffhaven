@@ -1,5 +1,6 @@
 export type SourceErrorKind =
   | 'not-found'
+  | 'no-pull'
   | 'empty'
   | 'rate-limited'
   | 'refused'

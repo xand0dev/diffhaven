@@ -1,6 +1,6 @@
 import { baseName, comparePaths } from '../domain/paths.ts';
 import { canTravelFrom, isRegular, roleOf } from '../domain/roles.ts';
-import type { FileMode, FileRecord, FolderRecord, LastCommit, RepoRef, Snapshot, SnapshotId } from '../domain/types.ts';
+import type { Change, FileMode, FileRecord, FolderRecord, LastCommit, RepoRef, Snapshot, SnapshotId } from '../domain/types.ts';
 
 /** One entry of a Git tree as GitHub reports it. The demo build produces the same shape. */
 export interface TreeEntry {
@@ -26,6 +26,7 @@ export interface SnapshotInput {
   readonly pending?: readonly string[];
   readonly lastCommit: LastCommit | null;
   readonly suggestedPath?: string | null;
+  readonly change?: Change | null;
 }
 
 /** The single way to make a snapshot, for GitHub and for the demo alike. */
@@ -54,6 +55,7 @@ export function normalizeSnapshot(input: SnapshotInput): Snapshot {
     complete: (input.pending ?? []).length === 0,
     pending: input.pending ?? [],
     lastCommit: input.lastCommit,
+    change: input.change ?? null,
     suggestedPath:
       input.suggestedPath && files.has(input.suggestedPath) ? input.suggestedPath : suggestStart(sorted),
   };
