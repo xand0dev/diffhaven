@@ -1,6 +1,6 @@
 # Feature Specification: Sicily by Day
 
-**Feature branch**: `008-sicily-by-day` · **Created**: 2026-12-25 · **Status**: In work
+**Feature branch**: `008-sicily-by-day` · **Created**: 2026-12-25 · **Status**: Built, in review
 **Builds on**: [005-rebuild-in-blocks](../005-rebuild-in-blocks/spec.md), [004-real-water](../004-real-water/spec.md)
 
 ## Why
@@ -69,3 +69,5 @@ rain, and changing the look keeps the visitor at the same place in the list.
 - **SC-803** Returning to the demo again and again, and changing looks in a circle, leaves the number of geometries and
   textures where it was.
 - **SC-804** All journeys of 001 to 006 pass in this look.
+- **SC-805** A change between any two of the three looks holds the picture no longer than 005 allows: one frame of up to
+  300 ms and one of up to 120 ms, in the demo and in `vitejs/vite`.

@@ -52,7 +52,7 @@ of a slower one.
 
 - **SC-401** On the reference laptop at 1440×900 and pixel ratio 2 the median frame stays under 16.7 ms while sailing
   in the demo and in `vitejs/vite`.
-- **SC-402** At most 220 draw calls for a frame. About half of them are small passes of the wave transforms, each one
-  triangle.
+- **SC-402** At most 220 draw calls for a frame. About a third of them are small passes of the wave transforms, each one
+  triangle; since 008 there are half as many of these.
 - **SC-403** On a software renderer a frame costs no more than it did before 003.
 - **SC-404** All journeys of 001, 002 and 003 still pass.

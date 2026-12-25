@@ -5,21 +5,28 @@
 ## Decisions
 
 **Sunlight first.** What makes a place southern is hard sun and cool shade. The city does not move, so its shadows are
-drawn into depth maps when the sun has moved: one picture of the whole city and a finer one of 54 m around the eye, taken
-again every five metres and only with what can throw a shadow into it. The boat has a picture of its own in every frame,
-people are drawn into the light as flat silhouettes. Sky light is not a constant either: a small texture holds how much
-sky each place of the plan sees at several heights, so alleys and courtyards are darker than squares.
+drawn into depth maps when the sun has moved: one picture of the whole city and a finer one of 54 m around the eye,
+taken again every five metres and only with what can throw a shadow into it. While the hour changes both are out of date
+all the time; then they and the reflection in the varnish of the boat take turns, one in a frame, so that no frame costs
+more than the others. The boat has a picture of its own in every frame, people are drawn into the light as flat
+silhouettes. Sky light is not a constant either: a small texture holds how much sky each place of the plan sees at
+several heights, so alleys and courtyards are darker than squares.
 
 **Water with a bottom.** The surface is the one of 004: the same spectrum, mesh, wake and mirror. New is what lies under
-it. A texture with the distance to the nearest quay gives the depth. A refracted ray finds the bottom or the foot of a
-wall, light is absorbed on the way there and back, and the caustics come from the same waves: a grid of rays is bent by
-the slopes and lands on a tile, where crowded rays are bright.
+it. The transform behind the waves now puts four pieces together at a time instead of two, which gives the same numbers
+in half the passes, in the harbour too. A texture with the distance to the nearest quay gives the depth. A refracted ray
+finds the bottom or the foot of a wall, light is absorbed on the way there and back, and the caustics come from the same
+waves: a grid of rays is bent by the slopes and lands on a tile, where crowded rays are bright.
 
 **Houses out of moulds and a wall shader**, as in the harbour. Shutters, frames, cracks and the shade in a window recess
 are computed; roofs, cornices, arches, balconies and stairs are geometry, because the outline is what the eye reads.
 
 **Plants out of cards.** Twigs are drawn once into a picture at the start; a crown is a hundred cards lit as one round
 thing. Fruit is two triangles that turn to the eye and are shaded as a ball. A lemon tree has 398 triangles.
+
+**Only what is near is asked.** Before a pot is put down, houses, streets, doors and bridges have to be clear of it. A
+plan with 3,000 files has too many of them to go through for every pot, so each is entered into cells of 8 m
+(`layout/nearby.ts`) and a place asks its own cell.
 
 **Magenta is the accent.** The seam of a façade becomes a bougainvillea that climbs around the door and over the name,
 the path a carpet of petals, the course a row of paper lanterns, and a flag flies on the roofs that the last commit
@@ -29,7 +36,8 @@ touched. By day added light cannot be seen against a white wall, so columns and 
 hours a look has. A theme that is asked for an hour of another look answers with its first one.
 
 **The look travels apart.** Its code is 65 kB compressed. It is fetched after the first picture has been shown, or at
-once when it is asked for, and nothing changes until it is here. `Stage.bringLook` hides this from the interface.
+once when it is asked for, and nothing changes until it is here. `Stage.bringLook` hides this from the interface. A page
+that opens in this look has a still of it for the first second, `public/poster-sicily.webp`.
 
 **Reuse without a second harbour.** What has no look of its own is imported from `harbour/`: spectrum, wake, mirror,
 hull, moulds, names, plan. What has one, but differs only in colours, gets them as a parameter with the harbour's value

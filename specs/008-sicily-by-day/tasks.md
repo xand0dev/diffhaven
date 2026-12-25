@@ -32,11 +32,38 @@ A box is ticked only after its check has run.
 
 - [x] T830 Buttons for three looks, light panels, hours, legend, `?theme=sicily` · **Checked**: browser tests; frames at 1440, 390 and 320 px; text on panels has a contrast of at least 4.5
 - [x] T831 Sound by day · **Checked**: rendered without a loudspeaker: strings are in tune within a tenth of a cent, three hours lie between -21.6 and -19.9 LUFS, nothing clips; unit tests of the tune. Not judged by ear
+- [x] T832 Names of folders stay clear of the search and the buttons, in every look. Pins did, names did not · **Checked**: a browser test that fails without the repair
+
+- [x] T833 [SC-805] A press on "Sicily" does not freeze a large project. Every place for a pot or a table was compared with every house, street and door of the city; now only with what is near. The shade in the boat, the depth of the water and the seeds of the waves are worked out faster too · **Checked**: in `vitejs/vite` the longest frame of the change went from 1.17 to 0.23 s. Ten real projects are furnished exactly as before; boat, depths and seeds are the same to the last bit. Unit tests compare the index with a look at everything
 
 ## Proof
 
-- [ ] T840 Browser tests on a GPU and in CI mode; all journeys of 001 to 006 in this look
-- [ ] T841 Frames of the landing, street, helm, answer, all hours and a phone looked at
-- [ ] T842 Budgets measured: draw calls, frame times, memory, script size
-- [ ] T843 Constitution 1.4.0, theme contract, status, roadmap, readme
+- [x] T840 Browser tests on a GPU and in CI mode; all journeys of 001 to 006 in this look · **Checked**: 52 pass on a GPU. With Sicily as the look that opens first, the suite of that day passed too, but for two tests that name the hours of the harbour. Two tests had to learn patience on the hosted runner, which draws one frame a second
+- [x] T841 Frames of the landing, street, helm, answer, all hours and a phone looked at · **Checked** at 1440 and 1920 px, at 390 and 320 px, and in the 26 seconds of film that the readme shows
+- [x] T842 Budgets measured: draw calls, frame times, memory, script size · **Checked**: see below
+- [x] T843 Constitution 1.4.0, theme contract, status, roadmap, readme · **Checked**: the readme as GitHub renders it, light, dark and on a phone; no picture is missing
 - [ ] T844 Published and checked at the live address
+
+## Measured
+
+On an Apple M5 Pro at 1440×900 and pixel ratio 2, without a frame limit, at the highest quality. Milliseconds a frame,
+median and 95th percentile.
+
+| | Demo | `vitejs/vite` |
+|---|---|---|
+| City from above | 13.4, 14.6 | 13.2, 14.6 |
+| At a door | 5.9, 6.4 | 6.4, 7.7 |
+| At the helm, noon | 11.4, 12.8 | 14.0, 16.9 |
+| At the helm, golden hour | 11.1, 12.3 | |
+| At the helm, sun shower | 12.2, 13.6 | |
+
+- At most 204 drawings in any frame of the demo at the helm, changes of the hour included. Single frames of up to 33 ms
+  still occur; what they wait for has not been found.
+- The longest frame of a change of look, in ms, in the demo and in `vitejs/vite`: harbour to Sicily 183 and 233, back 117
+  and 150, blocks to Sicily 200 and 267, back to the harbour 150 and 167, harbour to blocks under 34 and 83. No change has
+  more than one other frame over 50 ms, and that one has 67.
+- After four visits to another project and three rounds through the looks the graphics card holds as many shapes and
+  textures as after the first.
+- The first script has 111.3 kB, compressed, as before. Sicily has 65.1 kB and the sound 4.7 kB; both are fetched later.
+- Without a graphics card, on the processor of the same laptop, the harbour runs at 13 to 20 frames a second and Sicily at
+  6 to 9.
