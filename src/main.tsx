@@ -43,7 +43,11 @@ window.addEventListener('pointerdown', () => delete document.documentElement.dat
 
 createRoot(element('root')).render(<App controller={controller} sound={new HarbourSound()} />);
 const look = query.get('theme');
-if (look === 'blocks' || look === 'sicily') void controller.setLook(look);
+if (look === 'blocks' || look === 'sicily') {
+  // The still that waits for the live city has to be of the same look.
+  document.documentElement.dataset.poster = look;
+  void controller.setLook(look);
+}
 controller.start();
 void raiseCurtain();
 

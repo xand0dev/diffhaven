@@ -249,8 +249,23 @@ a {
   transition: opacity 700ms ease-out;
 }
 
-[data-scene='waiting']:not([data-phase='landing']) #poster img,
-[data-scene='absent'] #poster img {
+/* Whoever opens another look sees no picture of the first one. */
+[data-poster] #poster img {
+  display: none;
+}
+
+[data-poster='sicily'] #poster {
+  background: url('/poster-sicily.webp') center / cover;
+}
+
+@media (max-aspect-ratio: 4/5) {
+  [data-poster='sicily'] #poster {
+    background-image: url('/poster-sicily-portrait.webp');
+  }
+}
+
+[data-scene='waiting']:not([data-phase='landing']) #poster,
+[data-scene='absent'] #poster {
   opacity: 0.35;
 }
 
