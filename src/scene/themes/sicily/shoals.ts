@@ -10,8 +10,10 @@ const ROCK = 7.4;
 
 /** Metres to the wall of a quay, below zero on land. */
 function toQuay({ minX, maxX, minZ, maxZ }: Rect, x: number, z: number): number {
-  const [dx, dz] = [Math.abs(x - (minX + maxX) / 2) - (maxX - minX) / 2, Math.abs(z - (minZ + maxZ) / 2) - (maxZ - minZ) / 2];
-  const box = Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0);
+  const dx = Math.abs(x - (minX + maxX) / 2) - (maxX - minX) / 2;
+  const dz = Math.abs(z - (minZ + maxZ) / 2) - (maxZ - minZ) / 2;
+  // Off a corner it is as far as the corner, everywhere else as far as the nearer wall.
+  const box = dx > 0 && dz > 0 ? Math.sqrt(dx * dx + dz * dz) : Math.max(dx, dz);
   return Math.max(box, (dx + dz + CHAMFER) * Math.SQRT1_2);
 }
 

@@ -1,4 +1,5 @@
 import type { CityLayout, Island, Rect } from '../../../domain/types.ts';
+import { grown, Nearby } from '../../../layout/nearby.ts';
 import type { freeSpots, Spot } from '../harbour/lamps.ts';
 import { gardensOf } from './ground.ts';
 
@@ -8,6 +9,11 @@ const WALK = 3.95;
 const CHAMFER = 3.4;
 /** Metres between the places that are tried when something needs much room. */
 const GRID = 1.4;
+/** The most room that a place is worth, and a little more than that: what is farther away does not matter. */
+const ENOUGH = 4;
+const FAR = 5;
+/** A street is worth less than its distance, so that things may stand a little closer to it. */
+const STREET = 0.8;
 
 interface Way {
   readonly ax: number;
@@ -27,21 +33,20 @@ function nearestOn({ ax, az, bx, bz }: Way, x: number, z: number): Spot & { read
 export class Yard {
   private readonly island: Island;
   private readonly ways: readonly Way[];
+  private readonly passing = new Nearby<Way>();
   /** Houses and the gardens behind them. */
-  private readonly closed: readonly Rect[];
+  private readonly closed = new Nearby<Rect>();
   /** Tells whether doors, bridges and piers are clear of a place. */
   readonly open: ReturnType<typeof freeSpots>;
   private grid: readonly (Spot & { readonly clear: number })[] | null = null;
-  private readonly taken: { readonly x: number; readonly z: number; readonly room: number }[] = [];
+  private readonly taken = new Nearby<{ readonly x: number; readonly z: number; readonly room: number }>();
 
   constructor(layout: CityLayout, island: Island, open: ReturnType<typeof freeSpots>, lamps: readonly Spot[]) {
     this.island = island;
     this.open = open;
     const houses = island.parcels.flatMap((index) => layout.parcels[index] ?? []);
-    this.closed = [
-      ...houses.map(({ x, z, width, depth }) => ({ minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2 })),
-      ...gardensOf(island.blocks),
-    ];
+    for (const { x, z, width, depth } of houses) this.close({ minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2 });
+    for (const garden of gardensOf(island.blocks)) this.close(garden);
     const { minX, maxX, minZ, maxZ } = island.rect;
     for (const { x, z } of lamps) if (x > minX && x < maxX && z > minZ && z < maxZ) this.claim(x, z, 0.4);
     const { nodes, edges } = layout.graph;
@@ -53,6 +58,14 @@ export class Yard {
         return end && to > from && kind !== 'door' && kind !== 'bridge' ? [{ ax: x, az: z, bx: end.x, bz: end.z }] : [];
       });
     });
+    for (const way of this.ways) {
+      const { ax, az, bx, bz } = way;
+      this.passing.add(way, grown({ minX: Math.min(ax, bx), maxX: Math.max(ax, bx), minZ: Math.min(az, bz), maxZ: Math.max(az, bz) }, WALK + FAR * STREET));
+    }
+  }
+
+  private close(area: Rect): void {
+    this.closed.add(area, grown(area, FAR));
   }
 
   /** Whether something with this radius can stand here without being in anybody's way. */
@@ -60,19 +73,19 @@ export class Yard {
     return this.clear(x, z) >= room && this.besideOthers(x, z) >= room && this.open({ x, z }, room * 0.5);
   }
 
-  /** The largest radius that houses, streets and the edge leave here. */
+  /** The largest radius that houses, streets and the edge leave here. Beyond `FAR` it is only known to be larger. */
   private clear(x: number, z: number): number {
     const { minX, maxX, minZ, maxZ } = this.island.rect;
     const [across, along] = [Math.min(x - minX, maxX - x), Math.min(z - minZ, maxZ - z)];
     let least = Math.min(across, along, (across + along - CHAMFER) / Math.SQRT2) - 0.25;
     if (least <= 0) return 0;
-    for (const box of this.closed) least = Math.min(least, Math.max(box.minX - x, x - box.maxX, box.minZ - z, z - box.maxZ));
-    for (const way of this.ways) least = Math.min(least, (nearestOn(way, x, z).away - WALK) / 0.8);
+    for (const box of this.closed.at(x, z)) least = Math.min(least, Math.max(box.minX - x, x - box.maxX, box.minZ - z, z - box.maxZ));
+    for (const way of this.passing.at(x, z)) least = Math.min(least, (nearestOn(way, x, z).away - WALK) / STREET);
     return least;
   }
 
   private besideOthers(x: number, z: number): number {
-    return this.taken.reduce((least, other) => Math.min(least, Math.hypot(other.x - x, other.z - z) - other.room), Infinity);
+    return this.taken.at(x, z).reduce((least, other) => Math.min(least, Math.hypot(other.x - x, other.z - z) - other.room), Infinity);
   }
 
   /** Takes a place when it is free. */
@@ -84,7 +97,7 @@ export class Yard {
 
   /** Takes a place for something that stands there already. */
   claim(x: number, z: number, room: number): void {
-    this.taken.push({ x, z, room });
+    this.taken.add({ x, z, room }, grown({ minX: x, maxX: x, minZ: z, maxZ: z }, room + FAR));
   }
 
   /** Finds and takes the place with the most room around it, or nothing when no place has as much as this. */
@@ -94,7 +107,7 @@ export class Yard {
     let most = room;
     for (const { x, z, clear } of this.grid) {
       if (clear <= most) continue;
-      const least = Math.min(clear, this.besideOthers(x, z), 4);
+      const least = Math.min(clear, this.besideOthers(x, z), ENOUGH);
       if (least > most && this.open({ x, z }, room * 0.5)) [best, most] = [{ x, z }, least];
     }
     if (best) this.claim(best.x, best.z, room);
