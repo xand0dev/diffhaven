@@ -4,7 +4,7 @@ import type { CityLayout } from '../../../domain/types.ts';
 import type { Layer } from './layer.ts';
 import { layer } from './layer.ts';
 import { Mold } from './mold.ts';
-import { createProps } from './props.ts';
+import type { Placement, Props } from './props.ts';
 import { AIR, type SharedUniforms } from './shading.ts';
 import { bar, STUFF, turned } from './shapes.ts';
 import { ink } from './palette.ts';
@@ -13,33 +13,54 @@ export interface Traffic extends Layer {
   update(time: number): void;
 }
 
+/** One ship's way around the city: metres outside it, where it began, metres a second, and how far the wind lays it over. */
+export interface Round {
+  readonly out: readonly [x: number, z: number];
+  readonly from: number;
+  readonly pace: number;
+  readonly heel?: number;
+  /** Colour of its paint, 0 to 1. */
+  readonly tint: number;
+}
+
+/** Ships of one kind. */
+export interface Line {
+  readonly ships: Props;
+  readonly rounds: readonly Round[];
+}
+
 const GULLS = 26;
 
-/** What passes by on its own business: a night ferry around the bay, and gulls over the quays. */
-export function createTraffic(layout: CityLayout, shared: SharedUniforms): Traffic {
-  const { bounds } = layout;
+/** Two ferries on opposite sides of the bay. */
+export const FERRIES: readonly Round[] = [{ out: [175, 165], from: 1.05, pace: 6, tint: 0.5 }, { out: [175, 165], from: 1.05 + Math.PI, pace: 6, tint: 0.1 }];
+/** The copies that a line needs. Where they are changes in every frame. */
+export const crewed = (rounds: readonly Round[]): Placement[] => rounds.map(({ tint }) => ({ x: 0, y: 0, z: 0, tint }));
+
+/** What passes by on its own business: ships around the bay, and gulls over the quays. */
+export function createTraffic({ bounds }: CityLayout, lines: readonly Line[], gulls: Layer): Traffic {
   const [cx, cz] = [(bounds.minX + bounds.maxX) / 2, (bounds.minZ + bounds.maxZ) / 2];
-  const [rx, rz] = [(bounds.maxX - bounds.minX) / 2 + 175, (bounds.maxZ - bounds.minZ) / 2 + 165];
-  const ferry = createProps(steamer().build(), [{ x: 0, y: 0, z: 0, tint: 0.5 }, { x: 0, y: 0, z: 0, tint: 0.1 }], shared);
-  const gulls = createGulls(layout, shared);
   const root = new Group();
-  root.add(ferry.object, gulls.object);
+  root.add(...lines.map(({ ships }) => ships.object), gulls.object);
   const [matrix, place, turn, one, angles] = [new Matrix4(), new Vector3(), new Quaternion(), new Vector3(1, 1, 1), new Euler()];
   return {
     object: root,
     update(time) {
-      const mesh = ferry.object as InstancedMesh;
-      for (const i of [0, 1]) {
-        // Six metres a second, whatever the size of the bay.
-        const way = 1.05 + i * Math.PI + (time * 6) / Math.max(rx, rz);
-        place.set(cx + Math.cos(way) * rx, Math.sin(time * 0.5 + i) * 0.12, cz + Math.sin(way) * rz);
-        turn.setFromEuler(angles.set(0, Math.atan2(-Math.sin(way) * rx, Math.cos(way) * rz), Math.sin(time * 0.4 + i * 2) * 0.008));
-        mesh.setMatrixAt(i, matrix.compose(place, turn, one));
+      for (const { ships, rounds } of lines) {
+        const mesh = ships.object as InstancedMesh;
+        rounds.forEach(({ out, from, pace, heel = 0 }, i) => {
+          const [rx, rz] = [cx - bounds.minX + out[0], cz - bounds.minZ + out[1]];
+          // The pace stays the same, whatever the size of the bay.
+          const way = from + (time * pace) / Math.max(rx, rz);
+          const ahead = Math.sign(pace);
+          place.set(cx + Math.cos(way) * rx, Math.sin(time * 0.5 + i) * 0.12, cz + Math.sin(way) * rz);
+          turn.setFromEuler(angles.set(0, Math.atan2(-Math.sin(way) * rx * ahead, Math.cos(way) * rz * ahead), heel + Math.sin(time * 0.4 + i * 2) * (0.008 + Math.abs(heel) * 0.16)));
+          mesh.setMatrixAt(i, matrix.compose(place, turn, one));
+        });
+        mesh.instanceMatrix.needsUpdate = true;
       }
-      mesh.instanceMatrix.needsUpdate = true;
     },
     dispose() {
-      ferry.dispose();
+      for (const { ships } of lines) ships.dispose();
       gulls.dispose();
       root.removeFromParent();
     },
@@ -47,7 +68,7 @@ export function createTraffic(layout: CityLayout, shared: SharedUniforms): Traff
 }
 
 /** Forty metres of ferry with three lit decks. The bow points along +z. */
-export function steamer(): Mold {
+export function steamer(hull: number = STUFF.dark): Mold {
   const mold = new Mold();
   const at = (t: number, v: number, side: number): readonly [number, number, number] => {
     const bow = Math.max(0, (t - 0.72) / 0.28);
@@ -55,7 +76,7 @@ export function steamer(): Mold {
     return [side * 4.6 * (1 - bow ** 2) * (1 - 0.35 * stern ** 2) * (0.82 + 0.18 * v), -1 + v * (3.6 + bow * 0.9), -20 + 40 * t + bow * v * 1.8];
   };
   for (const side of [1, -1]) {
-    for (const [from, to, part] of [[0, 0.42, STUFF.signal], [0.42, 1, STUFF.dark]] as const) {
+    for (const [from, to, part] of [[0, 0.42, STUFF.signal], [0.42, 1, hull]] as const) {
       mold.skin(Array.from({ length: 25 }, (_, i) => {
         const row = [0, 1, 2, 3].map((j) => at(i / 24, from + ((to - from) * j) / 3, side));
         return side > 0 ? row.reverse() : row;

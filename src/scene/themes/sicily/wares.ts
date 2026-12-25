@@ -164,9 +164,15 @@ const FRAGMENT = /* glsl */ `
     } else if (part == ${WARE.lava}) {
       float rough = noise2(vLocal.xz * 0.9 + vLocal.y * 0.8) * 0.5 + noise2(vLocal.zy * 2.7 + vLocal.x) * 0.3 + noise2(vLocal.xz * 7.0 + vLocal.y * 5.0) * 0.2;
       height = rough * 0.3 * smoothstep(0.4, 0.05, pixel);
-      color = ${ink('lava')} * (0.5 + 1.1 * rough);
-      color = mix(color, vec3(0.52, 0.43, 0.12), smoothstep(0.62, 0.7, noise2(vLocal.xz * 2.1 + 7.0)) * smoothstep(1.0, 2.0, vWorld.y) * 0.7);
-      color = mix(vec3(0.03, 0.036, 0.02), color, smoothstep(0.1, 0.8, vWorld.y + rough * 0.5));
+      color = ${ink('lava')} * (0.55 + 0.9 * rough) * (0.8 + 0.4 * vPick);
+      // Pale marl on the shoulders, scrub that lives on salt and air, and a black belt where the sea reaches.
+      float ledge = smoothstep(0.5, 0.9, normal.y);
+      float marl = smoothstep(0.38, 0.62, noise2(vLocal.xz * 0.13 + vLocal.y * 0.07 + 3.0)) * smoothstep(4.0, 17.0, vWorld.y);
+      color = mix(color, ${ink('sandstone')} * (0.55 + 0.55 * rough) * (0.85 + 0.3 * vPick), marl * 0.8);
+      color = mix(color, mix(vec3(0.07, 0.11, 0.03), vec3(0.26, 0.27, 0.09), rough), max(ledge, 0.35 * smoothstep(0.55, 0.75, noise2(vLocal.xy * 0.4 + 5.0))) * smoothstep(5.0, 13.0, vWorld.y) * step(0.24, vPick) * 0.9);
+      color = mix(vec3(0.03, 0.036, 0.02), color, smoothstep(0.5, 1.6, vWorld.y + rough * 0.6));
+      float swash = 0.32 + 0.28 * sin(uTime * 0.9 + vLocal.x * 0.17) + 0.22 * noise2(vLocal.xz * 1.3 + uTime * 0.3);
+      color = mix(color, ${ink('foam')} * 0.85, smoothstep(swash + 0.12, swash - 0.12, vWorld.y));
     } else if (part == ${WARE.water}) {
       vec2 at = vLocal.xz * 5.0;
       float ripple = noise2(at + vec2(uTime * 0.9, uTime * 0.5)) + noise2(at * 1.7 - vec2(uTime * 0.6, uTime * 1.1));
@@ -202,19 +208,17 @@ export interface Ware {
 }
 
 export interface Wares extends Layer {
+  readonly material: ShaderMaterial;
   readonly solids: readonly Solid[];
   readonly small: readonly Props['object'][];
   near(eye: Parameters<Props['near']>[0]): void;
   thin(thinned: boolean): void;
 }
 
-export const wareMaterial = (shared: SunUniforms): ShaderMaterial =>
-  new ShaderMaterial({ side: DoubleSide, uniforms: shared, vertexShader: VERTEX, fragmentShader: FRAGMENT });
-
 /** Everything that people have carried out into the sun, one draw call for each kind of thing. */
 export function createWares(wares: readonly Ware[], shared: SunUniforms): Wares {
   const root = new Group();
-  const material = wareMaterial(shared);
+  const material = new ShaderMaterial({ side: DoubleSide, uniforms: shared, vertexShader: VERTEX, fragmentShader: FRAGMENT });
   const mask = casting(material);
   const laid = wares.filter(({ places }) => places.length > 0).map(({ shape, places, reach, small = false }) => {
     const geometry = shape();
@@ -224,6 +228,7 @@ export function createWares(wares: readonly Ware[], shared: SunUniforms): Wares 
   });
   return {
     ...layer(root, material, mask, ...laid.map(({ props }) => props)),
+    material,
     solids: laid.map(({ solid }) => solid),
     small: laid.filter(({ small }) => small).map(({ props }) => props.object),
     near: (eye) => laid.forEach(({ props }) => props.near(eye)),

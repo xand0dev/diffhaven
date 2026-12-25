@@ -93,15 +93,18 @@ function climber(): { geometry: InstancedBufferGeometry; vine: BufferGeometry } 
   const shake = (by: number) => (random() * 2 - 1) * by;
   const roots: Root[] = [];
   const VERTICES = 6;
-  /** Leaves lie close to the wall and in the shade of the flowers. */
-  const twig = (root: Root, size: number, flowers: boolean, up: readonly [number, number, number], normal: readonly [number, number, number]) => {
-    const kind = flowers ? TWIG.bracts : TWIG.broad;
-    plant.card([0, 0, flowers ? 0.1 : 0], up, normal, [size, size], kind, GREEN.bloom, flowers ? 0.78 + 0.22 * random() : 0.45 + 0.3 * random(), 0.5);
+  const twig = (root: Root, size: number, flowers: boolean, light: number, up: readonly [number, number, number], normal: readonly [number, number, number]) => {
+    plant.card([0, 0, flowers ? 0.1 : 0], up, normal, [size, size], flowers ? TWIG.bracts : TWIG.broad, GREEN.bloom, light, 0.5);
     for (let i = 0; i < VERTICES; i++) roots.push(root);
   };
-  const spray = (root: Root, size: number, out: readonly [number, number, number] = [0, 0.25, 1]) => {
-    const flowers = random() < 0.72;
-    twig({ ...root, z: root.z + (flowers ? 0.05 + 0.2 * random() : 0) }, size * (0.8 + 0.45 * random()), flowers, [shake(0.9), 0.4 + 0.6 * random(), shake(0.3)], [out[0] + shake(0.35), out[1] + shake(0.35), out[2]]);
+  /** Leaves lie close to the wall and in the shade of the flowers; the farther out a flower hangs, the more light it gets. */
+  const spray = (root: Root, size: number, out: readonly [number, number, number] = [0, 0.25, 1], share = 0.72) => {
+    const flowers = random() < share;
+    const far = random();
+    twig(
+      { ...root, z: root.z + (flowers ? 0.04 + 0.24 * far : 0) }, size * (0.7 + 0.55 * random()), flowers, flowers ? 0.52 + 0.48 * far : 0.4 + 0.35 * far,
+      [shake(0.9), 0.4 + 0.6 * random(), shake(0.3)], [out[0] + shake(0.35), out[1] + shake(0.35), out[2]],
+    );
   };
 
   for (const side of [-1, 1]) {
@@ -121,25 +124,32 @@ function climber(): { geometry: InstancedBufferGeometry; vine: BufferGeometry } 
       spray({ sign: side * (1 - t), x: side * 0.15 + shake(0.12), y: OVER + 0.16 + 0.22 * t + shake(0.16), z: 0.1, order: 0.44 + 0.08 * t }, 0.55);
     }
   }
-  // Up the middle of the wall, between the windows, as wide as there is room.
-  for (let i = 0; i < 96; i++) {
-    const t = (i + random()) / 96;
-    const wide = 0.62 + 0.3 * Math.sin(t * 7 + 1) + 0.25 * t;
-    spray({ rise: t, x: 0.3 * Math.sin(t * 5.3) + shake(wide), y: OVER + shake(0.2), z: 0.1, order: 0.5 + 0.26 * t }, 0.86);
+  // Up the wall between the windows: a stem that wanders, thin here and rich there, with leaves at its rims.
+  for (let i = 0; i < 120; i++) {
+    const t = ((i + random()) / 120) ** 0.92;
+    const rich = 0.16 + 0.72 * Math.max(0, Math.sin(t * 8.2 + 0.9)) ** 1.5 + 0.5 * Math.max(0, t - 0.72);
+    const off = shake(1);
+    if (random() > 0.45 + rich) continue;
+    spray({ rise: t, x: 0.52 * Math.sin(t * 4.6 + 0.5) + 0.16 * Math.sin(t * 13) + off * rich, y: OVER + shake(0.2), z: 0.1, order: 0.5 + 0.26 * t }, 0.62 + 0.3 * rich, undefined, 0.9 - 0.45 * Math.abs(off));
   }
-  // Along the edge of the roof: front, sides, back. Some of it hangs down.
+  // Along the edge of the roof: front, sides, back. In some places it hangs down in long tails, in others there is hardly any.
   const along = (count: number, at: (s: number) => { edge: number; deep: number; out: readonly [number, number, number] }, from: number, to: number) => {
     for (let i = 0; i < count; i++) {
       const s = (i + random()) / count;
       const { edge, deep, out } = at(s);
-      const hang = random() ** 2.2 * (0.9 + 0.5 * Math.sin(s * 17 + edge * 5));
-      spray({ rise: 1, edge, deep, x: out[0] * 0.12, y: OVER + 0.14 + shake(0.16) - hang, z: out[2] * 0.12, order: from + (to - from) * Math.abs(s) }, 0.92, [out[0], 0.5, out[2]]);
+      const tail = Math.max(0, Math.sin(edge * 5.3 + deep * 7.1 + 0.8)) ** 3;
+      if (random() > 0.5 + tail) continue;
+      const hang = random() ** 1.5 * (0.35 + 1.9 * tail);
+      spray(
+        { rise: 1, edge, deep, x: out[0] * 0.12 + shake(0.1), y: OVER + 0.16 + shake(0.16) - hang, z: out[2] * 0.12, order: from + (to - from) * Math.abs(s) },
+        0.86 - 0.18 * hang, [out[0], 0.5, out[2]], 0.82 - 0.2 * hang,
+      );
     }
   };
   for (const side of [-1, 1]) {
-    along(34, (s) => ({ edge: side * s, deep: 1, out: [0, 0, 1] }), 0.74, 0.86);
-    along(34, (s) => ({ edge: side, deep: 1 - s, out: [side, 0, 0] }), 0.84, 0.94);
-    along(26, (s) => ({ edge: side * (1 - s), deep: 0, out: [0, 0, -1] }), 0.92, 1);
+    along(52, (s) => ({ edge: side * s, deep: 1, out: [0, 0, 1] }), 0.74, 0.86);
+    along(44, (s) => ({ edge: side, deep: 1 - s, out: [side, 0, 0] }), 0.84, 0.94);
+    along(30, (s) => ({ edge: side * (1 - s), deep: 0, out: [0, 0, -1] }), 0.92, 1);
   }
   // Loose petals come down in front of an open door.
   for (let i = 0; i < PETALS; i++) {
@@ -205,7 +215,7 @@ const VERTEX = /* glsl */ `
     vec3 at = vec3(aHouse.x + root.x * aHouse.w, aHouse.y + root.y, aHouse.z + root.z * aHouse.w);
     // Seen from far above, the house in bloom must still stand out.
     float metre = distance(cameraPosition, at) / uPixels;
-    size *= aMetres.w > 1.5 ? 1.0 : clamp(metre * 6.5, 1.0, 3.2);
+    size *= aMetres.w > 1.5 ? 1.0 : clamp(metre * 6.5, 1.0, 2.8);
     vec3 turned = vec3(card.x * aHouse.w, card.y, card.z * aHouse.w);
     vWorld = at + turned * size;
     vNormalW = vec3(normal.x * aHouse.w, normal.y, normal.z * aHouse.w);

@@ -49,8 +49,11 @@ interface Probe {
   readonly pose: { readonly x: number; readonly z: number };
 }
 
-export const probe = (page: Page) =>
-  page.evaluate(() => (window as unknown as { diffhaven: { probe(): Probe } }).diffhaven.probe());
+/** The page reports on itself as soon as it has a picture. */
+export async function probe(page: Page): Promise<Probe> {
+  await page.waitForFunction(() => 'diffhaven' in window);
+  return page.evaluate(() => (window as unknown as { diffhaven: { probe(): Probe } }).diffhaven.probe());
+}
 
 /** What has to be the same after going away and coming back. */
 export const viewpoint = (page: Page) =>

@@ -33,8 +33,12 @@ export function createSky(shared: SunUniforms): Layer {
       void main() {
         vec3 dir = normalize(vDir);
         float up = max(dir.y, 0.0);
-        vec3 color = heavens(dir);
-        float hidden = 1.0 - cloudAt(dir).a;
+        // The picture of the clouds is coarser than the screen. A shiver of the way to it gives them back their curls.
+        vec2 curl = vec2(atan(dir.z, dir.x) * 130.0, dir.y * 200.0);
+        vec2 shiver = vec2(noise2(curl) + 0.5 * noise2(curl * 2.7 + 5.0), noise2(curl + 31.0) + 0.5 * noise2(curl * 2.7 + 17.0)) - 0.75;
+        vec4 moving = cloudAt(normalize(dir + 0.006 * vec3(-dir.z * shiver.x, shiver.y * smoothstep(0.0, 0.08, up), dir.x * shiver.x)));
+        vec3 color = skyColor(dir) * (1.0 - moving.a) + moving.rgb;
+        float hidden = 1.0 - moving.a;
         float apart = acos(clamp(dot(dir, uKey), -1.0, 1.0));
         color += uLight * smoothstep(0.0135, 0.0115, apart) * 16.0 * hidden * hidden;
         if (uBow > 0.01) {

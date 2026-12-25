@@ -3,6 +3,7 @@ import { Waterway } from '../../../layout/waterway.ts';
 import { Around } from '../harbour/around.ts';
 import { createCourse } from '../harbour/course.ts';
 import { FoamTile } from '../harbour/foam.ts';
+import { createHalos } from '../harbour/glow.ts';
 import { freeSpots, placeLamps } from '../harbour/lamps.ts';
 import { createLaunch } from '../harbour/launch.ts';
 import { Mirror } from '../harbour/mirror.ts';
@@ -11,10 +12,12 @@ import { createPeople } from '../harbour/people.ts';
 import { drawPlan } from '../harbour/plan-texture.ts';
 import { createRain } from '../harbour/rain.ts';
 import { createSpray } from '../harbour/spray.ts';
+import { createStrings } from '../harbour/strings.ts';
 import { Wake } from '../harbour/wake.ts';
 import { createWater } from '../harbour/water.ts';
 import { createSignals } from '../signals.ts';
 import type { CityTheme } from '../types.ts';
+import { createBay } from './bay.ts';
 import { createBloom } from './bloom.ts';
 import { createBuildings } from './buildings.ts';
 import { Caustics } from './caustics.ts';
@@ -101,7 +104,7 @@ export const sicily: CityTheme = {
     const furniture = furnish(layout, yards, lamps);
     const wares = createWares(furniture.wares, shared);
     const greenery = createGreenery(plantGardens(layout, yards), shared);
-    const signals = createSignals(layout, PALETTE.bloom, shared);
+    const signals = createSignals(layout, PALETTE.bloom, shared, true);
     const people = createPeople(shared, FOLK);
     const silhouettes = createSilhouettes(shared);
     const bloom = createBloom(layout, greenery.material, pixels);
@@ -111,16 +114,23 @@ export const sicily: CityTheme = {
     const course = createCourse(bounds, (x, z) => waterway.clear(x, z), shared, pixels, FESTA);
     const rain = createRain(shared);
     const spray = createSpray(shared, pixels, DAYLIGHT);
-    const layers = [sky, water, createCoast(layout, shared), ground, buildings, greenery, bloom, wares, flags, silhouettes, people, path, launch, course, spray, rain, signals];
+    const bay = createBay(layout, wares, shared);
+    const evening = [createHalos(furniture.halos, shared, pixels), createStrings(furniture.spans, [], layout.seed, shared, pixels, DAYLIGHT)];
+    const layers = [
+      sky, water, createCoast(layout, shared), bay, ground, buildings, greenery, bloom, wares, flags, silhouettes, people, path, launch, course, spray, rain, ...evening, signals,
+    ];
     for (const { object } of layers) root.add(object);
     shadows.add(ground, ...buildings.solids, ...greenery.solids, ...wares.solids);
     const hull = casterOf(launch.hull.geometry, casting(launch.hull.material));
     hull.matrixAutoUpdate = false;
     shadows.launch({ caster: hull });
 
+    /** The weakest devices do without small things. */
     const economise = () => {
       const { tier } = quality;
       water.refine(tier === 0);
+      for (const { thin } of [wares, greenery]) thin(tier === 0);
+      bay.object.visible = tier > 0;
       shadows.resize(tier);
       clouds.resize(tier);
       caustics.resize([0, 96, 192, 256][tier] ?? 0);
@@ -128,6 +138,9 @@ export const sicily: CityTheme = {
       glints.uCausticsOn.value = tier === 0 ? 0 : 1;
     };
     economise();
+    /** What the water does without, and what the varnish of the boat does without besides. */
+    const slight = [water, rain, silhouettes].map(({ object }) => object).concat(wares.small, greenery.small);
+    const tiny = [launch, spray, people, bloom, flags, course].map(({ object }) => object).concat(slight);
     const withPixels = (count: number, draw: () => void) => {
       const seen = pixels.value;
       pixels.value = count;
@@ -140,7 +153,7 @@ export const sicily: CityTheme = {
       shared.uAroundOn.value = 0;
       if (!on || !boat) return around.forget();
       const { x, y, z } = boat;
-      withPixels(Around.PIXELS, () => around.draw(renderer, scene, x, y + 1.3, z, [water.object, launch.object, rain.object, spray.object, silhouettes.object]));
+      withPixels(Around.PIXELS, () => around.draw(renderer, scene, x, y + 1.3, z, tiny));
       shared.uAroundOn.value = 1;
     };
     const look = new Vector3();
@@ -188,14 +201,16 @@ export const sicily: CityTheme = {
         hour.update(delta);
         shared.uTime.value = time;
         // From above the town is seen through less of the moisture that lies on the sea.
-        shared.uHaze.value = haze * hour.haze * (1 - 0.62 * MathUtils.smoothstep(eye.y, 18, 120));
+        shared.uHaze.value = haze * hour.haze * (1 - 0.72 * MathUtils.smoothstep(eye.y, 14, 110));
         rain.object.visible = (hour.uniforms.uRain?.value as number) > 0.01;
+        for (const { object } of evening) object.visible = (hour.uniforms.uLamps?.value as number) > 0.01;
         pixels.value = pixelsPerRadian;
         sinceLast = delta;
         buildings.update(delta, time);
         bloom.update(buildings.shown(), delta);
         greenery.near(eye);
         wares.near(eye);
+        bay.update(time);
         signals.update(delta, pixelsPerRadian);
         course.update(delta);
         spray.update(delta, boat);
@@ -214,7 +229,7 @@ export const sicily: CityTheme = {
         const mirrored = quality.mirror > 0 && camera.position.y < HIGH;
         if (mirrored) {
           mirror.resize(width * quality.mirror, height * quality.mirror);
-          withPixels(pixels.value * quality.mirror, () => mirror.draw(renderer, scene, camera, 0, [water.object, rain.object, silhouettes.object]));
+          withPixels(pixels.value * quality.mirror, () => mirror.draw(renderer, scene, camera, 0, slight));
         }
         water.prepare(camera.position, { sea: ocean, mirror: mirrored ? mirror : null, wake: wake.texture, wakeRect: wake.rect, foam: foam.texture });
       },

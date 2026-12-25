@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, type IUniform,
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, NormalBlending, ShaderMaterial, type IUniform,
 } from 'three';
 import type { CityLayout, Parcel } from '../../domain/types.ts';
 import { QUAY_Y } from '../../layout/metrics.ts';
@@ -69,8 +69,20 @@ const BEAM_VERTEX = /* glsl */ `
   }
 `;
 
-const BEAM_FRAGMENT = /* glsl */ `
+/** At night light is added to what lies behind it. By day it could only make a bright wall paler, so there it covers. */
+const SHOWN = /* glsl */ `
   uniform vec3 uAccent;
+  vec4 shown(float light) {
+    #ifdef COVERS
+      return vec4(uAccent * (0.85 + 0.3 * min(light, 2.0)), min(light, 0.96));
+    #else
+      return vec4(uAccent * light, 1.0);
+    #endif
+  }
+`;
+
+const BEAM_FRAGMENT = /* glsl */ `
+  ${SHOWN}
   uniform float uTime;
   uniform float uShow;
   varying vec2 vAt;
@@ -93,7 +105,7 @@ const BEAM_FRAGMENT = /* glsl */ `
     }
     // What should be looked at beats.
     if (vKind > 1.5) light *= 0.55 + 1.35 * pow(0.5 + 0.5 * sin(uTime * 4.2), 3.0);
-    gl_FragColor = vec4(uAccent * light * fall * vFade * uShow, 1.0);
+    gl_FragColor = shown(light * fall * vFade * uShow);
   }
 `;
 
@@ -132,7 +144,7 @@ const LINK_VERTEX = /* glsl */ `
 `;
 
 const LINK_FRAGMENT = /* glsl */ `
-  uniform vec3 uAccent;
+  ${SHOWN}
   uniform float uTime;
   uniform float uShow;
   uniform float uCrowd;
@@ -148,16 +160,19 @@ const LINK_FRAGMENT = /* glsl */ `
     float spark = fract(vAt.y - uTime * 14.0 / max(vLong, 30.0) - vSeed);
     float light = mix(0.42 * uCrowd, 1.5, vAlarm) + pow(spark, 14.0) * mix(1.7 * max(uCrowd, 0.4), 3.0, vAlarm);
     light *= smoothstep(0.0, 0.04, vAt.y) * smoothstep(1.0, 0.97, vAt.y);
-    gl_FragColor = vec4(uAccent * across * light * vFade, 1.0);
+    gl_FragColor = shown(across * light * vFade);
   }
 `;
 
-/** The answer to a question, drawn in the air above any city. Everything here is light, so it needs no second look of its own. */
-export function createSignals(layout: CityLayout, accent: string, air: Air): Signals {
+/** The answer to a question, drawn in the air above any city. Everything here is light, so no look has to bring its own. */
+export function createSignals(layout: CityLayout, accent: string, air: Air, byDay = false): Signals {
   const root = new Group();
   const uniforms = { uTime: air.uTime, uHaze: air.uHaze, uPixels: { value: 900 }, uShow: { value: 0 }, uAccent: { value: new Color(accent) }, uCrowd: { value: 1 } };
   const make = (vertexShader: string, fragmentShader: string) =>
-    new ShaderMaterial({ uniforms, vertexShader, fragmentShader, side: DoubleSide, transparent: true, depthWrite: false, blending: AdditiveBlending });
+    new ShaderMaterial({
+      uniforms, vertexShader, fragmentShader, side: DoubleSide, transparent: true, depthWrite: false,
+      ...(byDay ? { defines: { COVERS: '' }, blending: NormalBlending } : { blending: AdditiveBlending }),
+    });
   const beam = make(BEAM_VERTEX, BEAM_FRAGMENT);
   const link = make(LINK_VERTEX, LINK_FRAGMENT);
   let meshes: Mesh<InstancedBufferGeometry, ShaderMaterial>[] = [];

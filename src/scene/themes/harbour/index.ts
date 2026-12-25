@@ -18,12 +18,13 @@ import { Ocean } from './ocean.ts';
 import { PALETTE } from './palette.ts';
 import { createPeople } from './people.ts';
 import { drawPlan } from './plan-texture.ts';
+import { createProps } from './props.ts';
 import { createRain } from './rain.ts';
 import type { SharedUniforms } from './shading.ts';
 import { createSky } from './sky.ts';
 import { createSpray } from './spray.ts';
 import { createThread } from './thread.ts';
-import { createTraffic } from './traffic.ts';
+import { createGulls, createTraffic, crewed, FERRIES, steamer } from './traffic.ts';
 import { Wake } from './wake.ts';
 import { createWater } from './water.ts';
 
@@ -82,7 +83,8 @@ export const harbour: CityTheme = {
     const course = createCourse(bounds, (x, z) => waterway.clear(x, z), shared, pixels);
     const rain = createRain(shared);
     const spray = createSpray(shared, pixels);
-    const traffic = createTraffic(layout, shared);
+    const ferries = { ships: createProps(steamer().build(), crewed(FERRIES), shared), rounds: FERRIES };
+    const traffic = createTraffic(layout, [ferries], createGulls(layout, shared));
     const dressing = createDressing(layout, marks, lamps, shared, pixels);
     const layers = [
       sky, water, createFjord(layout, shared), traffic, createGround(layout, shared), buildings, ...dressing.layers, people, thread, launch, course, spray, rain, signals,

@@ -78,7 +78,7 @@ export const SEA = /* glsl */ `
   }
 
   /** The bottom or the foot of a wall, and the water before it. \`inside\` is the ray after it has gone in. */
-  vec3 beneath(vec3 inside, float shore, float grain, float lit) {
+  vec3 beneath(vec3 inside, float shore, float grain, float rough, float lit) {
     float down = max(-inside.y, 0.16);
     vec2 lean = inside.xz / down;
     float slant = length(lean);
@@ -104,7 +104,9 @@ export const SEA = /* glsl */ `
     vec2 entry = at - sunLean * deep;
     float sharp = exp(-deep * 0.055) * smoothstep(1.2, 0.05, grain);
     float reached = grain < 0.7 ? sunlit(vec3(entry.x, 0.03, entry.y), UP) : lit;
-    float net = mix(1.0, causticAt(entry, log2(1.0 + grain * 30.0) + max(deep - 3.0, 0.0) * 0.16), sharp);
+    // Small waves shake the picture of the bottom: what they do between two pixels blurs it.
+    float blurred = grain + deep * rough * 0.6;
+    float net = mix(1.0, causticAt(entry, log2(1.0 + blurred * 30.0) + max(deep - 3.0, 0.0) * 0.16), sharp);
     vec3 sun = uLight * uKey.y * reached * exp(-SWALLOWED * deep * 1.12);
     vec3 sky = (uAbove + uBelow) * 0.62 * exp(-SWALLOWED * deep * 0.8);
 
@@ -196,7 +198,7 @@ export const SEA = /* glsl */ `
     light /= weights;
     float fresnel = clamp(0.02 + 0.98 * pow(1.0 - facing, 5.0) / (1.0 + rough * 7.0), 0.0, 1.0);
 
-    vec3 color = beneath(inside, shore, grain, lit);
+    vec3 color = beneath(inside, shore, grain, rough, lit);
     // The sun shines through thin crests.
     float crest = smoothstep(-0.02, 0.32, vHeight + wake.x * 1.8);
     color += uShallow * (uLight * (0.12 + 0.5 * pow(max(dot(dir, vec3(uKey.x, 0.0, uKey.z)), 0.0), 3.0)) * lit + uAbove * 0.12) * crest * 0.55;

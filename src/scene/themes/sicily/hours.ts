@@ -31,7 +31,7 @@ interface Southern extends Weather {
   readonly bow: number;
 }
 
-/** Where the sun stands: a direction on the plan and its height in degrees. The open sea lies towards +z. */
+/** Where the sun stands: a direction on the plan and its height in degrees. The open sea lies towards +z, the volcano towards -z. */
 const sun = (x: number, z: number, degrees: number): readonly [number, number, number] => {
   const [flat, up] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
   const length = Math.hypot(x, z);
@@ -46,23 +46,23 @@ const HOURS: Hours<Southern> = [
     zenith: ['#1F62C4', 0.8], middle: ['#4E9BE4', 0.82], low: ['#BCE0F4', 0.86], horizon: ['#FFF6E2', 0.16],
     above: ['#8FBBF2', 0.5], below: ['#D9C3A2', 0.1], light: ['#FFF0D6', 1.62], bounce: ['#FFD9A3', 0.34],
     shallow: ['#5FE3D6', 0.72], deep: ['#0C5C9E', 0.62], cloud: ['#FFFFFF', 1],
-    clouds: 0.42, lamps: 0, haze: 0.5, mist: 0.0004, wind: 0.62, rain: 0, bow: 0,
+    clouds: 0.42, lamps: 0, haze: 0.42, mist: 0.0003, wind: 0.54, rain: 0, bow: 0,
     exposure: { brightness: 1, glow: 0.055, vignette: 0.16, shadows: [0.004, 0.006, 0.011] },
   }],
   ['sunset', {
-    ...NONE, towards: sun(-0.36, 0.93, 11),
-    zenith: ['#3767B4', 0.7], middle: ['#8FAEDA', 0.72], low: ['#FFD2A1', 0.8], horizon: ['#FFB05E', 1],
-    above: ['#9DB2E0', 0.44], below: ['#C79F92', 0.12], light: ['#FFB066', 2.35], bounce: ['#FFA45E', 0.3],
-    shallow: ['#6CCFC0', 0.5], deep: ['#1A4C7E', 0.46], cloud: ['#FFD9BE', 0.95],
-    clouds: 0.5, lamps: 1.1, haze: 0.62, mist: 0.0011, wind: 0.58, rain: 0, bow: 0,
-    exposure: { brightness: 1.02, glow: 0.1, vignette: 0.22, shadows: [0.006, 0.006, 0.012] },
+    ...NONE, towards: sun(-0.07, -1, 9.6),
+    zenith: ['#2F62B8', 0.72], middle: ['#8AA6DC', 0.74], low: ['#FFCE9A', 0.86], horizon: ['#FFB765', 1.1],
+    above: ['#8FA9E6', 0.6], below: ['#C98F8A', 0.15], light: ['#FFBE74', 2.5], bounce: ['#FFA85C', 0.42],
+    shallow: ['#5CCFC6', 0.56], deep: ['#154A86', 0.5], cloud: ['#FFE9DC', 0.92],
+    clouds: 0.46, lamps: 1.1, haze: 0.38, mist: 0.0005, wind: 0.54, rain: 0, bow: 0,
+    exposure: { brightness: 1.04, glow: 0.1, vignette: 0.2, shadows: [0.006, 0.006, 0.012] },
   }],
   ['shower', {
     ...NONE, towards: sun(0.4, 0.92, 19),
-    zenith: ['#4F7096', 0.62], middle: ['#7F9CB4', 0.66], low: ['#CBD6D8', 0.72], horizon: ['#FFE6BE', 0.4],
-    above: ['#A9BFD4', 0.5], below: ['#A9A79E', 0.12], light: ['#FFDFAE', 1.5], bounce: ['#FFD2A0', 0.24],
-    shallow: ['#66C9BE', 0.52], deep: ['#1C4F70', 0.5], cloud: ['#DDE4EA', 0.8],
-    clouds: 0.86, lamps: 0.3, haze: 1.1, mist: 0.0028, wind: 1.2, rain: 0.62, bow: 1,
+    zenith: ['#3F78BE', 0.74], middle: ['#7FB0DC', 0.76], low: ['#D3E4EC', 0.82], horizon: ['#FFE9C4', 0.4],
+    above: ['#A3C3EA', 0.52], below: ['#C3B9A4', 0.12], light: ['#FFE0AC', 1.95], bounce: ['#FFD2A0', 0.3],
+    shallow: ['#64DACB', 0.62], deep: ['#15567F', 0.55], cloud: ['#EAF1F8', 0.86],
+    clouds: 0.7, lamps: 0.3, haze: 0.8, mist: 0.0016, wind: 0.95, rain: 0.55, bow: 1,
     exposure: { brightness: 1.04, glow: 0.09, vignette: 0.22, shadows: [0.006, 0.008, 0.012] },
   }],
 ];

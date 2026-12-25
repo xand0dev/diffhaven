@@ -268,7 +268,8 @@ const PAINT = /* glsl */ `
     float through = 1.0;
     float far = 0.0;
     float weight = 0.0;
-    float t = from + stride * (0.25 + 0.5 * hash1(gl_FragCoord.xy));
+    // A grain that four neighbours average away. See Jimenez, "Next Generation Post Processing in Call of Duty".
+    float t = from + stride * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
     const float THICK = 0.012;
     for (int i = 0; i < 64; i++) {
       if (i >= uWalk || through < 0.02) break;
@@ -303,9 +304,8 @@ const PAINT = /* glsl */ `
             g *= 0.5;
           }
           float powder = 1.0 - 0.55 * exp(-dense * 9.0);
-          vec3 light = uLight * uCloud * sun * powder * 2.5;
-          light += uCloud * mix(uAbove * 0.5 + uBelow * 0.9, uAbove * 1.1 + uLow * 0.12, share) * mix(0.75, 1.0, share);
-          light *= 1.0 - 0.3 * uRain;
+          vec3 light = uLight * uCloud * sun * powder * 2.2;
+          light += uCloud * mix(uAbove * 0.85 + uBelow * 0.8, uAbove * 1.2 + uLow * 0.16, share) * mix(0.85, 1.0, share);
           float gone = 1.0 - exp(-dense * THICK * stride * 2.2);
           sum += light * gone * through;
           far += t * gone * through;

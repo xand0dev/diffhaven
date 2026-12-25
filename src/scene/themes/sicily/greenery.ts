@@ -168,9 +168,15 @@ export interface Bed {
 export interface Greenery extends Layer {
   readonly material: ShaderMaterial;
   readonly solids: readonly Solid[];
+  /** Pots and the like, which neither the water nor the hull of the boat has to show. */
+  readonly small: readonly Props['object'][];
   near(eye: Parameters<Props['near']>[0]): void;
+  /** Leaves the small ones out. */
   thin(thinned: boolean): void;
 }
+
+/** What nobody makes out from farther away than this is small. */
+const SMALL = 160;
 
 export function createGreenery(beds: readonly Bed[], shared: SunUniforms): Greenery {
   const root = new Group();
@@ -183,11 +189,13 @@ export function createGreenery(beds: readonly Bed[], shared: SunUniforms): Green
     return { props, reach, solid: { caster: casterOf(geometry, mask, props.matrices) } };
   });
   const leaves = material.uniforms.uLeaves?.value as { dispose(): void };
+  const small = planted.filter(({ reach = Infinity }) => reach < SMALL).map(({ props }) => props);
   return {
     ...layer(root, material, mask, leaves, ...planted.map(({ props }) => props)),
     material,
     solids: planted.map(({ solid }) => solid),
+    small: small.map(({ object }) => object),
     near: (eye) => planted.forEach(({ props }) => props.near(eye)),
-    thin: (thinned) => planted.forEach(({ props, reach }) => reach !== undefined && reach < 150 && props.omit(thinned)),
+    thin: (thinned) => small.forEach((props) => props.omit(thinned)),
   };
 }
