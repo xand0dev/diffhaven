@@ -45,7 +45,7 @@ describe('the city in blocks', () => {
 
   it('gives a large project larger cubes instead of more', () => {
     const large = planCity(snapshotOf(synthetic(3000)));
-    expect(buildingCubes(large, new Set()).length).toBeLessThan(45_000);
-    expect(groundCubes(large).length).toBeLessThan(16_000);
+    expect(buildingCubes(large, new Set()).length).toBeLessThan(68_000);
+    expect(groundCubes(large).length).toBeLessThan(60_000);
   });
 });

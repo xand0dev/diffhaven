@@ -1,7 +1,7 @@
 import { comparePaths, extensionOf, folderOf } from '../domain/paths.ts';
 import { roleOf } from '../domain/roles.ts';
 import type { BuildingKind, FileRecord, FileRole } from '../domain/types.ts';
-import { BLOCK_PLOTS, MAX_ISLANDS } from './metrics.ts';
+import { BLOCK_PLOTS, MAX_DISTRICTS } from './metrics.ts';
 
 /** One future building: a file, or a group of files from one folder. */
 export interface Unit {
@@ -91,15 +91,15 @@ function openDominant(areas: Area[], total: number): Area[] {
 }
 
 function limitAreas(areas: Area[]): Area[] {
-  if (areas.length <= MAX_ISLANDS) return areas;
+  if (areas.length <= MAX_DISTRICTS) return areas;
   const ranked = [...areas].sort(
     (a, b) =>
       Number(b.label === '') - Number(a.label === '') ||
       b.files.length - a.files.length ||
       comparePaths(a.label, b.label),
   );
-  const kept = ranked.slice(0, MAX_ISLANDS - 1);
-  const rest = ranked.slice(MAX_ISLANDS - 1);
+  const kept = ranked.slice(0, MAX_DISTRICTS - 1);
+  const rest = ranked.slice(MAX_DISTRICTS - 1);
   const files = rest.flatMap((area) => area.files).sort((a, b) => comparePaths(a.path, b.path));
   return [...kept, { id: OUTER_ID, label: `${rest.length} smaller folders`, files }];
 }
@@ -110,29 +110,37 @@ interface Folder {
   readonly files: readonly FileRecord[];
 }
 
+function groupBy<T>(things: readonly T[], keyOf: (thing: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const thing of things) {
+    const key = keyOf(thing);
+    const group = groups.get(key);
+    if (group) group.push(thing);
+    else groups.set(key, [thing]);
+  }
+  return groups;
+}
+
 /** Groups files by folder; when there are too many folders, deep ones are counted with their ancestors. */
 function collapseFolders(areas: readonly Area[], limit: number): Folder[] {
   const deepest = areas.reduce(
     (max, area) => area.files.reduce((depth, file) => Math.max(depth, file.path.split('/').length - 1), max),
     0,
   );
+  // Files of one folder always go the same way, so only folders are looked at again and again.
+  const known = areas.map((area) => {
+    const own = area.id === OUTER_ID ? 1 : area.label === '' ? 0 : area.label.split('/').length;
+    const steps = groupBy(area.files, ({ path }) => folderOf(path));
+    return { area: area.id, own, folders: [...steps].map(([path, files]) => ({ steps: path.split('/'), files })) };
+  });
   for (let depth = deepest; ; depth--) {
-    const folders: Folder[] = [];
-    for (const area of areas) {
-      const groups = new Map<string, FileRecord[]>();
-      for (const file of area.files) {
-        const full = folderOf(file.path);
-        const own = area.id === OUTER_ID ? 1 : area.label === '' ? 0 : area.label.split('/').length;
-        const path = full.split('/').slice(0, Math.max(own, depth)).join('/');
-        const group = groups.get(path);
-        if (group) group.push(file);
-        else groups.set(path, [file]);
-      }
-      for (const [path, files] of [...groups].sort(([a], [b]) => comparePaths(a, b))) {
-        folders.push({ area: area.id, path, files });
-      }
-    }
-    if (folders.length <= limit || depth <= 1) return folders;
+    const groups = known.map(({ own, folders }) => groupBy(folders, ({ steps }) => steps.slice(0, Math.max(own, depth)).join('/')));
+    if (groups.reduce((sum, { size }) => sum + size, 0) > limit && depth > 1) continue;
+    return groups.flatMap((group, i) =>
+      [...group].sort(([a], [b]) => comparePaths(a, b)).map(([path, parts]) => ({
+        area: known[i]?.area ?? '', path, files: parts.length === 1 ? (parts[0]?.files ?? []) : parts.flatMap(({ files }) => files).sort((a, b) => comparePaths(a.path, b.path)),
+      })),
+    );
   }
 }
 
@@ -158,9 +166,9 @@ const RANK: Readonly<Record<FileRole, number>> = { source: 0, document: 1, test:
 
 function toUnits(folder: Folder, keep: number, alone: ReadonlySet<string>): Unit[] {
   if (folder.files.length <= keep + 1) return folder.files.map(fileUnit);
-  const ranked = [...folder.files].sort(
-    (a, b) => Number(alone.has(b.path)) - Number(alone.has(a.path)) || RANK[roleOf(a.path)] - RANK[roleOf(b.path)] || b.sizeBytes - a.sizeBytes || comparePaths(a.path, b.path),
-  );
+  const ranked = folder.files.map((file) => ({ file, rank: alone.has(file.path) ? -1 : RANK[roleOf(file.path)] }))
+    .sort(({ file: a, rank: ra }, { file: b, rank: rb }) => ra - rb || b.sizeBytes - a.sizeBytes || comparePaths(a.path, b.path))
+    .map(({ file }) => file);
   const singles = keep + folder.files.filter(({ path }) => alone.has(path)).length;
   if (folder.files.length <= singles + 1) return folder.files.map(fileUnit);
   const single = ranked.slice(0, singles).sort((a, b) => comparePaths(a.path, b.path));

@@ -14,7 +14,8 @@ import { Labels } from './labels.ts';
 import { Look } from './look.ts';
 import { Picture } from './picture.ts';
 import type { Emphasis, Stage, StageEvents, VoyageReport } from './port.ts';
-import { CROWD, drawnRatio, QualityGovernor } from './quality.ts';
+import { CROWD, drawnRatio, powerOf, QualityGovernor } from './quality.ts';
+import { seesAs } from './themes/flock.ts';
 import { bringTheme, themeNamed } from './themes/index.ts';
 import type { BoatView, CourseState, Mood, SelectionState } from './themes/types.ts';
 import { answerPose, cityPose, invitationPose, landingAnchor, landingPose, routePose, thresholdPose } from './viewpoints.ts';
@@ -39,13 +40,16 @@ export interface StageOptions {
   readonly events: StageEvents;
 }
 
+/** In the first frames of a city shaders are built and textures uploaded. */
+const SETTLING = 20;
+
 /** Pixels along the longer side of a photo. */
 const POSTER = 3840;
 
-function isSoftware(renderer: WebGLRenderer): boolean {
+function cardOf(renderer: WebGLRenderer): string {
   const context = renderer.getContext();
   const info = context.getExtension('WEBGL_debug_renderer_info');
-  return info !== null && /swiftshader|llvmpipe|softpipe|basic render/i.test(String(context.getParameter(info.UNMASKED_RENDERER_WEBGL)));
+  return String(context.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : context.RENDERER));
 }
 
 /** Everything of an answer that can be seen, as text. */
@@ -62,9 +66,12 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
   const picture = new Picture(renderer);
   const scene = new Scene();
   const camera = new PerspectiveCamera(40, 1, 0.4, 5200);
+  seesAs(camera, 'eye');
   const rig = new CameraRig(camera);
-  const software = isSoftware(renderer);
-  const governor = new QualityGovernor(compact, software);
+  const power = powerOf(cardOf(renderer));
+  const software = power === 'software';
+  const governor = new QualityGovernor(compact, power);
+  const easel = { renderer, scene, camera, picture };
   const labels = new Labels(labelHost, (parcel) => events.onPick(parcel), () => events.onBoard());
   const people: PeopleBuffer = createPeople(CROWD + 1);
   const clock = new FixedClock();
@@ -91,6 +98,8 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
   let previous = 0;
   let request = 0;
   let frames = 0;
+  /** Frames since the city was built. */
+  let settled = 0;
   let ready = false;
   let showDistricts = false;
   /** The boat at anchor waits for somebody to step aboard. */
@@ -182,8 +191,7 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
       pixelsPerRadian: (size.height * ratio) / ((camera.fov * Math.PI) / 180),
     });
     renderer.info.reset();
-    city.theme.prepare({ renderer, scene, camera, width: picture.canvas.width, height: picture.canvas.height });
-    picture.render(scene, camera, city.theme.exposure, still ? 0 : time);
+    city.theme.paint(easel, still ? 0 : time);
     if (sitters.length > 0) develop();
     if (aboard) report(voyage, delta);
     calls = renderer.info.render.calls;
@@ -195,8 +203,8 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
       ready = true;
       events.onReady();
     }
-    // Two looks at once are slow for a few seconds, and that says nothing about the next minute.
-    if (fits && !city.theme.changing) {
+    // Neither the first frames of a city nor two looks at once say anything about the next minute.
+    if (fits && !city.theme.busy && ++settled > SETTLING) {
       const { quality } = governor;
       if (governor.sample(delta)) fits = false;
       if (governor.quality !== quality) city.theme.setQuality(governor.quality);
@@ -362,6 +370,7 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
   return {
     loadCity(layout, marks) {
       dropCity();
+      settled = 0;
       const clearance = new Clearance(layout);
       const instance = new Look(themeNamed(look), { layout, marks, quality: governor.quality, mood });
       scene.add(instance.root);
@@ -503,13 +512,18 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
 
     bringLook: bringTheme,
 
+    async expectLook(next) {
+      await bringTheme(next);
+      city?.theme.expect(themeNamed(next));
+    },
+
     setLook(next, hour) {
       look = next;
       mood = hour;
       if (!city) return;
       const { x, z } = aboard || offered ? boat : rig.settledPose;
       const weak = governor.quality.tier === 0;
-      city.theme.become(themeNamed(next), hour, { x, z }, still || weak, { renderer, scene, camera, target: picture.canvas });
+      city.theme.become(themeNamed(next), hour, { x, z }, still || weak);
     },
 
     resume: () => rig.resume(),

@@ -7,13 +7,18 @@ import { ink } from './palette.ts';
 const AROUND = 420;
 const UP = 16;
 
+/** How far from the middle of a city the mountains rise out of the water, and how large they are for that. */
+export function footOf(reach: number): { near: number; scale: number } {
+  const near = reach * 2.8 + 330;
+  return { near, scale: near / 700 };
+}
+
 /** Mountains around the bay: high behind the city, low skerries towards the open sea. Scenery that stands for no file. */
 export function createFjord(layout: CityLayout, shared: SharedUniforms): Layer {
   const { bounds, seed } = layout;
   const reach = Math.hypot(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) / 2;
   const [cx, cz] = [(bounds.minX + bounds.maxX) / 2, (bounds.minZ + bounds.maxZ) / 2];
-  const near = reach * 2.8 + 330;
-  const scale = near / 700;
+  const { near, scale } = footOf(reach);
   const position = new Float32Array((AROUND + 1) * (UP + 1) * 3);
   const index: number[] = [];
   for (let i = 0; i <= AROUND; i++) {

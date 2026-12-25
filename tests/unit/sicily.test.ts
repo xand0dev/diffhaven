@@ -32,7 +32,8 @@ function toStreet({ nodes, edges }: CityLayout['graph'], x: number, z: number): 
       if (!end || kind === 'door') continue;
       const [dx, dz] = [end.x - from.x, end.z - from.z];
       const t = Math.min(1, Math.max(0, ((x - from.x) * dx + (z - from.z) * dz) / (dx * dx + dz * dz || 1)));
-      least = Math.min(least, Math.hypot(x - from.x - dx * t, z - from.z - dz * t));
+      // Bridges are narrower than streets, and so are the crowds before them.
+      least = Math.min(least, Math.hypot(x - from.x - dx * t, z - from.z - dz * t) + (kind === 'bridge' ? 0.6 : 0));
     }
   });
   return least;

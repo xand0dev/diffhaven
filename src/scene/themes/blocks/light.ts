@@ -32,6 +32,8 @@ export interface SharedUniforms {
   uBoat: IUniform<Vector4>;
   /** Where its headlight points. */
   uBeam: IUniform<Vector3>;
+  /** The edge of a change: where it began, how far it has come, and 1 while this look arrives, -1 while it leaves. */
+  uFront: IUniform<Vector4>;
   uAboard: IUniform<Matrix4>;
 }
 

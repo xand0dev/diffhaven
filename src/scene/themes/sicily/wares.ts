@@ -1,6 +1,7 @@
-import { DoubleSide, Group, ShaderMaterial, type BufferGeometry } from 'three';
+import { DoubleSide, Group, ShaderMaterial, type BufferGeometry, type Object3D } from 'three';
+import type { Sight } from '../flock.ts';
 import { layer, type Layer } from '../harbour/layer.ts';
-import { createCopies, type Placement, type Props } from '../harbour/props.ts';
+import { coarseWare, flockOf, type Placement } from '../harbour/props.ts';
 import { DAYLIGHT, type SunUniforms } from './daylight.ts';
 import { choice, ink } from './palette.ts';
 import { WARE } from './shapes.ts';
@@ -210,28 +211,29 @@ export interface Ware {
 export interface Wares extends Layer {
   readonly material: ShaderMaterial;
   readonly solids: readonly Solid[];
-  readonly small: readonly Props['object'][];
-  near(eye: Parameters<Props['near']>[0]): void;
+  readonly small: readonly Object3D[];
+  /** Draws what is in view, finely up to `detail` metres. */
+  update(detail: number): void;
   thin(thinned: boolean): void;
 }
 
-/** Everything that people have carried out into the sun, one draw call for each kind of thing. */
-export function createWares(wares: readonly Ware[], shared: SunUniforms): Wares {
+/** Everything that people have carried out into the sun, one or two draw calls for each kind of thing. */
+export function createWares(wares: readonly Ware[], sight: Sight, shared: SunUniforms): Wares {
   const root = new Group();
   const material = new ShaderMaterial({ side: DoubleSide, uniforms: shared, vertexShader: VERTEX, fragmentShader: FRAGMENT });
   const mask = casting(material);
   const laid = wares.filter(({ places }) => places.length > 0).map(({ shape, places, reach, small = false }) => {
-    const geometry = shape();
-    const props = createCopies(geometry, material, places, reach);
-    root.add(props.object);
-    return { props, small, solid: crowdOf(geometry, mask, props.matrices) };
+    const fine = shape();
+    const flock = flockOf(sight, places, fine, coarseWare(fine), material, reach);
+    root.add(...flock.meshes);
+    return { flock, small, solid: crowdOf(flock, mask) };
   });
   return {
-    ...layer(root, material, mask, ...laid.map(({ props }) => props)),
+    ...layer(root, material, mask, ...laid.map(({ flock }) => flock)),
     material,
     solids: laid.map(({ solid }) => solid),
-    small: laid.filter(({ small }) => small).map(({ props }) => props.object),
-    near: (eye) => laid.forEach(({ props }) => props.near(eye)),
-    thin: (thinned) => laid.forEach(({ props, small }) => small && props.omit(thinned)),
+    small: laid.filter(({ small }) => small).flatMap(({ flock }) => flock.meshes),
+    update: (detail) => laid.forEach(({ flock }) => flock.update(detail)),
+    thin: (thinned) => laid.forEach(({ flock, small }) => small && flock.omit(thinned)),
   };
 }

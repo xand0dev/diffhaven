@@ -47,7 +47,7 @@ export class Voyage {
     return this.helmsman.arrived || this.away(this.destination) < REACH * 0.6 ? 'arrived' : 'under-way';
   }
 
-  /** The island whose pier is within reach, or `null`. */
+  /** The island whose pier is within reach, or `null`. The pier may serve its neighbours too. */
   get alongside(): number | null {
     const nearest = this.waterway.nearestBerth(this.boat.x, this.boat.z);
     return nearest && nearest.distance < REACH ? nearest.berth.pier.island : null;

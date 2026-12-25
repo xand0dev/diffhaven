@@ -46,6 +46,7 @@ interface CityLayout {
   graph: StreetGraph;
   bridges: readonly Bridge[];
   piers: readonly Pier[];
+  landmarks: readonly Landmark[];        // on squares; stand for no file (since 011)
   bounds: Rect;
 }
 
@@ -61,6 +62,9 @@ interface ImportEdge {
     | { status: 'unresolved'; reason: 'not-found' | 'outside-repository' | 'partial-tree' };
 }
 ```
+
+Since 011 an `Island` is a quarter: it has a `district`, a `character`, a colour family `tone`, `squares`, the level part `land`
+inside `rect`, and the index of the island whose `pier` serves it. The character follows from the kinds of its files.
 
 `SourceDocument.external` lists the specifiers of packages as plain text; they are not `ImportEdge`s.
 

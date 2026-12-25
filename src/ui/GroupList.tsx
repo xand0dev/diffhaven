@@ -9,7 +9,7 @@ export function GroupList({ label, paths, ashore = false }: { label: string; pat
       <h2 id="group-title">{label === '' ? 'Top level' : label}</h2>
       <p>
         {ashore
-          ? `${paths.length.toLocaleString('en')} ${paths.length === 1 ? 'file' : 'files'} on this island. Choose where to go ashore.`
+          ? `${paths.length.toLocaleString('en')} ${paths.length === 1 ? 'file' : 'files'} near this pier. Choose where to go ashore.`
           : `${paths.length.toLocaleString('en')} small files share this building.`}
       </p>
       <ul>

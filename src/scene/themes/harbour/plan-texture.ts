@@ -32,7 +32,7 @@ export function drawPlan(layout: CityLayout, lamps: readonly Spot[], reach = LAM
       for (let c = column(minX); c <= column(maxX); c++) paint((r * size + c) * 4);
     }
   };
-  for (const { rect } of layout.islands) {
+  for (const { land: rect } of layout.islands) {
     fill(rect.minX, rect.maxX, rect.minZ, rect.maxZ, (i) => (data[i] = (QUAY_Y / PLAN_HEIGHT) * 255));
   }
   for (const { a, b, axis, width: deck } of layout.bridges) {

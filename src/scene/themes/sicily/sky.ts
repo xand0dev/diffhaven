@@ -6,7 +6,6 @@ import { DAYLIGHT, type SunUniforms } from './daylight.ts';
 export function createSky(shared: SunUniforms): Layer {
   const geometry = new SphereGeometry(4600, 24, 16);
   const material = new ShaderMaterial({
-    defines: { ALOFT: '' },
     side: BackSide,
     depthWrite: false,
     uniforms: shared,

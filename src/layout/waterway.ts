@@ -1,5 +1,6 @@
 import type { CityLayout, Pier, Rect, Vec3 } from '../domain/types.ts';
 import { PIER_LENGTH, PIER_WIDTH } from './metrics.ts';
+import { openSpan } from './bridges.ts';
 import type { Route } from './route.ts';
 
 /** Where a boat lies beside a pier, pointing out to the water. */
@@ -33,8 +34,6 @@ const RUN = 90;
 const TURNS = 15;
 /** A boat that waits this near is still at its pier. */
 const SHIFT = 13;
-/** Bridges are open to boats between these shares of their length, between the two pillars. */
-const SPAN = [0.36, 0.64] as const;
 
 /** The harbour light stands outside every island, on its own rock. */
 export function lighthouseOf({ bounds }: CityLayout): Place {
@@ -44,6 +43,7 @@ export function lighthouseOf({ bounds }: CityLayout): Place {
 /** The harbour as a boat sees it: walls, berths and the ways between them. */
 export class Waterway {
   readonly berths: readonly Berth[];
+  private readonly islands: CityLayout['islands'];
   private readonly walls: readonly Wall[];
   /** Bridges with the open span in the middle, which stops the eye but not the boat. */
   private readonly bridges: readonly Wall[];
@@ -56,6 +56,7 @@ export class Waterway {
 
   constructor(layout: CityLayout) {
     this.walls = wallsOf(layout);
+    this.islands = layout.islands;
     this.bridges = layout.bridges.map(({ a, b, axis, width }) => {
       const [sideX, sideZ] = axis === 'x' ? [0, width / 2] : [width / 2, 0];
       return {
@@ -112,8 +113,10 @@ export class Waterway {
     return px === 0 && pz === 0 ? null : { x: px, z: pz };
   }
 
+  /** The berth from which people walk to an island. Those in the middle of narrow canals have no pier of their own. */
   berthOf(island: number): Berth | null {
-    return this.berths.find(({ pier }) => pier.island === island) ?? null;
+    const serving = this.islands[island]?.pier;
+    return this.berths.find(({ pier }) => pier.island === serving) ?? null;
   }
 
   nearestBerth(x: number, z: number): { readonly berth: Berth; readonly distance: number } | null {
@@ -238,7 +241,10 @@ export class Waterway {
 
   private free(a: Place, b: Place, room: number): boolean {
     const steps = Math.ceil(Math.hypot(a.x - b.x, a.z - b.z) / 1.5);
-    for (let i = 0; i <= steps; i++) if (this.roomAt(mix(a, b, i / Math.max(1, steps))) < room) return false;
+    for (let i = 0; i <= steps; i++) {
+      const { x, z } = mix(a, b, i / Math.max(1, steps));
+      if (this.roomAt({ x, z }) < room - 1.5 || this.clear(x, z) < room) return false;
+    }
     return true;
   }
 
@@ -277,7 +283,7 @@ export class Waterway {
 }
 
 function wallsOf(layout: CityLayout): Wall[] {
-  const walls: Wall[] = layout.islands.map(({ rect }) => ({ ...rect, round: 3 }));
+  const walls: Wall[] = layout.islands.map(({ rect, land }) => ({ ...rect, round: rect.maxX - rect.minX > land.maxX - land.minX || rect.minZ < land.minZ ? 7 : 3 }));
   for (const { position } of layout.piers) {
     walls.push({
       minX: position.x - PIER_WIDTH / 2,
@@ -289,7 +295,8 @@ function wallsOf(layout: CityLayout): Wall[] {
   }
   for (const { a, b, axis, width } of layout.bridges) {
     const half = width / 2;
-    for (const [t0, t1] of [[0, SPAN[0]], [SPAN[1], 1]] as const) {
+    const [open, shut] = openSpan(Math.abs(axis === 'x' ? b.x - a.x : b.z - a.z));
+    for (const [t0, t1] of [[0, open], [shut, 1]] as const) {
       walls.push(
         axis === 'x'
           ? { minX: a.x + (b.x - a.x) * t0, maxX: a.x + (b.x - a.x) * t1, minZ: a.z - half, maxZ: a.z + half, round: 0.3 }

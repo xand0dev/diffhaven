@@ -1,9 +1,10 @@
-import { DoubleSide, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, ShaderMaterial } from 'three';
+import { DoubleSide, Group, InstancedBufferAttribute, Matrix4, ShaderMaterial } from 'three';
 import type { BuildingKind, CityLayout, Parcel } from '../../../domain/types.ts';
 import { QUAY_Y } from '../../../layout/metrics.ts';
 import type { Emphasis } from '../../port.ts';
 import { layer, type Layer } from '../harbour/layer.ts';
 import { drawNames } from '../harbour/names.ts';
+import { Flock, type Sight } from '../flock.ts';
 import { Seams, type Shown } from '../seams.ts';
 import type { SelectionState } from '../types.ts';
 import { DESIGNS, designOf, DOOR, SIGN, storeysOf, WALL } from './architecture.ts';
@@ -11,7 +12,7 @@ import { DAYLIGHT, type SunUniforms } from './daylight.ts';
 import { FACADE } from './facade.ts';
 import { balconiesOf } from './homes.ts';
 import { ink } from './palette.ts';
-import { casterOf, casting, type Solid } from './shadows.ts';
+import { casting, crowdOf, type Solid } from './shadows.ts';
 
 const KIND_INDEX: Readonly<Record<BuildingKind, number>> = { tower: 0, library: 1, workshop: 2, warehouse: 3, group: 4 };
 
@@ -19,6 +20,7 @@ const VERTEX = /* glsl */ `
   attribute float aPart;
   attribute float aAnchor;
   attribute vec3 aSize;
+  /** The colour family of the quarter, and behind the point the number that belongs to the house alone. */
   attribute float aSeed;
   /** How many storeys, how high one is, where a lower part of the house ends, and which windows have a balcony. */
   attribute vec4 aGrid;
@@ -32,6 +34,7 @@ const VERTEX = /* glsl */ `
   varying vec3 vWorld;
   varying vec3 vSize;
   varying float vSeed;
+  varying float vTone;
   varying vec4 vGrid;
   varying vec3 vSeam;
   varying float vPart;
@@ -45,7 +48,8 @@ const VERTEX = /* glsl */ `
     vNormalW = vec3(turned.x * aFacing, turned.y, turned.z * aFacing);
     vWorld = instanceMatrix[3].xyz + vec3(local.x * aFacing, local.y, local.z * aFacing);
     vSize = aSize;
-    vSeed = aSeed;
+    vSeed = fract(aSeed);
+    vTone = floor(aSeed);
     vGrid = aGrid;
     vSeam = aSeam;
     vPart = aPart;
@@ -61,6 +65,7 @@ const FRAGMENT = /* glsl */ `
   uniform int uDesign;
   uniform float uAspect;
   uniform sampler2D uNames;
+  varying float vTone;
   varying vec3 vLocal;
   varying vec3 vFace;
   varying vec3 vNormalW;
@@ -139,7 +144,9 @@ const FRAGMENT = /* glsl */ `
       skin.color = plasterAt(at, seed, pixel, 0.7, skin.height);
     } else if (part == ${WALL.trim}) {
       skin.color = mix(${ink('limestone')}, ${ink('sandstone')}, 0.12 + 0.3 * noise2(at * 2.0 + seed * 9.0)) * (0.82 + 0.2 * layers(at * 6.0));
-      if (uKind > 2.5 && uKind < 3.5) skin.color = ${ink('limewash')} * 0.94;
+      if (family() == 1 || (uKind > 2.5 && uKind < 3.5)) skin.color = ${ink('limewash')} * 0.94;
+      else if (family() == 4) skin.color = mix(skin.color, ${ink('chalk')} * 0.92, 0.7);
+      else if (family() == 3 && height < 1.0) skin.color = ${ink('lava')} * 1.3;
     } else if (part == ${WALL.stone}) {
       skin.color = stoneAt(at, pixel, skin.height);
     } else if (part == ${WALL.door}) {
@@ -167,6 +174,18 @@ const FRAGMENT = /* glsl */ `
     } else if (part == ${WALL.dome}) {
       float worn = layers(vec2(atan(vFace.x, vFace.z) * 3.0, height * 1.4) + seed * 9.0);
       skin.color = mix(${ink('dome')}, ${ink('coral')}, 0.2 + 0.6 * smoothstep(0.35, 0.75, worn)) * (0.8 + 0.24 * noise2(at * 3.0));
+      if (family() == 1) skin.color = mix(${ink('chalk')}, ${ink('limewash')}, worn) * 0.94;
+      else if (family() > 1) {
+        // Glazed tiles like the scales of a fish, in stripes.
+        float around = atan(vFace.x, vFace.z) * 5.093;
+        vec2 scale = vec2(around * 4.0, height * 3.4);
+        scale.x += mod(floor(scale.y), 2.0) * 0.5;
+        float lit = 0.72 + 0.36 * smoothstep(0.1, 0.7, fract(scale.y)) * (1.0 - abs(fract(scale.x) - 0.5));
+        vec3 light1 = family() == 2 ? ${ink('honey')} : family() == 3 ? ${ink('lemon')} * 0.9 : ${ink('majolica')} * 0.9;
+        vec3 deep = family() == 2 ? ${ink('shutterOlive')} : family() == 3 ? ${ink('shutterGreen')} : ${ink('cobalt')};
+        skin.color = mix(deep, light1, step(0.5, fract(around * 0.5 + floor(height * 1.7) * 0.25))) * mix(0.92, lit, smoothstep(0.12, 0.03, pixel));
+        skin.gloss = 0.3;
+      }
     } else if (part == ${WALL.wood}) {
       skin.color = mix(${ink('wood')}, ${ink('bleached')}, 0.4 + 0.4 * noise2(vec2(vLocal.x + vLocal.z, height) * vec2(9.0, 2.0)));
     } else if (part == ${WALL.iron}) {
@@ -194,7 +213,7 @@ const FRAGMENT = /* glsl */ `
     vec3 relief = embossed(normal, vWorld, skin.height);
     vec3 color = skin.color * (shade(vWorld, relief) * skin.open + uLight * sunAt(vWorld, relief) * skin.sun);
     vec3 glow = skin.glow;
-    if (part == ${WALL.sign} || part == ${WALL.iron}) color += heavens(reflect(view, normal)) * skin.gloss * (0.05 + 0.6 * pow(1.0 - clamp(ray.z, 0.0, 1.0), 4.0));
+    if (part == ${WALL.sign} || part == ${WALL.iron} || part == ${WALL.dome}) color += heavens(reflect(view, normal)) * skin.gloss * (0.05 + 0.6 * pow(1.0 - clamp(ray.z, 0.0, 1.0), 4.0));
     // A house that does not answer the question fades, as if the sun had bleached it for a century.
     // An answer is a map. Whoever has come down to the water sees the houses as they are.
     float faded = vSeam.z * smoothstep(45.0, 110.0, distance(cameraPosition, vWorld));
@@ -211,22 +230,25 @@ export interface Buildings extends Layer {
   /** Every building with a mark of a choice on it. */
   shown(): Iterable<Shown>;
   update(delta: number, time: number): void;
+  /** Draws those in view. */
+  choose(detail: number): void;
 }
 
 /** Letters like those painted on tiles in the streets of Palermo. */
 const FACE = '600 1em "Familjen Grotesk Variable", system-ui, sans-serif';
 
-export function createBuildings(layout: CityLayout, shared: SunUniforms): Buildings {
+export function createBuildings(layout: CityLayout, sight: Sight, shared: SunUniforms): Buildings {
   const root = new Group();
   const owned: { dispose(): void }[] = [];
   const solids: Solid[] = [];
   const seams = new Seams();
+  const flocks: Flock[] = [];
   const matrix = new Matrix4();
   const names = drawNames(layout.parcels, FACE);
   owned.push(names.texture);
 
   DESIGNS.forEach((design, number) => {
-    const parcels = layout.parcels.filter((parcel) => designOf(parcel) === design);
+    const parcels = sight.sorted(layout.parcels.filter((parcel) => designOf(parcel) === design));
     const [first] = parcels;
     if (!first) return;
     const geometry = design.build();
@@ -236,23 +258,25 @@ export function createBuildings(layout: CityLayout, shared: SunUniforms): Buildi
         ...shared, uKind: { value: KIND_INDEX[first.kind] }, uDesign: { value: number }, uNames: { value: names.texture }, uAspect: { value: names.aspect },
       },
     });
-    const mesh = new InstancedMesh(geometry, material, parcels.length);
-    const give = (name: string, size: number, values: (parcel: Parcel) => readonly number[]) =>
-      geometry.setAttribute(name, new InstancedBufferAttribute(new Float32Array(parcels.flatMap((parcel) => [...values(parcel)])), size));
+    const own: Record<string, InstancedBufferAttribute> = { aSeam: seams.attribute(parcels.map(({ index }) => index)) };
+    const give = (name: string, size: number, values: (parcel: Parcel) => readonly number[]) => {
+      own[name] = new InstancedBufferAttribute(new Float32Array(parcels.flatMap((parcel) => [...values(parcel)])), size);
+    };
     give('aSize', 3, ({ width, height, depth }) => [width, height, depth]);
-    give('aSeed', 1, ({ seed }) => [seed]);
+    give('aSeed', 1, ({ seed, tone }) => [tone + Math.min(seed, 0.9999)]);
     give('aFacing', 1, ({ facing }) => [facing]);
     give('aName', 4, (parcel) => names.place(parcel).toArray());
     give('aGrid', 4, (parcel) => {
       const { count, high, step } = storeysOf(parcel, design);
       return [count, high, step, balconiesOf(parcel).mask];
     });
-    geometry.setAttribute('aSeam', seams.attribute(parcels.map(({ index }) => index)));
-    parcels.forEach((parcel, i) => mesh.setMatrixAt(i, matrix.makeTranslation(parcel.x, QUAY_Y, parcel.z)));
-    mesh.frustumCulled = false;
-    root.add(mesh);
-    solids.push({ caster: casterOf(geometry, casting(material), mesh.instanceMatrix.array as Float32Array) });
-    owned.push(geometry, material);
+    const matrices = new Float32Array(parcels.length * 16);
+    parcels.forEach((parcel, i) => matrix.makeTranslation(parcel.x, QUAY_Y, parcel.z).toArray(matrices, i * 16));
+    const flock = new Flock(sight, { fine: geometry, material, places: parcels, matrices, own });
+    root.add(...flock.meshes);
+    flocks.push(flock);
+    solids.push(crowdOf(flock, casting(material), Math.max(...parcels.map(({ width, height, depth }) => Math.hypot(width, height, depth)))));
+    owned.push(flock, material);
   });
 
   return {
@@ -262,5 +286,6 @@ export function createBuildings(layout: CityLayout, shared: SunUniforms): Buildi
     setEmphasis: (emphasis) => seams.emphasise(emphasis),
     shown: () => seams.shown(),
     update: (delta, time) => seams.update(delta, time),
+    choose: (detail) => flocks.forEach((flock) => flock.update(detail)),
   };
 }

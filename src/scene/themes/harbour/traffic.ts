@@ -1,10 +1,10 @@
-import { InstancedBufferAttribute, InstancedBufferGeometry, BufferAttribute, DoubleSide, Euler, Group, InstancedMesh, Matrix4, Mesh, Quaternion, ShaderMaterial, Vector3 } from 'three';
+import { InstancedBufferAttribute, InstancedBufferGeometry, BufferAttribute, DoubleSide, Euler, Group, Matrix4, Mesh, Quaternion, ShaderMaterial, Vector3 } from 'three';
 import { createRandom } from '../../../domain/random.ts';
 import type { CityLayout } from '../../../domain/types.ts';
 import type { Layer } from './layer.ts';
 import { layer } from './layer.ts';
 import { Mold } from './mold.ts';
-import type { Placement, Props } from './props.ts';
+import type { createCopies, Placement } from './props.ts';
 import { AIR, type SharedUniforms } from './shading.ts';
 import { bar, STUFF, turned } from './shapes.ts';
 import { ink } from './palette.ts';
@@ -25,7 +25,7 @@ export interface Round {
 
 /** Ships of one kind. */
 export interface Line {
-  readonly ships: Props;
+  readonly ships: ReturnType<typeof createCopies>;
   readonly rounds: readonly Round[];
 }
 
@@ -46,7 +46,7 @@ export function createTraffic({ bounds }: CityLayout, lines: readonly Line[], gu
     object: root,
     update(time) {
       for (const { ships, rounds } of lines) {
-        const mesh = ships.object as InstancedMesh;
+        const mesh = ships.object;
         rounds.forEach(({ out, from, pace, heel = 0 }, i) => {
           const [rx, rz] = [cx - bounds.minX + out[0], cz - bounds.minZ + out[1]];
           // The pace stays the same, whatever the size of the bay.
@@ -127,7 +127,7 @@ export function createGulls(layout: CityLayout, shared: SharedUniforms, air = AI
   for (let i = 0; i < GULLS; i++) {
     const island = layout.islands[Math.floor(random() * layout.islands.length)];
     if (!island) continue;
-    const { rect } = island;
+    const { land: rect } = island;
     orbits.set([(rect.minX + rect.maxX) / 2 + (random() - 0.5) * 50, 9 + random() * 24, rect.maxZ + (random() - 0.4) * 40, 9 + random() * 26], i * 4);
     manners.set([random() * 6.3, (random() < 0.5 ? -1 : 1) * (6 + random() * 4), random() * 6.3, 0.9 + random() * 0.4], i * 4);
   }

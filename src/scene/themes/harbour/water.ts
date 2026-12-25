@@ -4,7 +4,7 @@ import { seaShader } from '../../../simulation/sea.ts';
 import { hullShader } from './hull.ts';
 import type { Layer } from './layer.ts';
 import type { Mirror } from './mirror.ts';
-import { SETS, type Surface } from './ocean.ts';
+import { SETS, TOWARDS, type Surface } from './ocean.ts';
 import { ink } from './palette.ts';
 import { SUNKEN } from './runabout.ts';
 import { AIR, MIRROR, type SharedUniforms } from './shading.ts';
@@ -15,6 +15,8 @@ const FINE = [210, 384] as const;
 const COARSE = [90, 128] as const;
 const NEAREST = 0.7;
 const FARTHEST = 4400;
+/** The last ring lies beyond the feet of all mountains, or sky would show between the sea and them. */
+const BEYOND = 5150;
 const growth = (rings: number) => (FARTHEST / NEAREST) ** (1 / rings);
 
 export interface WaterInputs {
@@ -102,7 +104,7 @@ function mesh([rings, spokes]: readonly [number, number]): BufferGeometry {
   const position = new Float32Array(rings * spokes * 3);
   const index: number[] = [];
   for (let r = 0; r < rings; r++) {
-    const radius = r === 0 ? 0 : NEAREST * growth(rings) ** r;
+    const radius = r === 0 ? 0 : r === rings - 1 ? BEYOND : NEAREST * growth(rings) ** r;
     for (let s = 0; s < spokes; s++) {
       const angle = ((s + (r % 2) * 0.5) / spokes) * 2 * Math.PI;
       position.set([Math.cos(angle) * radius, radius, Math.sin(angle) * radius], (r * spokes + s) * 3);
@@ -145,15 +147,66 @@ export const SURFACE = /* glsl */ `
     vec2 i = floor(q);
     vec2 g = fract(q);
     g = g * g * (3.0 - 2.0 * g);
-    vec4 n = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7)), dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 437.58);
+// Four corners at once, without a sine: this runs a dozen times for each pixel of the sea.
+    vec4 a = fract(vec4(i.x, i.x + 1.0, i.x, i.x + 1.0) * 0.1031);
+    vec4 b = fract(vec4(i.y, i.y, i.y + 1.0, i.y + 1.0) * 0.1031);
+    vec4 d = a * (b + 33.33) + b * (a + 33.33) + a * (a + 33.33);
+    vec4 n = fract((a + b + 2.0 * d) * (a + d));
     return mix(mix(n.x, n.y, g.x), mix(n.z, n.w, g.x), g.y);
   }
   /** Gusts: some water is polished, some is brushed. Strength of the long and of the short waves. */
   vec2 gusts(vec2 place) {
-    float gust = smoothstep(0.12, 0.9, calm(place) * 0.62 + calm(place * 3.7 + 40.0) * 0.38);
-    return vec2(mix(0.75, 1.15, gust), mix(0.42, 1.25, gust)) * uWind;
+    float gust = smoothstep(0.14, 0.86, calm(place) * 0.4 + calm(place * 3.7 + 40.0) * 0.26 + calm(place * 0.24 - 13.0) * 0.34);
+    return vec2(mix(0.68, 1.2, gust), mix(0.34, 1.3, gust)) * uWind;
+  }
+  /** Lanes that lie along the wind for hundreds of metres, where the water is smooth. One in the middle of a lane. */
+  float lanes(vec2 place) {
+    vec2 along = into(place, vec2(${f(Math.cos(TOWARDS))}, ${f(Math.sin(TOWARDS))}));
+    return smoothstep(0.6, 0.86, calm(vec2(along.x * 0.85 + 30.0 * calm(place * 0.5), along.y * 0.075) + 170.0));
   }
 `;
+
+/**
+ * All waves of a pixel together: slope along x and z, and how much of the slope is lost in the average, which makes the water rough.
+ * A tile of waves repeats, and an eye high above would see that. From there one set in two sizes takes turns, and the long waves
+ * bend and come in groups, as they do at sea.
+ */
+export const WAVES = /* glsl */ `
+  /** What is finer than a few pixels would sparkle like sand. It stays in the light as roughness. */
+  float calmed(float grain) { return mix(0.5, 2.3, smoothstep(0.005, 0.045, grain)); }
+
+  vec3 wavesAt(vec2 place, vec2 strength, float grain) {
+    float high = smoothstep(0.1, 0.45, grain);
+    vec2 bent = place;
+    float group = 1.0;
+    if (high > 0.0) {
+      bent += (vec2(calm(place * 0.8 + 11.0), calm(place * 0.8 - 23.0)) - 0.5) * 26.0 * high;
+      group = mix(1.0, 0.15 + 1.5 * calm(place * 0.62 + 57.0), high);
+    }
+    vec2 slope = swell(bent, uTime, grain * 0.5).yz * group;
+    float bias = calmed(grain);
+    float lost = 0.0;
+    vec3 seen;
+    ${each((i, tile) => `seen = texture2D(uSlope${i}, into(place, TURN${i}) / ${f(tile)}, bias).xyz;
+    ${i === 0 ? `if (high > 0.0) {
+      vec3 other = texture2D(uSlope0, into(place, vec2(0.92106, 0.38942)) / ${f(tile * 1.73)}, bias).xyz;
+      other.xy = into(outof(other.xy, vec2(0.92106, 0.38942)), TURN0);
+      seen = mix(seen, other, smoothstep(0.38, 0.62, calm(place * 0.45 + 90.0)) * high);
+    }
+    ` : ''}lost += max(seen.z - dot(seen.xy, seen.xy), 0.0) * ${i === 0 ? 'strength.x * strength.x' : 'strength.y * strength.y'};
+    slope += outof(seen.xy, TURN${i}) * ${i === 0 ? 'strength.x' : 'strength.y'};`)}
+    return vec3(slope, lost);
+  }
+
+  /** Currents, seen from high above: broad veins in which the sea is a little darker or a little paler, from -1 to 1. */
+  float currents(vec2 place) {
+    vec2 bend = vec2(calm(place * 0.13 + 3.0), calm(place * 0.13 - 41.0)) - 0.5;
+    vec2 at = place + bend * 420.0;
+    float veins = abs(calm(at * 0.21) - calm(at * 0.21 + 77.0));
+    return (smoothstep(0.0, 0.34, veins) - 0.5) * 1.3 + (calm(at * 0.62) - 0.5) * 0.7;
+  }
+`;
+
 
 const VERTEX = /* glsl */ `
   ${seaShader}
@@ -186,6 +239,7 @@ const FRAGMENT = /* glsl */ `
   ${AIR.replace('uniform float uTime;', '')}
   ${seaShader}
   ${SURFACE}
+  ${WAVES}
   ${MIRROR}
   ${aroundIt(NORTH.depths)}
   ${hullShader}
@@ -216,9 +270,6 @@ const FRAGMENT = /* glsl */ `
     float wave = sin(ring * 60.0) * exp(-ring * ring * 420.0) * (1.0 - age) * smoothstep(0.5, 0.3, away);
     return off / max(away, 0.01) * wave;
   }
-
-  /** Levels by which waves are read coarser than a pixel. Finer ones flicker as grain; as roughness they stay in the light. */
-  const float CALM = 1.1;
 
   vec2 inMirror(vec3 world) {
     vec4 clip = uMirrorMatrix * vec4(world, 1.0);
@@ -272,14 +323,11 @@ const FRAGMENT = /* glsl */ `
     float grain = max(length(dFdx(place)), length(dFdy(place)));
 
     vec2 strength = gusts(place);
-    vec2 slope = swell(place, uTime, grain * 0.5).yz;
-    float lost = 0.0;
-    float folded = 0.0;
-    vec3 sample1;
-    ${each((i, tile) => `sample1 = texture2D(uSlope${i}, into(place, TURN${i}) / ${f(tile)}, CALM).xyz;
-    // What the average of a pixel hides of the slope comes back as roughness.
-    lost += max(sample1.z - dot(sample1.xy, sample1.xy), 0.0) * ${i === 0 ? 'strength.x * strength.x' : 'strength.y * strength.y'};
-    slope += outof(sample1.xy, TURN${i}) * ${i === 0 ? 'strength.x' : 'strength.y'};`)}
+    float lane = lanes(place) * smoothstep(0.03, 0.2, grain);
+    strength *= 1.0 - vec2(0.3, 0.72) * lane;
+    vec3 waves = wavesAt(place, strength, grain);
+    vec2 slope = waves.xy;
+    float lost = waves.z;
     vec4 wake = wakeAt(place, clamp(log2(grain * 5.0), 0.0, 5.0));
     // Bubbles smother the small waves behind the screw.
     slope = slope * (1.0 - 0.45 * smoothstep(0.05, 0.5, wake.w)) + wake.yz;
@@ -307,7 +355,7 @@ const FRAGMENT = /* glsl */ `
       float far = flight(middle);
       float weights = 0.0;
       // Neighbours look at slightly different facets, in a pattern too fine and too faint to be seen as grain.
-    float shake = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+      float shake = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
       float blur = log2(1.0 + rough * 34.0 * min(far * 0.12, 1.0));
       const int TAKES = 6;
       for (int i = 0; i < TAKES; i++) {
@@ -375,6 +423,7 @@ const FRAGMENT = /* glsl */ `
       color += (deep * 1.6 + vec3(0.012, 0.045, 0.05) * (uAbove + uBelow) * 2.0) * smoothstep(0.02, 0.6, cover) * (1.0 - foam) * 0.5;
     }
 
+    color *= 1.0 - 0.3 * currents(place) * smoothstep(0.08, 0.5, grain);
     gl_FragColor = graded(throughAir(color, vWorld));
   }
 `;

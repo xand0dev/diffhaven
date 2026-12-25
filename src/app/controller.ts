@@ -9,6 +9,7 @@ import { folderOf } from '../domain/paths.ts';
 import { DEMO_REF, refKey } from '../domain/repo-ref.ts';
 import type { ImportEdge, RepoRef, Snapshot, SnapshotSource } from '../domain/types.ts';
 import { BUDGET, planCity } from '../layout/index.ts';
+import { landsAt, quartersAt } from '../layout/signposts.ts';
 import type { Mood, Stage, VoyageReport } from '../scene/port.ts';
 import type { AnswerStore } from '../source/cache.ts';
 import { formatAddress, parseAddress, type Address } from './address.ts';
@@ -144,16 +145,15 @@ export class Controller {
     if (city && voyage && voyage.to !== path) this.go({ ...placeIn(city, path, null), sail: true }, null, true);
   }
 
-  /** At the destination its file opens; at any other pier the visitor chooses among the files of the island. */
+  /** At the destination its file opens; at any other pier the visitor chooses among the files of the quarters it serves. */
   moor(): void {
     const { city, voyage } = this.state;
     const island = voyage?.report?.alongside;
     if (!city || !voyage || island === null || island === undefined) return;
-    const target = voyage.to === null ? undefined : city.layout.parcels[city.layout.parcelByPath.get(voyage.to) ?? -1];
-    if (voyage.to !== null && target?.island === island) return this.goAshore(voyage.to);
-    const { label, parcels } = city.layout.islands[island] ?? { label: '', parcels: [] };
-    const paths = parcels.flatMap((index) => city.layout.parcels[index]?.paths ?? []);
-    this.store.set({ group: { label, paths, ashore: true } });
+    const { layout } = city;
+    if (voyage.to !== null && landsAt(layout, island, layout.parcelByPath.get(voyage.to) ?? -1)) return this.goAshore(voyage.to);
+    const paths = quartersAt(layout, island).flatMap(({ parcels }) => parcels.flatMap((index) => layout.parcels[index]?.paths ?? []));
+    this.store.set({ group: { label: layout.islands[island]?.label ?? '', paths, ashore: true } });
   }
 
   goAshore(path: string): void {
@@ -202,6 +202,11 @@ export class Controller {
     const mood = HOURS[look][HOURS[before].indexOf(hour)] ?? HOURS[look][0];
     this.store.set({ look, mood });
     this.stage?.setLook(look, mood);
+  }
+
+  /** Somebody points at the button of a look. What can be made ready is made ready. */
+  expectLook(look: Look): void {
+    if (look !== this.state.look) void this.stage?.expectLook(look).catch(() => undefined);
   }
 
   follow(edge: ImportEdge, path: string): void {

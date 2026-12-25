@@ -1,14 +1,21 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, Mesh, ShaderMaterial } from 'three';
-import type { Bridge, CityLayout, Rect } from '../../../domain/types.ts';
-import { bridgeRise, haunch, PILLARS } from '../../../layout/clearance.ts';
+import { BufferAttribute, BufferGeometry, DoubleSide, ShaderMaterial } from 'three';
+import type { Bridge, Character, CityLayout, Island, Rect } from '../../../domain/types.ts';
+import { bridgeRise, haunch, pillarsOf } from '../../../layout/bridges.ts';
 import { PIER_LENGTH, PIER_WIDTH, QUAY_Y } from '../../../layout/metrics.ts';
+import { cut, laidOut } from '../pieces.ts';
+import { beachesOf, shoreLines, SLOPE, type ShorePoint } from '../shores.ts';
 import { layer, type Layer } from './layer.ts';
 import { ink } from './palette.ts';
 import { AIR, MIRROR, type SharedUniforms } from './shading.ts';
 
 /** What a surface is made of. The number travels to the shader with every vertex. */
-export const GROUND = { asphalt: 0, paving: 1, quay: 2, deck: 3, rail: 4, line: 5, timber: 6 } as const;
-const { asphalt: ASPHALT, paving: PAVING, quay: QUAY, deck: DECK, rail: RAIL, line: LINE, timber: TIMBER } = GROUND;
+export const GROUND = { asphalt: 0, paving: 1, quay: 2, deck: 3, rail: 4, line: 5, timber: 6, earth: 7, edging: 8, lawn: 9, sand: 10, plaza: 11, yard: 12, pool: 13 } as const;
+const { asphalt: ASPHALT, paving: PAVING, quay: QUAY, deck: DECK, rail: RAIL, line: LINE, timber: TIMBER, lawn: LAWN, sand: SAND, plaza: PLAZA, yard: YARD, pool: POOL } = GROUND;
+
+/** What the streets of a quarter are paved with, what lies before its houses, and what covers its square. */
+const FLOORS: Readonly<Record<Character, readonly [street: number, block: number, square: number]>> = {
+  town: [ASPHALT, PAVING, PLAZA], market: [PLAZA, PAVING, PLAZA], gardens: [ASPHALT, LAWN, LAWN], village: [SAND, PAVING, SAND], shipyard: [YARD, PAVING, YARD], docks: [YARD, YARD, YARD],
+};
 
 const CHAMFER = 3.4;
 const KERB = 0.09;
@@ -19,12 +26,14 @@ export class Ground {
   private readonly positions: number[] = [];
   private readonly normals: number[] = [];
   private readonly kinds: number[] = [];
+  /** Colour family of what is laid from now on. */
+  tone = 0;
 
   quad(corners: readonly (readonly [number, number, number])[], normal: readonly [number, number, number], kind: number): void {
     for (const i of [0, 1, 2, 0, 2, 3]) {
       this.positions.push(...(corners[i] ?? [0, 0, 0]));
       this.normals.push(...normal);
-      this.kinds.push(kind);
+      this.kinds.push(kind, this.tone);
     }
   }
 
@@ -50,12 +59,14 @@ export class Ground {
   }
 
   /** A round post, or a pillar with as many sides as asked for. */
-  pile(x: number, z: number, radius: number, bottom: number, top: number, kind: number, sides = 9): void {
+  pile(x: number, z: number, radius: number, bottom: number, top: number, kind: number, sides = 9, side = kind): void {
+    // A post has a rounded head, a disc is flat.
+    const head = top + (radius < 1 ? radius * 0.25 : 0);
     for (let i = 0; i < sides; i++) {
       const [a, b] = [(i / sides) * 2 * Math.PI, ((i + 1) / sides) * 2 * Math.PI];
       const [p, q] = [[x + Math.sin(a) * radius, z + Math.cos(a) * radius], [x + Math.sin(b) * radius, z + Math.cos(b) * radius]] as const;
-      this.quad([[p[0], bottom, p[1]], [q[0], bottom, q[1]], [q[0], top, q[1]], [p[0], top, p[1]]], [Math.sin((a + b) / 2), 0, Math.cos((a + b) / 2)], kind);
-      this.quad([[p[0], top, p[1]], [q[0], top, q[1]], [x, top + radius * 0.25, z], [x, top + radius * 0.25, z]], [0, 1, 0], kind);
+      this.quad([[p[0], bottom, p[1]], [q[0], bottom, q[1]], [q[0], top, q[1]], [p[0], top, p[1]]], [Math.sin((a + b) / 2), 0, Math.cos((a + b) / 2)], side);
+      this.quad([[p[0], top, p[1]], [q[0], top, q[1]], [x, head, z], [x, head, z]], [0, 1, 0], kind);
     }
   }
 
@@ -63,7 +74,7 @@ export class Ground {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(new Float32Array(this.positions), 3));
     geometry.setAttribute('normal', new BufferAttribute(new Float32Array(this.normals), 3));
-    geometry.setAttribute('aKind', new BufferAttribute(new Float32Array(this.kinds), 1));
+    geometry.setAttribute('aKind', new BufferAttribute(new Float32Array(this.kinds), 2));
     return geometry;
   }
 }
@@ -72,18 +83,23 @@ export class Ground {
 export function groundGeometry(layout: CityLayout, add: (surface: Ground) => void = () => undefined): BufferGeometry {
   const surface = new Ground();
   for (const island of layout.islands) {
-    surface.slab(island.rect, -3, QUAY_Y, ASPHALT, QUAY, CHAMFER);
+    const [street, floor, square] = FLOORS[island.character];
+    surface.tone = island.tone;
+    surface.slab(island.land, -3, QUAY_Y, street, QUAY, CHAMFER);
+    for (const line of shoreLines(island, 2.4)) beach(surface, line);
+    for (const rect of island.squares) layOut(surface, rect, island.character, square);
     for (const { rect } of island.blocks) {
       surface.slab(
         { minX: rect.minX - PAVEMENT, maxX: rect.maxX + PAVEMENT, minZ: rect.minZ - PAVEMENT, maxZ: rect.maxZ + PAVEMENT },
         QUAY_Y - 0.1,
         QUAY_Y + KERB,
-        PAVING,
+        floor,
         PAVING,
       );
     }
-    quayEdge(surface, island.rect);
+    quayEdge(surface, island);
   }
+  surface.tone = 0;
   for (const pier of layout.piers) {
     const { x, z } = pier.position;
     const half = PIER_LENGTH / 2;
@@ -105,19 +121,21 @@ export function groundGeometry(layout: CityLayout, add: (surface: Ground) => voi
 }
 
 export function createGround(layout: CityLayout, shared: SharedUniforms): Layer {
-  const geometry = groundGeometry(layout);
+  const pieces = cut(groundGeometry(layout));
   const material = new ShaderMaterial({
     uniforms: shared,
     side: DoubleSide,
     vertexShader: /* glsl */ `
-      attribute float aKind;
+      attribute vec2 aKind;
       varying vec3 vWorld;
       varying vec3 vNormalW;
       varying float vKind;
+      varying float vTone;
       void main() {
         vWorld = position;
         vNormalW = normal;
-        vKind = aKind;
+        vKind = aKind.x;
+        vTone = aKind.y;
         gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
       }
     `,
@@ -127,6 +145,7 @@ export function createGround(layout: CityLayout, shared: SharedUniforms): Layer 
       varying vec3 vWorld;
       varying vec3 vNormalW;
       varying float vKind;
+      varying float vTone;
 
       /** A net of light such as moving water throws. Two noises cross each other, and where they are equal there is a line. */
       float ripples(vec2 at) {
@@ -148,6 +167,15 @@ export function createGround(layout: CityLayout, shared: SharedUniforms): Layer 
       float ashlarHeight(vec3 wall) { return -0.035 * wall.x + wall.z * 0.022; }
       float flagHeight(vec2 at, float joint) { return -0.012 * joint + noise2(at * 6.0) * 0.004; }
 
+      /** The stone each quarter is built on: grey granite, slate, warm sandstone, black whin, pale limestone. */
+      vec3 quarry(float tone) {
+        if (tone < 0.5) return vec3(1.0);
+        if (tone < 1.5) return vec3(0.78, 0.9, 1.06);
+        if (tone < 2.5) return vec3(1.3, 1.02, 0.78);
+        if (tone < 3.5) return vec3(0.62, 0.62, 0.66);
+        return vec3(1.34, 1.28, 1.18);
+      }
+
       void main() {
         vec3 normal = normalize(vNormalW);
         vec3 dir = normalize(vWorld - cameraPosition);
@@ -164,7 +192,7 @@ export function createGround(layout: CityLayout, shared: SharedUniforms): Layer 
           float stone = 0.82 + 0.36 * hash1(floor(bond));
           float near = smoothstep(0.11, 0.02, length(fwidth(vWorld.xz)) * 0.7);
           float patches = 0.9 + 0.2 * noise2(vWorld.xz * 0.34);
-          vec3 dry = ${ink('asphalt')} * light * patches * mix(1.0, mix(0.55, 1.0, joint) * stone, near);
+          vec3 dry = ${ink('asphalt')} * quarry(vTone) * light * patches * mix(1.0, mix(0.55, 1.0, joint) * stone, near);
           float low = noise2(vWorld.xz * 0.16) * 0.7 + noise2(vWorld.xz * 0.6) * 0.3;
           float puddle = smoothstep(0.58, 0.64, low);
           float grazing = pow(1.0 - clamp(-dir.y, 0.0, 1.0), 3.0);
@@ -174,7 +202,7 @@ export function createGround(layout: CityLayout, shared: SharedUniforms): Layer 
           // Damp stone has a broad dull sheen; only standing water mirrors.
           color = dry + skyColor(vec3(dir.x, 0.18, dir.z)) * grazing * 0.16;
           color = mix(color, shine, puddle * (0.2 + 0.62 * grazing));
-        } else if (kind == 1) {
+        } else if (kind == 1 || kind == 11) {
           float pixel = length(fwidth(vWorld)) * 0.5;
           vec2 flag = abs(normal.y) > 0.5 ? masonry(vWorld.xz, vec2(1.15, 0.78), 0.016, pixel) : vec2(0.0, 0.5);
           vec3 relief = normal;
@@ -186,7 +214,12 @@ export function createGround(layout: CityLayout, shared: SharedUniforms): Layer 
           }
           vec3 lit = domeLight(relief) + streetLight(vWorld) + boatLight(vWorld, relief);
           float worn = 0.86 + 0.28 * noise2(vWorld.xz * 0.5);
-          color = ${ink('concreteDark')} * 0.66 * lit * worn * mix(0.82, 1.16, flag.y) * (1.0 - 0.45 * flag.x);
+          color = ${ink('concreteDark')} * quarry(vTone) * 0.66 * lit * worn * mix(0.82, 1.16, flag.y) * (1.0 - 0.45 * flag.x);
+          if (kind == 11) {
+            // Bands of a paler stone cross a square.
+            vec2 band = abs(fract(vWorld.xz / 7.8) - 0.5) * 7.8;
+            color *= mix(0.9, 1.75, smoothstep(0.34 + pixel, 0.34 - pixel, min(band.x, band.y)));
+          }
           // Wet stone: a dull sheen everywhere, a clear picture only in thin standing water.
           float wet = smoothstep(0.5, 0.72, noise2(vWorld.xz * 0.23 + 7.0) * 0.7 + noise2(vWorld.xz * 1.1) * 0.3) * step(0.5, normal.y);
           float grazing = pow(1.0 - clamp(-dir.y, 0.0, 1.0), 4.0);
@@ -208,7 +241,7 @@ export function createGround(layout: CityLayout, shared: SharedUniforms): Layer 
             relief = embossed(normal, lying ? vec3(1.0, 0.0, 0.0) : vec3(-normal.z, 0.0, normal.x), lying ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0), heights * felt, far);
           }
           vec3 lit = domeLight(relief) + streetLight(vWorld) + boatLight(vWorld, relief);
-          vec3 stone = mix(${ink('concreteDark')}, ${ink('concrete')}, 0.12 + 0.5 * block.y) * (0.72 + 0.36 * rough);
+          vec3 stone = mix(${ink('concreteDark')}, ${ink('concrete')}, 0.12 + 0.5 * block.y) * (0.72 + 0.36 * rough) * mix(vec3(1.0), quarry(vTone), 0.6);
           float wash = vWorld.y + noise2(at * 1.3) * 0.3 + noise2(at * 7.0) * 0.12;
           vec3 weed = mix(vec3(0.012, 0.03, 0.022), vec3(0.04, 0.075, 0.03), noise2(at * vec2(16.0, 3.0)));
           float tide = smoothstep(0.42, 0.78, wash);
@@ -240,6 +273,31 @@ export function createGround(layout: CityLayout, shared: SharedUniforms): Layer 
           color = mix(color, skyColor(reflect(dir, relief)), 0.3 * pow(1.0 - clamp(abs(dot(dir, normal)), 0.0, 1.0), 3.0));
         } else if (kind == 4) {
           color = ${ink('coat')} * 0.8 * light + skyColor(reflect(dir, normal)) * 0.06;
+        } else if (kind == 9) {
+          float blades = noise2(vWorld.xz * 19.0);
+          color = mix(vec3(0.02, 0.045, 0.02), vec3(0.05, 0.085, 0.03), noise2(vWorld.xz * 0.7) * 0.6 + blades * 0.4) * light * (0.8 + 0.5 * noise2(vWorld.xz * 0.16));
+          color += skyColor(reflect(dir, normal)) * 0.04 * pow(1.0 - clamp(-dir.y, 0.0, 1.0), 3.0);
+        } else if (kind == 10) {
+          float edge = vWorld.y + (noise2(vWorld.xz * 0.5) - 0.5) * 0.24;
+          float wetness = smoothstep(0.5, 0.2, edge);
+          float steps = noise2(vWorld.xz * 2.6) * 0.6 + noise2(vWorld.xz * 6.1) * 0.4;
+          vec3 relief = embossed(normal, vWorld, steps * 0.05 * (1.0 - wetness) * fade);
+          color = vec3(0.23, 0.2, 0.165) * mix(vec3(1.0), quarry(vTone), 0.4) * (0.8 + 0.3 * steps) * mix(1.0, 0.42, wetness) * (domeLight(relief) + streetLight(vWorld) + boatLight(vWorld, relief));
+          float grazing = pow(1.0 - clamp(-dir.y, 0.0, 1.0), 3.0);
+          color = mix(color, skyColor(reflect(dir, normal)), wetness * (0.06 + 0.5 * grazing));
+        } else if (kind == 12) {
+          float pixel = length(fwidth(vWorld)) * 0.5;
+          vec2 slab = masonry(vWorld.xz, vec2(4.6, 4.6), 0.03, pixel);
+          float worn = noise2(vWorld.xz * 0.4 + 21.0) * 0.6 + noise2(vWorld.xz * 1.7) * 0.4;
+          color = ${ink('concreteDark')} * 0.8 * mix(0.82, 1.1, slab.y) * (0.66 + 0.6 * worn) * (1.0 - 0.6 * slab.x) * light;
+          float wet = smoothstep(0.56, 0.64, noise2(vWorld.xz * 0.19 + 3.0) * 0.7 + noise2(vWorld.xz * 0.8) * 0.3);
+          float grazing = pow(1.0 - clamp(-dir.y, 0.0, 1.0), 3.0);
+          color = mix(color, wet > 0.02 ? mirrored(vWorld, reflect(dir, normal)) : skyColor(reflect(dir, normal)), 0.12 * grazing + wet * (0.12 + 0.55 * grazing));
+        } else if (kind == 13) {
+          vec2 tremble = (vec2(noise2(vWorld.xz * 1.9 + uTime * 0.3), noise2(vWorld.xz * 1.9 - uTime * 0.3 + 5.0)) - 0.5) * 0.09;
+          vec3 up = normalize(vec3(tremble.x, 1.0, tremble.y));
+          float grazing = pow(1.0 - clamp(-dir.y, 0.0, 1.0), 3.0);
+          color = mix(vec3(0.01, 0.05, 0.055) * light + vec3(0.0, 0.02, 0.024), mirrored(vWorld, reflect(dir, up)), 0.18 + 0.7 * grazing);
         } else {
           color = mix(${ink('amber')}, ${ink('lamp')}, 0.25) * 0.8 * uLamps;
         }
@@ -247,26 +305,62 @@ export function createGround(layout: CityLayout, shared: SharedUniforms): Layer 
       }
     `,
   });
-  const mesh = new Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  return layer(mesh, geometry, material);
+  return layer(laidOut(pieces, material), ...pieces, material);
+}
+
+/** Sand that falls gently into the water. */
+function beach(surface: Ground, line: readonly ShorePoint[]): void {
+  const place = ({ x, z, outX, outZ, sand }: ShorePoint, [share, y]: (typeof SLOPE)[number]): [number, number, number] => {
+    // Next to a quay the sand lies lower, until only the wall is left.
+    const full = Math.min(1, sand / 3);
+    return [x + outX * share * sand, y > 0 ? y * full - 0.4 * (1 - full) : y, z + outZ * share * sand];
+  };
+  for (let i = 0; i < line.length - 1; i++) {
+    const [a, b] = [line[i], line[i + 1]];
+    if (!a || !b) continue;
+    for (let k = 0; k < SLOPE.length - 1; k++) {
+      const [high, low] = [SLOPE[k], SLOPE[k + 1]];
+      if (!high || !low) continue;
+      const steep = (high[1] - low[1]) / Math.max(0.5, (low[0] - high[0]) * Math.max(2, a.sand));
+      const up = 1 / Math.hypot(steep, 1);
+      surface.quad([place(a, low), place(b, low), place(b, high), place(a, high)], [a.outX * steep * up, up, a.outZ * steep * up], SAND);
+    }
+  }
+}
+
+/** Paths, lawns and water on a square. What stands on it comes from the dressing of a look. */
+function layOut(surface: Ground, rect: Rect, character: Character, floor: number): void {
+  const y = QUAY_Y + KERB;
+  surface.slab(rect, QUAY_Y - 0.1, y, floor, PAVING, 1.2);
+  const [cx, cz] = [(rect.minX + rect.maxX) / 2, (rect.minZ + rect.maxZ) / 2];
+  const disc = (radius: number, top: number, kind: number, side = kind) => surface.pile(cx, cz, radius, QUAY_Y, top, kind, 28, side);
+  if (character === 'gardens') {
+    // Four lawns between two paths that meet at a round pond.
+    surface.slab({ minX: rect.minX, maxX: rect.maxX, minZ: cz - 1.3, maxZ: cz + 1.3 }, QUAY_Y, y + 0.02, PAVING, PAVING);
+    surface.slab({ minX: cx - 1.3, maxX: cx + 1.3, minZ: rect.minZ, maxZ: rect.maxZ }, QUAY_Y, y + 0.02, PAVING, PAVING);
+    disc(11.4, y + 0.03, PAVING);
+    disc(9, y + 0.34, PAVING);
+    disc(8.6, y + 0.36, POOL);
+  } else if (character === 'market' || character === 'town') disc(character === 'market' ? 6.4 : 5.4, y + 0.14, PAVING);
 }
 
 /** A raised coping stone around the island, open at the bridge heads by being low enough to step over. */
-function quayEdge(surface: Ground, rect: Rect): void {
+function quayEdge(surface: Ground, island: Island): void {
+  const rect = island.land;
+  const { north, east, south, west } = beachesOf(island);
   const w = 0.55;
   const y0 = QUAY_Y - 0.1;
   const y1 = QUAY_Y + 0.14;
   const inner = CHAMFER;
-  surface.slab({ minX: rect.minX + inner, maxX: rect.maxX - inner, minZ: rect.maxZ - w, maxZ: rect.maxZ + 0.08 }, y0, y1, PAVING, PAVING);
-  surface.slab({ minX: rect.minX + inner, maxX: rect.maxX - inner, minZ: rect.minZ - 0.08, maxZ: rect.minZ + w }, y0, y1, PAVING, PAVING);
-  surface.slab({ minX: rect.minX - 0.08, maxX: rect.minX + w, minZ: rect.minZ + inner, maxZ: rect.maxZ - inner }, y0, y1, PAVING, PAVING);
-  surface.slab({ minX: rect.maxX - w, maxX: rect.maxX + 0.08, minZ: rect.minZ + inner, maxZ: rect.maxZ - inner }, y0, y1, PAVING, PAVING);
+  if (!south) surface.slab({ minX: rect.minX + inner, maxX: rect.maxX - inner, minZ: rect.maxZ - w, maxZ: rect.maxZ + 0.08 }, y0, y1, PAVING, PAVING);
+  if (!north) surface.slab({ minX: rect.minX + inner, maxX: rect.maxX - inner, minZ: rect.minZ - 0.08, maxZ: rect.minZ + w }, y0, y1, PAVING, PAVING);
+  if (!west) surface.slab({ minX: rect.minX - 0.08, maxX: rect.minX + w, minZ: rect.minZ + inner, maxZ: rect.maxZ - inner }, y0, y1, PAVING, PAVING);
+  if (!east) surface.slab({ minX: rect.maxX - w, maxX: rect.maxX + 0.08, minZ: rect.minZ + inner, maxZ: rect.maxZ - inner }, y0, y1, PAVING, PAVING);
 }
 
-const SEGMENTS = 30;
 function addBridge(surface: Ground, { a, b, axis, width }: Bridge): void {
   const half = width / 2;
+  const length = Math.hypot(b.x - a.x, b.z - a.z);
   const flip = axis === 'z';
   const point = (t: number, across: number, lift: number): [number, number, number] => {
     const y = QUAY_Y + bridgeRise(t) + lift;
@@ -283,9 +377,10 @@ function addBridge(surface: Ground, { a, b, axis, width }: Bridge): void {
       surface.quad((sign > 0) !== flip ? wall : wall.reverse(), across(sign), side);
     }
   };
-  for (let i = 0; i < SEGMENTS; i++) {
-    const [t0, t1] = [i / SEGMENTS, (i + 1) / SEGMENTS];
-    strip(t0, t1, -half + 0.1, half - 0.1, [-haunch(t0), -haunch(t1)], -0.1, PAVING, QUAY);
+  const segments = Math.max(16, Math.round(length));
+  for (let i = 0; i < segments; i++) {
+    const [t0, t1] = [i / segments, (i + 1) / segments];
+    strip(t0, t1, -half + 0.1, half - 0.1, [-haunch(t0, length), -haunch(t1, length)], -0.1, PAVING, QUAY);
     // A string course runs along both faces.
     strip(t0, t1, -half, half, [-0.13, -0.13], 0.03, PAVING);
     for (const side of [-1, 1]) {
@@ -294,10 +389,10 @@ function addBridge(surface: Ground, { a, b, axis, width }: Bridge): void {
       strip(t0, t1, rail - 0.015, rail + 0.015, [0.55, 0.55], 0.58, RAIL);
       // One lit line runs along each deck edge: the same line as in the interface.
       strip(t0, t1, rail - 0.02, rail + 0.02, [0.06, 0.06], 0.095, LINE);
-      for (const post of [t0, (t0 + t1) / 2]) strip(post, post + 0.0022, rail - 0.03, rail + 0.03, [0, 0], 1, RAIL);
+      for (const post of [t0, (t0 + t1) / 2]) strip(post, post + 0.066 / length, rail - 0.03, rail + 0.03, [0, 0], 1, RAIL);
     }
   }
-  for (const t of PILLARS) {
+  for (const t of pillarsOf(length)) {
     const [x, y, z] = point(t, 0, -0.5);
     // A pillar is pointed against the stream and stands on a wider foot.
     for (const [bottom, top, grow] of [[-3, y, 0], [-3, 0.62, 0.34], [y - 0.75, y - 0.5, 0.16]] as const) {

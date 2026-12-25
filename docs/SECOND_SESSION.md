@@ -41,7 +41,7 @@ change the `look` in your own copy of `src/main.tsx` and leave that change out o
 ## Contracts you do not change
 
 `src/scene/themes/types.ts`, `src/scene/port.ts`, `src/scene/picture.ts`, `src/scene/stage.ts`, `src/scene/look.ts`,
-`src/scene/front.ts`, `src/scene/themes/signals.ts`, `src/domain/**`,
+`src/scene/passage.ts`, `src/scene/themes/signals.ts`, `src/domain/**`,
 `src/layout/**`, `src/simulation/**`, `src/app/**`, `src/ui/**`, `src/scene/themes/harbour/**`,
 `src/scene/themes/blocks/**`, `src/scene/themes/sicily/**`, `src/scene/themes/{seams,weather}.ts`, dependencies and the
 lockfile, routes, workflows, Pages, global styles, `main`. Only the coordinator changes these. If one is in your way,

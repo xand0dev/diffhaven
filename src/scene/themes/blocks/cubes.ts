@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, type IUniform } from 'three';
+import { BufferAttribute, BufferGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, Sphere, Vector3, type IUniform } from 'three';
 import { DIGITS, ink, LIGHT, type SharedUniforms } from './light.ts';
 
 /** A box of steel. Sizes in metres, light from 0 to 1. */
@@ -21,39 +21,34 @@ export interface Cube {
 
 const FIELDS = { aAt: 3, aSize: 3, aLook: 4, aParcel: 1 } as const;
 
-/** One box with a face on every side. Corners from -0.5 to 0.5. */
-function box(): BufferGeometry {
-  const [positions, normals]: [number[], number[]] = [[], []];
+/** Three faces that meet in the corner (1, 1, 1). More of a box is never seen at once: the shader turns the corner towards the eye. */
+function corner(): BufferGeometry {
+  const [positions, normals, index]: [number[], number[], number[]] = [[], [], []];
   for (const axis of [0, 1, 2]) {
-    for (const sign of [-1, 1]) {
-      const normal = [0, 0, 0];
-      normal[axis] = sign;
-      const [u, v] = [(axis + 1) % 3, (axis + 2) % 3];
-      const corner = (a: number, b: number) => {
-        const p = [0, 0, 0];
-        p[axis] = sign * 0.5;
-        p[u] = a;
-        p[v] = b;
-        return p;
-      };
-      const around = [corner(-0.5, -0.5), corner(0.5, -0.5), corner(0.5, 0.5), corner(-0.5, 0.5)];
-      if (sign < 0) around.reverse();
-      for (const i of [0, 1, 2, 0, 2, 3]) {
-        positions.push(...(around[i] ?? []));
-        normals.push(...normal);
-      }
+    const first = positions.length / 3;
+    for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]] as const) {
+      const [p, n] = [[0, 0, 0], [0, 0, 0]];
+      p[axis] = 0.5;
+      p[(axis + 1) % 3] = a;
+      p[(axis + 2) % 3] = b;
+      n[axis] = 1;
+      positions.push(...p);
+      normals.push(...n);
     }
+    index.push(first, first + 1, first + 2, first, first + 2, first + 3);
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
   geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3));
+  geometry.setIndex(index);
   return geometry;
 }
 
 /** A pile of boxes in one draw call. */
 export function cubeGeometry(cubes: readonly Cube[]): InstancedBufferGeometry {
   const geometry = new InstancedBufferGeometry();
-  const shape = box();
+  const shape = corner();
+  geometry.setIndex(shape.getIndex());
   for (const name of ['position', 'normal']) geometry.setAttribute(name, shape.getAttribute(name));
   const data = { aAt: [] as number[], aSize: [] as number[], aLook: [] as number[], aParcel: [] as number[] };
   for (const { x, y, z, width, height, depth, tone, red = 0, white = 0, flight = 0, parcel = -1 } of cubes) {
@@ -63,7 +58,7 @@ export function cubeGeometry(cubes: readonly Cube[]): InstancedBufferGeometry {
     data.aParcel.push(parcel);
   }
   for (const name of Object.keys(FIELDS) as (keyof typeof FIELDS)[]) {
-    geometry.setAttribute(name, new InstancedBufferAttribute(new Float32Array(data[name]), FIELDS[name]).setUsage(DynamicDrawUsage));
+    geometry.setAttribute(name, new InstancedBufferAttribute(new Float32Array(data[name]), FIELDS[name]));
   }
   geometry.instanceCount = cubes.length;
   return geometry;
@@ -90,52 +85,57 @@ const VERTEX = /* glsl */ `
   attribute vec4 aLook;
   attribute float aParcel;
   uniform highp sampler2D uParcels;
+  uniform vec4 uFront;
   ${CUBE_VARYINGS}
 
-  /** Cubes fly in from above and set down one row after another, or rise from the ground. */
+  /** Behind the edge of a change cubes fly in from above and set down one row after another, or rise from the ground. Before it they take off. */
   void fly(inout vec3 at, inout vec3 size) {
-    #if defined(FRONT_ARRIVING) || defined(FRONT_LEAVING)
-      vec3 home = (modelMatrix * vec4(aAt, 1.0)).xyz;
-      float away = length(home.xz - uFront.xy);
-      float chance = frontHash(home * 1.7);
-      float width = 5.0 + away * 0.55;
-      float wait = clamp(home.y / 26.0, 0.0, 1.0) * 0.8 + chance * 0.35;
-      float done = clamp((uFront.z - away) / width - wait, 0.0, 1.0);
-      #ifdef FRONT_LEAVING
-        done = 1.0 - clamp((uFront.z - away) / width * 1.6 - (0.7 - wait * 0.6), 0.0, 1.0);
-      #endif
-      float ease = 1.0 - pow(1.0 - done, 3.0);
-      at.y += aLook.w * (1.0 - ease) * (0.6 + chance);
-      size *= smoothstep(0.0, 0.35, done) * (1.0 + 0.1 * sin(done * 3.14159));
-    #endif
+    if (uFront.w == 0.0) return;
+    vec3 home = (modelMatrix * vec4(aAt, 1.0)).xyz;
+    float away = length(home.xz - uFront.xy);
+    float chance = fract(sin(dot(home, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+    float width = 5.0 + away * 0.55;
+    float wait = clamp(home.y / 26.0, 0.0, 1.0) * 0.8 + chance * 0.35;
+    float done = clamp((uFront.z - away) / width - wait, 0.0, 1.0);
+    if (uFront.w < 0.0) done = 1.0 - clamp((uFront.z - away) / width * 1.6 + 1.0 + wait * 0.6, 0.0, 1.0);
+    float ease = 1.0 - pow(1.0 - done, 3.0);
+    at.y += aLook.w * (1.0 - ease) * (0.6 + chance);
+    size *= smoothstep(0.0, 0.35, done) * (1.0 + 0.1 * sin(done * 3.14159));
   }
 
   void main() {
     vec3 at = aAt;
     vec3 size = aSize;
-    vDoor = vec4(99.0, 99.0, aAt.y, 0.0);
     vOpen = 0.0;
     vQuiet = 0.0;
+    vec4 place = vec4(0.0);
+    vec4 state = vec4(0.0);
+    vec2 off = vec2(99.0);
+    float drawn = 0.0;
     if (aParcel > -0.5) {
-      vec4 place = texelFetch(uParcels, ivec2(int(aParcel), 0), 0);
-      vec4 state = texelFetch(uParcels, ivec2(int(aParcel), 1), 0);
-      vec2 off = vec2(aAt.x - place.x, place.z - (aAt.z - place.y) * place.w);
+      place = texelFetch(uParcels, ivec2(int(aParcel), 0), 0);
+      state = texelFetch(uParcels, ivec2(int(aParcel), 1), 0);
+      off = vec2(aAt.x - place.x, place.z - (aAt.z - place.y) * place.w);
       vOpen = state.y;
       vQuiet = state.w;
       // The cubes around the door draw back when it opens.
       float nook = step(abs(off.x), aSize.x * 0.55) * step(off.y, aSize.z * 0.8) * step(aAt.y - aSize.y * 0.5, 4.2);
-      float drawn = nook * state.y * min(aSize.z * 0.85, 1.5);
+      drawn = nook * state.y * min(aSize.z * 0.85, 1.5);
       at.z -= place.w * drawn;
-      vDoor = vec4(off.x + position.x * aSize.x, off.y + drawn - position.z * aSize.z * place.w, 0.0, state.x * state.z);
     }
     fly(at, size);
-    vLocal = position * aSize;
+    // The three sides that the eye can see.
+    vec3 eye = (cameraPosition - modelMatrix[3].xyz) * mat3(modelMatrix) - at;
+    vec3 turn = vec3(eye.x < 0.0 ? -1.0 : 1.0, eye.y < 0.0 ? -1.0 : 1.0, eye.z < 0.0 ? -1.0 : 1.0);
+    vec3 corner = position * turn;
+    vDoor = aParcel > -0.5 ? vec4(off.x + corner.x * aSize.x, off.y + drawn - corner.z * aSize.z * place.w, 0.0, state.x * state.z) : vec4(99.0, 99.0, 0.0, 0.0);
+    vLocal = corner * aSize;
     vSize = aSize;
-    vFace = normal;
+    vFace = normal * turn;
     vLook = aLook;
     vChance = fract(sin(dot(aAt, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
-    vNormalW = normalize(mat3(modelMatrix) * normal);
-    vWorld = (modelMatrix * vec4(at + position * size, 1.0)).xyz;
+    vNormalW = normalize(mat3(modelMatrix) * vFace);
+    vWorld = (modelMatrix * vec4(at + corner * size, 1.0)).xyz;
     vDoor.z = vWorld.y;
     gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0);
   }
@@ -235,10 +235,47 @@ const FRAGMENT = /* glsl */ `
 
 /** The material of every cube that stands on land or on the boat. */
 export const steelMaterial = (shared: SharedUniforms, more: Record<string, IUniform> = {}): ShaderMaterial =>
-  new ShaderMaterial({ uniforms: { ...shared, ...more }, vertexShader: VERTEX, fragmentShader: FRAGMENT, defines: { FLIES: '' } });
+  new ShaderMaterial({ uniforms: { ...shared, ...more }, vertexShader: VERTEX, fragmentShader: FRAGMENT, side: DoubleSide });
 
 export function pile(cubes: readonly Cube[], material: ShaderMaterial): Mesh<InstancedBufferGeometry, ShaderMaterial> {
   const mesh = new Mesh(cubeGeometry(cubes), material);
   mesh.frustumCulled = false;
   return mesh;
+}
+
+/** A pile is cut into so many parts along its longer side at most, and none is shorter than this many metres. */
+const PARTS = 8;
+const PART = 90;
+/** What a cube may stray from its place during a change. */
+const STRAY = 40;
+
+/** The cubes of a city in parts, so that those out of view cost nothing. */
+export function piles(cubes: readonly Cube[], material: ShaderMaterial): { readonly root: Group; readonly geometries: readonly InstancedBufferGeometry[] } {
+  let [minX, maxX, minZ, maxZ] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const { x, z, parcel, flight = 0 } of cubes) {
+    // The hills stand far away and must not stretch the parts.
+    if (parcel === undefined && flight < -20) continue;
+    [minX, maxX, minZ, maxZ] = [Math.min(minX, x), Math.max(maxX, x), Math.min(minZ, z), Math.max(maxZ, z)];
+  }
+  const size = Math.max(PART, (Math.max(maxX - minX, maxZ - minZ) + 1) / PARTS);
+  const parts = new Map<string, Cube[]>();
+  for (const cube of cubes) {
+    const far = cube.x < minX || cube.x > maxX || cube.z < minZ || cube.z > maxZ;
+    // Four quarters of the horizon.
+    const key = far ? `${cube.x > (minX + maxX) / 2}${cube.z > (minZ + maxZ) / 2}` : `${Math.floor((cube.x - minX) / size)}:${Math.floor((cube.z - minZ) / size)}`;
+    const part = parts.get(key);
+    if (part) part.push(cube);
+    else parts.set(key, [cube]);
+  }
+  const root = new Group();
+  const geometries = [...parts.values()].map((part) => {
+    const geometry = cubeGeometry(part);
+    const middle = new Vector3();
+    for (const { x, y, z } of part) middle.add(new Vector3(x, y, z).divideScalar(part.length));
+    const radius = part.reduce((most, { x, y, z, width, height, depth }) => Math.max(most, Math.hypot(x - middle.x, y - middle.y, z - middle.z) + Math.max(width, height, depth)), 0);
+    geometry.boundingSphere = new Sphere(middle, radius + STRAY);
+    root.add(new Mesh(geometry, material));
+    return geometry;
+  });
+  return { root, geometries };
 }

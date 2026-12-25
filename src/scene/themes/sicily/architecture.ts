@@ -53,6 +53,8 @@ const PALAZZI: readonly Design[] = [
   { ...PALAZZO, build: loggia, crown: 5, edge: { level: down(3.95), half: 0.44, z: [-0.44, 0.44] } },
   { ...PALAZZO, build: terraced, crown: 3.15, edge: { level: down(1.95), half: 0.44, z: [-0.44, 0.44] } },
   { ...PALAZZO, build: stepped, crown: 2.3, step: 0.6, edge: { level: onStep(0.95), half: 0.44, z: [0, 0.44] } },
+  { ...PALAZZO, build: baroque, crown: 3.1, edge: { level: down(2.2), half: 0.44, z: [-0.44, 0.44] } },
+  { ...PALAZZO, build: vaulted, crown: 2.1, step: 0.55, edge: { level: onStep(0.75), half: 0.44, z: [0, 0.44] } },
 ];
 const TOWER: Design = { ...PALAZZO, build: campanile, crown: 8, step: 0.34, edge: { level: onStep(0.05), half: 0.5, z: [-0.5, 0.5] } };
 const PORTICO = { step: 0, front: 0.48, sign: 0.245, edge: { level: up(4.2), half: 0.47, z: [0.24, 0.48] } } as const;
@@ -64,10 +66,22 @@ const ROW: Design = { build: row, crown: 0, step: 0, front: 0.46, sign: 0.235, e
 
 export const DESIGNS: readonly Design[] = [...PALAZZI, TOWER, DOMED, LOW_DOMED, SHEDS, CUBES, ROW];
 
-/** Tall houses are towers with a belfry, low ones palazzi of four kinds. The seed decides, so a commit always builds the same street. */
-export function designOf({ kind, height, seed }: Parcel): Design {
+/** How many of twelve houses in a quarter of each colour family are built in which way, in the order of `PALAZZI`. */
+const CUSTOMS: readonly (readonly number[])[] = [[4, 3, 2, 3, 0, 0], [0, 0, 4, 0, 0, 8], [2, 3, 0, 1, 6, 0], [5, 1, 0, 2, 4, 0], [3, 0, 4, 5, 0, 0]];
+
+function palazzo(height: number, tone: number, seed: number): Design {
+  const customs = CUSTOMS[tone % CUSTOMS.length] ?? [1];
+  let pick = ((seed * 13) % 1) * 12;
+  const found = customs.findIndex((share) => (pick -= share) < 0);
+  // Under a low roof there is no room for galleries.
+  if (height < 9.4) return PALAZZI[tone === 1 && height > 7.6 ? 2 : 0] as Design;
+  return PALAZZI[Math.max(0, found)] as Design;
+}
+
+/** Tall houses are towers with a belfry, low ones palazzi of six kinds. Colour family and seed decide, so a commit always builds the same street. */
+export function designOf({ kind, height, seed, tone }: Parcel): Design {
   switch (kind) {
-    case 'tower': return height > 20 ? TOWER : height < 9.4 ? (PALAZZI[0] as Design) : (PALAZZI[Math.floor(((seed * 13) % 1) * PALAZZI.length)] as Design);
+    case 'tower': return height > 20 ? TOWER : palazzo(height, tone, seed);
     case 'library': return height < 7.4 ? LOW_DOMED : DOMED;
     case 'workshop': return SHEDS;
     case 'warehouse': return CUBES;
@@ -289,6 +303,80 @@ function stepped(): BufferGeometry {
     else mold.quad(a, b, c, d, [-1, 0, 0], WALL.plain);
   }
   rim(mold, [x0, x1], [back, front], down(1.78), down(1.92));
+  entrance(mold, 0.449);
+  return mold.build();
+}
+
+/** Fifth design: a palace of the town that was rebuilt after the earthquake, with pilasters, a curved gable and urns against the sky. */
+function baroque(): BufferGeometry {
+  const mold = new Mold();
+  mold.box(BODY, [up(0), down(2.9)], BODY, WALL.wall);
+  plinth(mold, BODY, BODY);
+  course(mold, BODY, BODY, up(GROUND_FLOOR - 0.1), up(GROUND_FLOOR + 0.05));
+  for (const x of [-0.42, -0.135, 0.135, 0.42]) {
+    mold.box([x - 0.024, x + 0.024], [up(0.55), up(GROUND_FLOOR - 0.12)], [0.43, 0.458], WALL.trim);
+    mold.box([x - 0.024, x + 0.024], [up(GROUND_FLOOR + 0.1), down(3.45)], [0.43, 0.456], WALL.trim);
+    mold.box([x - 0.036, x + 0.036], [down(3.45), down(3.2)], [0.43, 0.466], WALL.trim);
+  }
+  course(mold, BODY, BODY, down(3.2), down(3.02), 0.024);
+  course(mold, BODY, BODY, down(3.02), down(2.88), 0.045);
+  parapet(mold, BODY, BODY, down(2.86), down(2.9), down(2.2));
+  // The gable: a round head between two hollow shoulders.
+  const profile = (x: number): number => {
+    const a = Math.abs(x) / 0.3;
+    if (a > 1) return 2.2;
+    return a < 0.42 ? 0.86 * (a / 0.42) ** 2 : 2.2 - 1.0 * ((1 - a) / 0.58) ** 1.9;
+  };
+  const steps = 20;
+  for (let i = 0; i < steps; i++) {
+    const [a, b] = [-0.3 + (0.6 * i) / steps, -0.3 + (0.6 * (i + 1)) / steps];
+    const [p, q] = [profile(a), profile(b)];
+    mold.quad([a, down(2.9), 0.452], [b, down(2.9), 0.452], [b, down(q), 0.452], [a, down(p), 0.452], [0, 0, 1], WALL.plain);
+    mold.quad([b, down(2.9), 0.4], [a, down(2.9), 0.4], [a, down(p), 0.4], [b, down(q), 0.4], [0, 0, -1], WALL.plain);
+    mold.facet([a, down(p), 0.466], [b, down(q), 0.466], [b, down(q), 0.39], [a, down(p), 0.39], WALL.trim);
+    mold.quad([a, down(p + 0.14), 0.466], [b, down(q + 0.14), 0.466], [b, down(q), 0.466], [a, down(p), 0.466], [0, 0, 1], WALL.trim);
+  }
+  // A blind round window, and urns on the corners.
+  const eye = (r: number, z: number) => Array.from({ length: 17 }, (_, i): [number, number, number] => [Math.cos((i / 16) * 2 * Math.PI) * r * 0.145, -1.55 + Math.sin((i / 16) * 2 * Math.PI) * r, z]);
+  mold.skin([eye(0.52, 0.453), eye(0.5, 0.47), eye(0.34, 0.47), eye(0.32, 0.454)], WALL.trim, 2);
+  for (const [x, z] of [[-0.42, 0.42], [0.42, 0.42], [-0.42, -0.42], [0.42, -0.42]] as const) {
+    const ring = (y: number, r: number) => Array.from({ length: 11 }, (_, i): [number, number, number] => [x + Math.sin((-i / 10) * 2 * Math.PI) * r, y, z + Math.cos((-i / 10) * 2 * Math.PI) * r]);
+    mold.skin([ring(-2.2, 0.035), ring(-2.05, 0.032), ring(-1.95, 0.014), ring(-1.7, 0.036), ring(-1.45, 0.042), ring(-1.36, 0.024), ring(-1.2, 0.012), ring(-1, 0.001)], WALL.trim, 2);
+  }
+  entrance(mold, 0.449);
+  return mold.build();
+}
+
+/** Sixth design: a house of the islands, whitewashed, under a shallow vault, with round white pillars and reeds over its terrace. */
+function vaulted(): BufferGeometry {
+  const mold = new Mold();
+  mold.box(BODY, [up(0), onStep(0)], [-0.02, 0.44], WALL.wall);
+  mold.box(BODY, [up(0), down(1.15)], [-0.44, 0], WALL.wall);
+  plinth(mold, BODY, BODY);
+  parapet(mold, BODY, [0, 0.44], onStep(0.02), onStep(-0.05), onStep(0.75));
+  // The vault runs along the street. Rain is precious here: a rim leads it to the cistern.
+  const arc = Array.from({ length: 11 }, (_, i): readonly [number, number] => [0.01 - 0.46 * (i / 10), -1.15 + Math.sin((i / 10) * Math.PI) * 1.12]);
+  mold.skin([-0.43, 0.43].map((x) => arc.map(([z, y]): [number, number, number] => [x, y, z])).reverse(), WALL.plain, 2);
+  for (const [x, sign] of [[0.43, 1], [-0.43, -1]] as const) {
+    arc.slice(1).forEach((next, i) => {
+      const here = arc[i] ?? next;
+      const [a, b] = sign > 0 ? [here, next] : [next, here];
+      mold.quad([x, down(1.15), a[0]], [x, down(1.15), b[0]], [x, down(-b[1]), b[0]], [x, down(-a[1]), a[0]], [sign, 0, 0], WALL.plain);
+    });
+  }
+  course(mold, BODY, [-0.45, 0.01], down(1.2), down(1.05), 0.012);
+  for (const x of [-0.38, 0, 0.38]) {
+    const ring = (y: number, r: number) => Array.from({ length: 13 }, (_, i): [number, number, number] => [x + Math.sin((-i / 12) * 2 * Math.PI) * r, y, 0.39 + Math.cos((-i / 12) * 2 * Math.PI) * r]);
+    mold.skin([ring(0.02, 0.042), ring(2.05, 0.036), ring(2.05, 0.05), ring(2.2, 0.05), ring(2.2, 0.001)], WALL.plain, 3);
+  }
+  mold.box([-0.44, 0.44], [onStep(2.2), onStep(2.32)], [0.375, 0.405], WALL.wood);
+  mold.soffit([-0.44, 0.44], onStep(2.2), [0.375, 0.405], WALL.wood);
+  for (let i = 0; i <= 12; i++) {
+    const x = -0.43 + (0.85 * i) / 12;
+    mold.box([x, x + 0.011], [onStep(2.32), onStep(2.4)], [0, 0.45], WALL.wood);
+  }
+  mold.box([-0.44, 0.44], [onStep(2.4), onStep(2.45)], [0.02, 0.36], WALL.wood);
+  mold.soffit([-0.44, 0.44], onStep(2.4), [0.02, 0.36], WALL.wood);
   entrance(mold, 0.449);
   return mold.build();
 }
