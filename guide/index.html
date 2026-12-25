@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#090c10" />
+    <title>How to see a GitHub repository as a 3D city · Diffhaven</title>
+    <meta name="description" content="Open any public GitHub repository as a 3D city in the browser: folders are islands, files are buildings. How to read it, how to map a pull request, and what it cannot do." />
+    <link rel="canonical" href="https://xand0dev.github.io/diffhaven/guide/" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="Diffhaven" />
+    <meta property="og:url" content="https://xand0dev.github.io/diffhaven/guide/" />
+    <meta property="og:title" content="How to see a GitHub repository as a 3D city" />
+    <meta property="og:description" content="Folders are islands, files are buildings. How to read the city, how to map a pull request, and what it cannot do." />
+    <meta property="og:image" content="https://xand0dev.github.io/diffhaven/card.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
+    <link rel="stylesheet" href="./guide.css" />
+  </head>
+  <body>
+    <header>
+      <a class="wordmark" href="../">Diffhaven</a>
+      <a href="https://github.com/xand0dev/diffhaven">Source code</a>
+    </header>
+    <main>
+      <h1>How to see a GitHub repository as a 3D city</h1>
+      <p class="lead">Diffhaven draws any public GitHub repository as a city in the browser. A folder is an island and a file is a building. You can open a building to read its source, follow an import to the next file, or see what a pull request changes. There is nothing to install and no account.</p>
+      <p><a href="../">Open Diffhaven</a> or start with the <a href="../#/demo/v1">demo project</a>.</p>
+
+      <figure>
+        <img src="../docs/media/repository.webp" width="2000" height="1125" alt="The Vite repository as a town in Sicily: about forty islands joined by bridges, each labelled with the name of its folder" />
+        <figcaption><a href="../?theme=sicily#/vitejs/vite">vitejs/vite</a>, about 3,100 files.</figcaption>
+      </figure>
+
+      <h2>Open a repository</h2>
+      <p>Paste a GitHub link on the first page, or put the owner and the name after the <code>#</code>:</p>
+      <pre><code>https://xand0dev.github.io/diffhaven/#/sveltejs/svelte</code></pre>
+      <p>These are different in size: <a href="../#/expressjs/express">Express</a> has about 200 files, <a href="../#/mrdoob/three.js">three.js</a> 6,000, <a href="../#/react/react">React</a> 7,000 and <a href="../#/microsoft/vscode">VS Code</a> 22,000.</p>
+      <p>"Where to start" suggests which files to read first in a project you do not know. <kbd>/</kbd> searches for a file by name. Every address keeps the commit, the file and the line, so a link still shows the same thing after the project has moved on.</p>
+
+      <h2>Read the city</h2>
+      <figure>
+        <img src="../docs/media/city-map.webp" width="2000" height="1125" loading="lazy" alt="The demo city at night with labels: island, a folder; glass and concrete, source; saw-tooth roof, tests; colonnade, documentation; warehouse, settings, data and images" />
+      </figure>
+      <ul>
+        <li>An island is a folder. A large folder is several quarters with narrow canals between them.</li>
+        <li>A building is a file, and a larger file is a taller building.</li>
+        <li>The shape says what kind of file it is: source, tests, documentation, or settings and data.</li>
+        <li>A quarter looks like what it holds most of: gardens for documentation, shipyards for tests, docks for settings and data.</li>
+      </ul>
+      <p>People, boats, weather and lit windows are scenery and say nothing about the project. The Legend button lists what does.</p>
+
+      <h2>Map a pull request</h2>
+      <p>Paste the link of a pull request instead. The changed files are numbered, beginning with the ones that most other files depend on, and lines run from them to the files that import them.</p>
+      <figure>
+        <img src="../docs/media/pull-request.webp" width="2000" height="1125" loading="lazy" alt="A pull request of Excalidraw on the map: eight numbered changed files, question marks where a used declaration changed, and a panel with paths and line numbers" />
+        <figcaption><a href="../#/excalidraw/excalidraw/pull/13014">excalidraw/excalidraw#13014</a></figcaption>
+      </figure>
+      <p>A question mark stands on a file that is not in the pull request but uses a declaration that the pull request changed. The panel lists these files with line numbers, and "Copy as Markdown" makes a comment of them. They are places to look at, not errors: declarations are compared, types are not checked. This works for JavaScript and TypeScript.</p>
+
+      <h2>Take the boat</h2>
+      <p>"Take the boat" puts you at the helm. Steer with <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> or the arrow keys, and hold <kbd>Shift</kbd> to go faster. A phone shows a round pad. <kbd>P</kbd> saves the view as a picture without the buttons.</p>
+      <p>The same city comes in three styles: a <a href="../#/demo/v1">northern harbour</a> at night, <a href="../?theme=sicily#/demo/v1">Sicily</a> at noon and a city of <a href="../?theme=blocks#/demo/v1">black blocks</a>.</p>
+
+      <h2>Questions</h2>
+      <dl>
+        <dt>Does it work with private repositories?</dt>
+        <dd>No. It reads what GitHub shows to everybody and never asks for a token.</dd>
+        <dt>Which languages does it understand?</dt>
+        <dd>A project in any language can be opened, searched and read. Imports and pull request maps need JavaScript or TypeScript.</dd>
+        <dt>Where does the code go?</dt>
+        <dd>Nowhere. Diffhaven has no server and no tracking. Your browser asks GitHub for the files and draws them itself.</dd>
+        <dt>Why does it say that GitHub's limit is reached?</dt>
+        <dd>GitHub allows 60 requests an hour without an account. Opening a repository takes three of them, and everybody behind the same internet address shares the limit.</dd>
+        <dt>Does it run on a phone?</dt>
+        <dd>Yes, in a browser with WebGL2. Phones get a smaller city of at most 350 buildings; the smallest files share one.</dd>
+        <dt>What does it cost?</dt>
+        <dd>Nothing. The <a href="https://github.com/xand0dev/diffhaven">source</a> is under the MIT license, and mistakes can be reported in its <a href="https://github.com/xand0dev/diffhaven/issues">issues</a>.</dd>
+        <dt>Is this the first software city?</dt>
+        <dd>No. The idea is older; Richard Wettel's <a href="https://wettel.github.io/codecity.html">CodeCity</a> is the best known.</dd>
+      </dl>
+    </main>
+  </body>
+</html>

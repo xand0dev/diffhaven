@@ -18,6 +18,22 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="One pier, cut in three: a harbour at night, Sicily at noon and a city of black cubes, with the words: Walk through your code." />
     <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Diffhaven",
+        "url": "https://xand0dev.github.io/diffhaven/",
+        "image": "https://xand0dev.github.io/diffhaven/card.jpg",
+        "description": "Draws a public GitHub repository as a 3D city in the browser and maps what a pull request changes, who depends on it and which files it may have forgotten.",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Any, in a browser with WebGL2",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "license": "https://github.com/xand0dev/diffhaven/blob/main/LICENSE",
+        "sameAs": "https://github.com/xand0dev/diffhaven"
+      }
+    </script>
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
     <link rel="preload" as="image" type="image/webp" href="%BASE_URL%poster.webp" media="(min-aspect-ratio: 4/5)" fetchpriority="high" />
     <link rel="preload" as="image" type="image/webp" href="%BASE_URL%poster-portrait.webp" media="(max-aspect-ratio: 4/5)" fetchpriority="high" />
@@ -32,7 +48,7 @@
       <div id="labels"></div>
     </div>
     <div id="root"></div>
-    <noscript>Diffhaven draws a city from a public GitHub repository and shows what a pull request changes and forgets. It needs JavaScript. The source is at <a href="https://github.com/xand0dev/diffhaven">github.com/xand0dev/diffhaven</a>.</noscript>
+    <noscript>Diffhaven draws a city from a public GitHub repository and shows what a pull request changes and forgets. It needs JavaScript. The <a href="guide/">guide</a> explains it in words, and the source is at <a href="https://github.com/xand0dev/diffhaven">github.com/xand0dev/diffhaven</a>.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

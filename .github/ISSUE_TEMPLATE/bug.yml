@@ -1,0 +1,29 @@
+name: Something is wrong
+description: It breaks, looks wrong or is slow
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you saw and what you expected. A screenshot helps.
+    validations:
+      required: true
+  - type: input
+    id: address
+    attributes:
+      label: Address
+      description: The full address of the page, with everything after the #
+      placeholder: https://xand0dev.github.io/diffhaven/#/owner/name
+  - type: input
+    id: device
+    attributes:
+      label: Browser and device
+      placeholder: Firefox 162 on a ThinkPad T480
+    validations:
+      required: true
+  - type: textarea
+    id: stats
+    attributes:
+      label: If it is slow
+      description: Put ?stats before the # in the address, wait ten seconds and copy the numbers from the corner.

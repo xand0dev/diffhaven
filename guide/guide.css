@@ -1,0 +1,186 @@
+@import '@fontsource-variable/familjen-grotesk';
+@import '@fontsource/commit-mono/400.css';
+
+/* The words of the harbour at night. Amber is again the way that can be taken: here, a link. */
+:root {
+  color-scheme: dark;
+  background: #090c10;
+  color: #f1eee6;
+  font: 400 19px/1.55 'Familjen Grotesk Variable', system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  --edge: clamp(16px, 2.4vw, 36px);
+  margin: 0;
+  padding: 0 var(--edge) 96px;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: calc(var(--edge) * 0.8 + env(safe-area-inset-top)) 0;
+}
+
+header a {
+  color: inherit;
+  text-decoration: none;
+}
+
+header a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.wordmark {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Text keeps a comfortable measure; pictures take the width that is there. */
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 680px) minmax(0, 1fr);
+  max-width: 1240px;
+  margin: 0 auto;
+}
+
+main > * {
+  grid-column: 2;
+}
+
+main > h1,
+main > figure {
+  grid-column: 1 / -1;
+}
+
+h1,
+h2,
+p,
+ul,
+dl,
+dd,
+pre,
+figure {
+  margin: 0;
+}
+
+h1 {
+  max-width: 900px;
+  margin-top: clamp(28px, 7vh, 80px);
+  font-size: clamp(40px, 6.4vw, 84px);
+  font-weight: 500;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+h2 {
+  margin-top: 72px;
+  font-size: clamp(27px, 3vw, 36px);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+p,
+ul,
+dl,
+pre {
+  margin-top: 18px;
+}
+
+.lead {
+  margin-top: 36px;
+  font-size: 22px;
+  line-height: 1.45;
+}
+
+ul {
+  padding-left: 20px;
+}
+
+li + li {
+  margin-top: 8px;
+}
+
+li::marker {
+  color: #82929a;
+}
+
+a {
+  color: #ffb15b;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+  outline: 2px solid #f1eee6;
+  outline-offset: 3px;
+}
+
+figure {
+  margin-top: 40px;
+}
+
+h2 + figure {
+  margin-top: 28px;
+}
+
+img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+
+figcaption {
+  margin-top: 10px;
+  font-size: 16px;
+  color: #aab8bc;
+}
+
+code,
+pre,
+kbd {
+  font: 400 0.86em/1.5 'Commit Mono', ui-monospace, monospace;
+}
+
+pre {
+  padding: 14px 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #10161c;
+  border-radius: 6px;
+}
+
+pre code {
+  font-size: 16px;
+}
+
+kbd {
+  padding: 1px 6px;
+  border: 1px solid rgb(170 184 188 / 0.35);
+  border-radius: 4px;
+}
+
+dt {
+  margin-top: 26px;
+  font-weight: 600;
+}
+
+dd {
+  margin-top: 4px;
+  color: #c9d2d2;
+}

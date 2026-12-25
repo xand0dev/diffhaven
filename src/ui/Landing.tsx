@@ -17,6 +17,7 @@ export function Landing() {
       {phase === 'landing' && (
         <>
           <h1>Walk through your code.</h1>
+          <p className="landing__what">Open any public GitHub repository as a 3D city, or see which files a pull request may have forgotten.</p>
           <AddressForm />
         </>
       )}
@@ -94,7 +95,10 @@ function AddressForm() {
         <button type="button" className="button button--text" onClick={() => controller.openDemoChange()}>
           Try a pull request
         </button>
-        <a className="button button--text" href="https://github.com/xand0dev/diffhaven" target="_blank" rel="noreferrer">
+        <a className="button button--text" href="guide/">
+          Guide
+        </a>
+        <a className="button button--text address__source" href="https://github.com/xand0dev/diffhaven" target="_blank" rel="noreferrer">
           Source code
         </a>
       </div>
