@@ -8,7 +8,8 @@ export const precise = (renderer: WebGLRenderer): typeof FloatType | typeof Half
 /**
  * Fast Fourier transform on the graphics card, after Stockham. A texel holds two complex numbers. Several square
  * fields may lie side by side in one target, and a target may have several textures; all are transformed together.
- * Four pieces are put together at a time, which reads as much as two times two and takes half the passes.
+ * Four pieces are put together at a time, which reads as much as two times two and takes half the passes. A phone, which pays for the
+ * pass and not for the reading, puts sixteen together.
  */
 export class Fourier {
   readonly size: number;
@@ -21,26 +22,33 @@ export class Fourier {
   private readonly down = { value: false };
   private readonly sign = { value: 1 };
   private readonly sources: IUniform<Texture | null>[];
+  private readonly most: number;
   private pair: [WebGLRenderTarget, WebGLRenderTarget] | null = null;
 
-  constructor(size: number, fields = 1, textures = 1) {
-    [this.size, this.fields, this.textures] = [size, fields, textures];
+  constructor(size: number, fields = 1, textures = 1, most: 4 | 16 = 4) {
+    [this.size, this.fields, this.textures, this.most] = [size, fields, textures, most];
     this.sources = Array.from({ length: textures }, () => ({ value: null }));
     const uniforms: Record<string, IUniform> = { uSize: { value: size }, uSpan: this.span, uWays: this.ways, uDown: this.down, uSign: this.sign };
     this.sources.forEach((source, i) => (uniforms[`uSource${i}`] = source));
     this.pass = new ScreenPass(butterfly(textures), uniforms, GLSL3);
   }
 
-  /** `draw` writes the input. `inverse` goes from waves to places. The result is overwritten by the next call. */
-  run(renderer: WebGLRenderer, inverse: boolean, draw: (target: WebGLRenderTarget) => void): readonly Texture[] {
+  /** Passes of a whole transform, with the one that writes the input. */
+  get passes(): number {
+    return 1 + 2 * Math.ceil(Math.log2(this.size) / Math.log2(this.most));
+  }
+
+  /** `draw` writes the input. `inverse` goes from waves to places. Stops between two passes. The result is overwritten by the next call. */
+  *run(renderer: WebGLRenderer, inverse: boolean, draw: (target: WebGLRenderTarget) => void): Generator<undefined, readonly Texture[]> {
     this.pair ??= [this.make(renderer), this.make(renderer)];
     let [from, to] = this.pair;
     draw(from);
-    this.sign.value = inverse ? 1 : -1;
     for (const down of [false, true]) {
-      this.down.value = down;
-      for (let done = 1; done < this.size; done = this.span.value) {
-        this.ways.value = done * 4 > this.size ? 2 : 4;
+      for (let done = 1; done < this.size; done *= this.ways.value) {
+        yield;
+        this.sign.value = inverse ? 1 : -1;
+        this.down.value = down;
+        this.ways.value = Math.min(this.most, this.size / done);
         this.span.value = done * this.ways.value;
         this.sources.forEach((source, i) => (source.value = from.textures[i] ?? null));
         this.pass.draw(renderer, to);

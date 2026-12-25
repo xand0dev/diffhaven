@@ -20,10 +20,10 @@ export class Heaven {
   }
 
   /** The sky moves slowly: a weak device draws it small and seldom. */
-  draw(renderer: WebGLRenderer, weak: boolean): void {
-    const width = weak ? 192 : 640;
+  draw(renderer: WebGLRenderer, light: number): void {
+    const [width, every] = light === 0 ? [192, 30] : light === 1 ? [384, 4] : [640, 2];
     if (this.target.width !== width) this.target.setSize(width, width / 4);
-    else if (this.frames++ % (weak ? 30 : 2) !== 0) return;
+    else if (this.frames++ % every !== 0) return;
     this.pass.draw(renderer, this.target);
   }
 

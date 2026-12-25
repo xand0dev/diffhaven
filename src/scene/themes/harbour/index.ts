@@ -70,11 +70,12 @@ export const harbour: CityTheme = {
     yield;
     const heaven = new Heaven(shared);
     shared.uHeaven.value = heaven.texture;
-    const ocean = new Ocean(quality.waves);
+    const most = quality.turns > 1 ? 16 : 4;
+    const ocean = new Ocean(quality.waves, most);
     const foam = new FoamTile();
     const around = new Around();
     const mirror = new Mirror();
-    const wake = new Wake(quality.wake, shared);
+    const wake = new Wake(quality.wake, shared, most);
     const sky = createSky(shared);
     const water = createWater(bounds, shared);
     yield;
@@ -103,7 +104,7 @@ export const harbour: CityTheme = {
     /** The weakest devices do without small things. */
     const economise = () => {
       const weak = quality.tier === 0;
-      water.refine(weak);
+      water.refine(quality.mesh);
       dressing.thin(weak);
       traffic.object.visible = !weak;
     };
@@ -116,7 +117,7 @@ export const harbour: CityTheme = {
     };
     /** Varnish and chrome show the harbour around the boat. */
     const lookAround = (renderer: WebGLRenderer, scene: Scene, near: boolean) => {
-      const on = near && quality.tier >= 2;
+      const on = near && quality.varnish;
       shared.uAround.value = on ? around.texture : null;
       shared.uAroundOn.value = 0;
       if (!on || !boat) return around.forget();
@@ -176,14 +177,14 @@ export const harbour: CityTheme = {
         if (boat) sight.sail(boat);
         buildings.choose(quality.detail);
         dressing.choose(quality.detail);
-        heaven.draw(renderer, quality.tier === 0);
+        heaven.draw(renderer, quality.light);
         yield;
-        ocean.draw(renderer, shared.uTime.value);
+        ocean.draw(renderer, shared.uTime.value, quality.turns);
         yield;
         foam.draw(renderer);
         yield;
         const near = boat !== null && camera.position.distanceTo(launch.object.position) < AWAY;
-        wake.advance(renderer, sinceLast, near ? boat : null);
+        wake.advance(renderer, sinceLast, near ? boat : null, quality.turns);
         yield;
         lookAround(renderer, scene, near);
         yield;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawnRatio, LADDER, powerOf, QualityGovernor } from '../../src/scene/quality.ts';
+import { drawnRatio, LADDER, powerOf, QualityGovernor, THRIFTY } from '../../src/scene/quality.ts';
 
 /** Feeds frames of a length that may depend on the picture, and counts the changes. */
 const run = (governor: QualityGovernor, seconds: number, frame: number | ((governor: QualityGovernor) => number)) => {
@@ -72,7 +72,7 @@ describe('QualityGovernor', () => {
     const governor = new QualityGovernor(false, 'weak');
     expect(governor.scale).toBeLessThan(0.6);
     run(governor, 10, 1 / 60);
-    expect([governor.quality.tier, governor.scale]).toEqual([3, 1]);
+    expect([governor.quality.tier, governor.scale]).toEqual([2, 1]);
   });
 
   it('is smooth within three seconds on a card eight times too slow', () => {
@@ -82,9 +82,30 @@ describe('QualityGovernor', () => {
   });
 });
 
+describe('a phone', () => {
+  it('spares the card many small pictures at every step, whatever the card is called', () => {
+    for (const power of ['weak', 'fair', 'strong'] as const) {
+      const governor = new QualityGovernor(true, power);
+      expect(governor.thrifty).toBe(true);
+      expect(governor.quality).toMatchObject({ turns: 2, varnish: false, waves: 64 });
+      run(governor, 20, 1 / 60);
+      expect(governor.quality).toMatchObject({ tier: 2, turns: 2, varnish: false });
+    }
+    expect(new QualityGovernor(false, 'fair').thrifty).toBe(false);
+  });
+
+  it('stays below what it can just manage, and does not stutter again and again to find out', () => {
+    const governor = new QualityGovernor(true, 'weak');
+    run(governor, 10, card(0.03));
+    expect(card(0.03)(governor)).toBeLessThan(1 / 60 + 1e-6);
+    expect(run(governor, 40, card(0.03))).toBe(0);
+  });
+});
+
 describe('the picture', () => {
   it('never has another number of samples on a graphics card: that would stop it for a second', () => {
     expect(new Set(LADDER.filter(({ tier }) => tier > 0).map(({ samples }) => samples)).size).toBe(1);
+    expect(new Set(THRIFTY.map(({ samples }) => samples)).size).toBe(1);
   });
 
   it('is drawn finer than a screen with large pixels, and not finer than can be seen on a large one', () => {

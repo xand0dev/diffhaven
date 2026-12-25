@@ -28,6 +28,7 @@ export class Caustics {
   private rays = 0;
   /** Which net is next; below zero as long as there is no picture. */
   private turn = -1;
+  private rests = false;
 
   constructor(rays: number) {
     this.target.texture.anisotropy = 4;
@@ -55,14 +56,23 @@ export class Caustics {
     if (rays === this.rays) return;
     this.rays = rays;
     this.turn = -1;
+    this.rests = false;
     this.sheet?.dispose();
     this.sheet = rays > 0 ? sheetOf(rays) : null;
     for (const net of this.nets) if (this.sheet) net.geometry = this.sheet;
   }
 
-  /** The nets take turns, one in a frame. Thirty pictures of light in a second flow as well as sixty, and cost half as much. */
-  draw(renderer: WebGLRenderer, sea: Surface, wind: number): void {
+  /**
+   * The nets take turns, one in a frame. Thirty pictures of light in a second flow as well as sixty, and cost half as much. A phone pays for
+   * the picture more than for what is in it, so with two `turns` it draws both at once and then rests for a frame.
+   */
+  draw(renderer: WebGLRenderer, sea: Surface, wind: number, turns = 1): void {
     if (!this.sheet) return;
+    if (turns > 1) {
+      this.rests = !this.rests;
+      if (!this.rests) return;
+      this.turn = -1;
+    }
     this.nets.forEach(({ material }, i) => {
       const { uSlope, uPull } = material.uniforms;
       if (uSlope) uSlope.value = sea.slopes[NETS[i] ?? 1] ?? null;

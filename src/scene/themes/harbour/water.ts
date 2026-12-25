@@ -10,9 +10,8 @@ import { SUNKEN } from './runabout.ts';
 import { AIR, MIRROR, type SharedUniforms } from './shading.ts';
 import { aroundIt, NORTH } from './varnish.ts';
 
-/** Rings and spokes of the mesh; a weak device gets the second one. */
-const FINE = [210, 384] as const;
-const COARSE = [90, 128] as const;
+/** Rings and spokes of the mesh, from the weakest devices up. */
+const MESHES = [[90, 128], [140, 216], [210, 384]] as const;
 const NEAREST = 0.7;
 const FARTHEST = 4400;
 /** The last ring lies beyond the feet of all mountains, or sky would show between the sea and them. */
@@ -28,7 +27,7 @@ export interface WaterInputs {
 }
 
 export interface Water extends Layer {
-  refine(weak: boolean): void;
+  refine(grade: 0 | 1 | 2): void;
   prepare(eye: Vector3, inputs: WaterInputs): void;
 }
 
@@ -37,7 +36,7 @@ export interface Water extends Layer {
  * the same waves a colour of its own with `fragmentShader`.
  */
 export function createWater(shelter: Rect, shared: SharedUniforms, fragmentShader: string = FRAGMENT): Water {
-  const [fine, coarse] = [mesh(FINE), mesh(COARSE)];
+  const made: [BufferGeometry?, BufferGeometry?, BufferGeometry?] = [];
   const empty = () => ({ value: null as Texture | null });
   const [moves, slopes] = [SETS.map(empty), SETS.map(empty)];
   const uniforms = {
@@ -61,22 +60,21 @@ export function createWater(shelter: Rect, shared: SharedUniforms, fragmentShade
     named[`uSlope${i}`] = slopes[i] ?? empty();
   });
   const material = new ShaderMaterial({ uniforms: named, vertexShader: VERTEX, fragmentShader });
-  const surface = new Mesh(fine, material);
+  const surface = new Mesh(new BufferGeometry(), material);
   surface.frustumCulled = false;
   // After everything solid and before the sky: water under the islands then costs nothing.
   surface.renderOrder = 0.5;
-  const refine = (weak: boolean) => {
-    const [rings, spokes] = weak ? COARSE : FINE;
-    surface.geometry = weak ? coarse : fine;
+  const refine = (grade: 0 | 1 | 2) => {
+    const [rings, spokes] = MESHES[grade];
+    surface.geometry = made[grade] ??= mesh(MESHES[grade]);
     uniforms.uMesh.value.set(growth(rings) - 1, (2 * Math.PI) / spokes);
   };
-  refine(false);
   return {
     object: surface,
     refine,
     dispose() {
       surface.removeFromParent();
-      for (const item of [fine, coarse, material]) item.dispose();
+      for (const item of [...made, material]) item?.dispose();
     },
     prepare(eye, { sea, mirror, wake, wakeRect, foam }) {
       uniforms.uCentre.value.set(eye.x, 0, eye.z);

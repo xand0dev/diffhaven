@@ -42,6 +42,8 @@ export interface StageOptions {
 
 /** In the first frames of a city shaders are built and textures uploaded. */
 const SETTLING = 20;
+/** A phone shows up to 120 pictures a second. Sixty that come evenly look better than ninety that do not, and leave it cool. */
+const TOO_SOON = 10.5;
 
 /** Pixels along the longer side of a photo. */
 const POSTER = 3840;
@@ -68,7 +70,8 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
   const camera = new PerspectiveCamera(40, 1, 0.4, 5200);
   seesAs(camera, 'eye');
   const rig = new CameraRig(camera);
-  const power = powerOf(cardOf(renderer));
+  const card = cardOf(renderer);
+  const power = powerOf(card);
   const software = power === 'software';
   const governor = new QualityGovernor(compact, power);
   const easel = { renderer, scene, camera, picture };
@@ -98,6 +101,8 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
   let previous = 0;
   let request = 0;
   let frames = 0;
+  /** Milliseconds that the page itself needs for a frame, on the average. */
+  let script = 0;
   /** Frames since the city was built. */
   let settled = 0;
   let ready = false;
@@ -152,6 +157,8 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
 
   function draw(now: number): void {
     request = requestAnimationFrame(draw);
+    if (governor.thrifty && previous !== 0 && now - previous < TOO_SOON) return;
+    const began = performance.now();
     const delta = previous === 0 ? 1 / 60 : Math.min(0.25, (now - previous) / 1000);
     previous = now;
     if (!city) return;
@@ -203,6 +210,7 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
       ready = true;
       events.onReady();
     }
+    script += (performance.now() - began - script) * 0.05;
     // Neither the first frames of a city nor two looks at once say anything about the next minute.
     if (fits && !city.theme.busy && ++settled > SETTLING) {
       const { quality } = governor;
@@ -571,6 +579,8 @@ export function createStage({ canvas, labels: labelHost, look: firstLook, compac
       tier: governor.quality.tier,
       pixelRatio: ratio,
       frames,
+      card,
+      script,
       changing: city?.theme.changing ?? false,
     }),
 

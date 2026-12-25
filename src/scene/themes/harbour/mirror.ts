@@ -3,6 +3,7 @@ import {
   type Object3D, type Scene, type Texture, type WebGLRenderer,
 } from 'three';
 
+import { forgetSamples } from '../../screen.ts';
 import { seesAs } from '../flock.ts';
 
 /** The mirrored picture covers a little more than the frame, because waves look past its edge. */
@@ -62,6 +63,7 @@ export class Mirror {
     renderer.setRenderTarget(this.target);
     renderer.clear();
     renderer.render(scene, camera);
+    forgetSamples(renderer, this.target);
     hidden.forEach((object, i) => (object.visible = seen[i] ?? true));
   }
 

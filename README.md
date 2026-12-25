@@ -60,7 +60,7 @@ People, boats, weather, lit windows, cranes and towers on squares are decoration
 - A city has at most 1,200 buildings, 350 on a phone. The smallest files share one, and search still finds them.
 - Files over 128 KB and binary files are linked to GitHub.
 - It needs WebGL2 and is slow without a graphics card. Without WebGL2 you get the folders, search and source as text.
-- Tested in Chromium only, on one laptop. Reports from Safari, Firefox and real phones are welcome in the [issues](https://github.com/xand0dev/diffhaven/issues).
+- Tested in Chromium only, on one laptop. Reports from Safari, Firefox and real phones are welcome in the [issues](https://github.com/xand0dev/diffhaven/issues). If it is slow, open it with `?stats` before the `#` and add the numbers it shows.
 
 The page has no server and no tracking. It talks to `api.github.com` and `raw.githubusercontent.com`, and a content security policy blocks everything else.
 

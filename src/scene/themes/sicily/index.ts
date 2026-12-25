@@ -65,8 +65,8 @@ export const sicily: CityTheme = {
     yield;
     const shoals = measureShoals(layout);
     const base = { ...hour.uniforms, uPlan: { value: plan.texture }, uPlanRect: { value: plan.rect }, ...shadows.uniforms };
-    const openness = new Openness(base, first.tier === 0);
-    const clouds = new Clouds(hour.uniforms, first.tier);
+    const openness = new Openness(base, first.light === 0);
+    const clouds = new Clouds(hour.uniforms, first.light);
     const caustics = new Caustics(0);
     const glints = { uCaustics: { value: caustics.texture }, uCausticsOn: { value: 0 } };
     const shared: SunUniforms = {
@@ -95,11 +95,12 @@ export const sicily: CityTheme = {
     const pixels = { value: 900 };
     yield;
     const waterway = new Waterway(layout);
-    const ocean = new Ocean(quality.waves);
+    const most = quality.turns > 1 ? 16 : 4;
+    const ocean = new Ocean(quality.waves, most);
     const foam = new FoamTile();
     const around = new Around();
     const mirror = new Mirror();
-    const wake = new Wake(quality.wake, shared);
+    const wake = new Wake(quality.wake, shared, most);
     const sky = createSky(shared);
     yield;
     const water = createWater(bounds, shared, SEA);
@@ -144,15 +145,15 @@ export const sicily: CityTheme = {
 
     /** The weakest devices do without small things. */
     const economise = () => {
-      const { tier } = quality;
-      water.refine(tier === 0);
+      const { tier, light, mesh } = quality;
+      water.refine(mesh);
       for (const { thin } of [wares, greenery]) thin(tier === 0);
       bay.object.visible = tier > 0;
-      shadows.resize(tier);
-      clouds.resize(tier);
-      caustics.resize([0, 96, 128, 176][tier] ?? 0);
+      shadows.resize(light);
+      clouds.resize(light);
+      caustics.resize([0, 96, 128, 176][light] ?? 0);
       glints.uCaustics.value = caustics.texture;
-      glints.uCausticsOn.value = tier === 0 ? 0 : 1;
+      glints.uCausticsOn.value = light === 0 ? 0 : 1;
     };
     economise();
     /** What the water does without, and what the varnish of the boat does without besides. */
@@ -165,7 +166,7 @@ export const sicily: CityTheme = {
       pixels.value = seen;
     };
     const lookAround = (renderer: WebGLRenderer, scene: Scene, near: boolean, free: boolean) => {
-      const on = near && quality.tier >= 2;
+      const on = near && quality.varnish;
       shared.uAround.value = on ? around.texture : null;
       shared.uAroundOn.value = 0;
       if (!on || !boat) return around.forget();
@@ -245,13 +246,13 @@ export const sicily: CityTheme = {
         clouds.draw(renderer, shared.uTime.value, cutSky);
         cutSky = false;
         yield;
-        ocean.draw(renderer, shared.uTime.value);
+        ocean.draw(renderer, shared.uTime.value, quality.turns);
         yield;
-        caustics.draw(renderer, ocean, hour.wind);
+        caustics.draw(renderer, ocean, hour.wind, quality.turns);
         yield;
         foam.draw(renderer);
         yield;
-        wake.advance(renderer, sinceLast, near ? boat : null);
+        wake.advance(renderer, sinceLast, near ? boat : null, quality.turns);
         yield;
         lookAround(renderer, scene, near, lit === null);
         yield;

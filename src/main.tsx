@@ -77,6 +77,7 @@ async function raiseCurtain(): Promise<void> {
       },
     });
     if (query.has('probe')) Object.assign(window, { diffhaven: { probe: () => stage.probe() } });
+    if (query.has('stats')) (await import('./app/stats.ts')).showStats(() => stage.probe());
     controller.attachStage(stage);
   } catch {
     controller.loseStage();

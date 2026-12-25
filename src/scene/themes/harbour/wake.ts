@@ -19,6 +19,12 @@ export const WAKE_REACH = 92;
 export class Wake {
   /** Centre of the grid, its side in metres, and whether there is one. */
   readonly rect = new Vector4(0, 0, WAKE_REACH, 0);
+  /** The same for the picture that is being made. */
+  private readonly grid = new Vector4(0, 0, WAKE_REACH, 1);
+  private work: Generator<undefined, void> | null = null;
+  /** Seconds that the water has still to go on. */
+  private owed = 0;
+  private readonly most: 4 | 16;
   private size = 0;
   private parts: Parts | null = null;
   private readonly before = new Vector3();
@@ -32,8 +38,9 @@ export class Wake {
   private readonly shared: Pick<SharedUniforms, 'uPlan' | 'uPlanRect'>;
   private fresh = true;
 
-  constructor(size: number, shared: Pick<SharedUniforms, 'uPlan' | 'uPlanRect'>) {
+  constructor(size: number, shared: Pick<SharedUniforms, 'uPlan' | 'uPlanRect'>, most: 4 | 16 = 4) {
     this.shared = shared;
+    this.most = most;
     this.resize(size);
   }
 
@@ -48,11 +55,11 @@ export class Wake {
     this.size = size;
     this.fresh = true;
     if (size === 0) return;
-    const fourier = new Fourier(size);
-    const back = new Fourier(size);
+    const fourier = new Fourier(size, 1, 1, this.most);
+    const back = new Fourier(size, 1, 1, this.most);
     const [state, foam, view] = [{ value: null as Texture | null }, { value: null as Texture | null }, { value: null as Texture | null }];
     const common = {
-      uRect: { value: this.rect }, uShift: this.shift, uSize: { value: size }, uHull: this.hull, uHullBefore: this.hullBefore, uThrust: this.thrust, uDelta: this.delta,
+      uRect: { value: this.grid }, uShift: this.shift, uSize: { value: size }, uHull: this.hull, uHullBefore: this.hullBefore, uThrust: this.thrust, uDelta: this.delta,
       uSeconds: this.seconds, uStill: this.still, uPlan: this.shared.uPlan, uPlanRect: this.shared.uPlanRect, uState: state, uFoam: foam,
     };
     this.parts = {
@@ -66,42 +73,74 @@ export class Wake {
     };
   }
 
-  advance(renderer: WebGLRenderer, delta: number, boat: Readonly<BoatView> | null): void {
-    const { parts, size, rect, before } = this;
+  /** With two `turns` the water goes on in every other frame by twice the time, and each frame does half of the work. */
+  advance(renderer: WebGLRenderer, delta: number, boat: Readonly<BoatView> | null, turns = 1): void {
+    const { parts } = this;
     if (!boat || !parts) {
-      this.rect.w = 0;
-      this.fresh = true;
+      this.rest();
       return;
     }
+    this.owed += delta;
+    if (!this.work) {
+      if (this.owed <= 0) return;
+      this.begin(boat, turns);
+      this.work = this.next(renderer, parts);
+    }
+    const share = this.still.value ? Infinity : Math.ceil((parts.fourier.passes + parts.back.passes + 2) / turns);
+    for (let i = 0; i < share; i++) {
+      if (!this.work.next().done) continue;
+      this.work = null;
+      this.rect.copy(this.grid);
+      return;
+    }
+  }
+
+  private rest(): void {
+    this.rect.w = 0;
+    this.owed = 0;
+    this.work = null;
+    this.fresh = true;
+  }
+
+  private begin(boat: Readonly<BoatView>, turns: number): void {
+    const { size, grid, before, owed } = this;
     const metres = WAKE_REACH / size;
-    const [x, z] = [Math.round(boat.x / metres) * metres, Math.round(boat.z / metres) * metres];
-    this.still.value = this.fresh || Math.hypot(boat.x - before.x, boat.z - before.y) > 12;
+    // The picture is ready one frame later and shown for two. The hull has to be where the boat will be then.
+    const ahead = turns > 1 ? boat.speed * owed * 0.75 : 0;
+    const [bx, bz] = [boat.x + Math.sin(boat.heading) * ahead, boat.z + Math.cos(boat.heading) * ahead];
+    const [x, z] = [Math.round(bx / metres) * metres, Math.round(bz / metres) * metres];
+    this.still.value = this.fresh || Math.hypot(bx - before.x, bz - before.y) > 12;
     if (this.still.value) {
-      before.set(boat.x, boat.z, boat.heading);
-      rect.set(x, z, WAKE_REACH, 1);
+      before.set(bx, bz, boat.heading);
+      grid.set(x, z, WAKE_REACH, 1);
       this.fresh = false;
     }
-    if (delta <= 0) return;
-    this.delta.value = Math.min(delta, 0.05);
-    this.seconds.value = (this.seconds.value + delta) % 61;
+    this.delta.value = Math.min(owed, 0.05 * turns);
+    this.seconds.value = (this.seconds.value + owed) % 61;
+    this.owed = 0;
     this.hullBefore.value.copy(before);
-    before.set(boat.x, boat.z, boat.heading);
+    before.set(bx, bz, boat.heading);
     this.hull.value.copy(before);
     this.thrust.value.set(boat.power, boat.speed, boat.rudder);
     // The grid moves in whole cells, so that nothing is blurred by being copied.
-    this.shift.value.set(Math.round((x - rect.x) / metres), Math.round((z - rect.y) / metres));
-    rect.x = x;
-    rect.y = z;
+    this.shift.value.set(Math.round((x - grid.x) / metres), Math.round((z - grid.y) / metres));
+    grid.x = x;
+    grid.y = z;
+  }
 
+  private *next(renderer: WebGLRenderer, parts: Parts): Generator<undefined, void> {
     const [foam, next] = parts.foams;
     parts.foam.value = foam.texture;
     parts.churn.draw(renderer, next);
     parts.foams = [next, foam];
     parts.foam.value = next.texture;
-    const [spectrum] = parts.fourier.run(renderer, false, (target) => parts.press.draw(renderer, target));
+    yield;
+    const [spectrum] = yield* parts.fourier.run(renderer, false, (target) => parts.press.draw(renderer, target));
     parts.spectrum.value = spectrum ?? null;
-    const [state] = parts.back.run(renderer, true, (target) => parts.travel.draw(renderer, target));
+    yield;
+    const [state] = yield* parts.back.run(renderer, true, (target) => parts.travel.draw(renderer, target));
     parts.state.value = state ?? null;
+    yield;
     parts.show.draw(renderer, parts.view);
   }
 
@@ -110,6 +149,7 @@ export class Wake {
     const { fourier, back, press, churn, travel, show, foams, view } = this.parts;
     for (const item of [fourier, back, press, churn, travel, show, ...foams, view]) item.dispose();
     this.parts = null;
+    this.rest();
   }
 }
 
