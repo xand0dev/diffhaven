@@ -104,7 +104,7 @@ function Shell() {
 }
 
 function titleOf({ phase, city, file, lens }: AppState): string {
-  if (phase !== 'city' || !city) return 'Diffhaven: walk through your code';
+  if (phase !== 'city' || !city) return 'Diffhaven: explore a GitHub repository or pull request as a 3D city';
   const project = refLabel(city.snapshot.ref);
   const { change } = city.snapshot;
   if (lens?.kind === 'users') return `Who uses ${baseName(lens.path)} · ${project} · Diffhaven`;

@@ -1,16 +1,23 @@
-# Diffhaven
+# Diffhaven: see what a pull request reaches, in a city you can sail
 
-**Walk through your code.** Paste a public GitHub repository and it becomes a harbour city at night. Every folder is an island, every file is a building with its name on the wall. Take a boat between the islands, moor, open a door and read the real source.
+Paste a pull request or any public GitHub repository. It becomes a 3D harbour city at night: folders are islands, files are buildings, imports are paths you can follow. The city shows **what a change reaches and which files it may have forgotten**, and every building opens into the real source.
 
-Paste a **pull request** and the city shows what it changes, who depends on it, and which files it may have forgotten.
+**[Open Diffhaven](https://xand0dev.github.io/diffhaven/)** · [Try an unfinished pull request](https://xand0dev.github.io/diffhaven/#/demo/v1?pull=1) · [Take the boat](https://xand0dev.github.io/diffhaven/#/demo/v1?sail=1)
 
-**[xand0dev.github.io/diffhaven](https://xand0dev.github.io/diffhaven/)**
+It runs in the browser. There is nothing to install and no account to make. The map understands JavaScript and TypeScript; other languages can be read and explored.
 
-![A mahogany runabout lies at the pier of dispatch.ts; behind it stand buildings with lit rooms and file names on their walls](docs/media/harbour.webp)
+[![A boat passes under a bridge; the harbour is rebuilt out of black and red cubes; arcs of light join the files of a pull request; the camera dives to timetable.ts and its changed lines open](docs/media/diffhaven.webp)](https://xand0dev.github.io/diffhaven/)
+
+| You want to know | Do this |
+|---|---|
+| Which files may this pull request have missed? | Paste its link |
+| In what order should I review it? | **Start the review** |
+| What may break if I change this file? | Open it and choose **Who uses it** |
+| Where do I start in a project I do not know? | Open the project and choose **Where to start** |
 
 ## Map a pull request
 
-GitHub shows the files that a pull request touches. The map also shows the ones it should have touched.
+GitHub shows the files that a pull request touches. The map also shows the ones it may have missed.
 
 ![A city at night. Columns of light stand on the changed files, arcs lead from them to the files that import them, and exclamation marks stand on files that import a name that is gone](docs/media/pull-request.webp)
 
@@ -35,6 +42,8 @@ javascript:location='https://xand0dev.github.io/diffhaven/#'+location.pathname
 Both answers have links of their own.
 
 ## Take the boat
+
+![A mahogany runabout lies at the pier of dispatch.ts; behind it stand buildings with lit rooms and file names on their walls](docs/media/harbour.webp)
 
 1. Open the site and choose **Take the boat** over the runabout at the quay. The demo is a small port project bundled with the page, so it needs no GitHub requests.
 2. Choose a file. Lights mark the way on the water and the boat follows them.

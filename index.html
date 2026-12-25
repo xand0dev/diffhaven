@@ -5,11 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#090c10" />
-    <title>Diffhaven: walk through your code</title>
-    <meta name="description" content="Explore a public GitHub repository as a harbour city at night. Follow imports from street to source." />
-    <meta property="og:title" content="Diffhaven" />
-    <meta property="og:description" content="Walk through your code. A public GitHub repository becomes a harbour city you can read." />
-    <meta property="og:image" content="https://xand0dev.github.io/diffhaven/poster.webp" />
+    <title>Diffhaven: explore a GitHub repository or pull request as a 3D city</title>
+    <meta name="description" content="See what a pull request changes, who depends on it and which files it may have forgotten. Any public GitHub repository becomes a 3D city you can sail through, in the browser and without an account." />
+    <link rel="canonical" href="https://xand0dev.github.io/diffhaven/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Diffhaven" />
+    <meta property="og:url" content="https://xand0dev.github.io/diffhaven/" />
+    <meta property="og:title" content="Diffhaven: your repository as a city you can sail" />
+    <meta property="og:description" content="Paste a pull request and see what it changes, who depends on it and which files it may have forgotten." />
+    <meta property="og:image" content="https://xand0dev.github.io/diffhaven/card.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="A harbour city at night under northern lights, with a wooden boat on the water and the words: Walk through your code." />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
     <link rel="preload" as="image" type="image/webp" href="%BASE_URL%poster.webp" media="(min-aspect-ratio: 4/5)" fetchpriority="high" />
     <link rel="preload" as="image" type="image/webp" href="%BASE_URL%poster-portrait.webp" media="(max-aspect-ratio: 4/5)" fetchpriority="high" />
@@ -24,7 +32,7 @@
       <div id="labels"></div>
     </div>
     <div id="root"></div>
-    <noscript>Diffhaven draws a city from a repository, so it needs JavaScript.</noscript>
+    <noscript>Diffhaven draws a city from a public GitHub repository and shows what a pull request changes and forgets. It needs JavaScript. The source is at <a href="https://github.com/xand0dev/diffhaven">github.com/xand0dev/diffhaven</a>.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
