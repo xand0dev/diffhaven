@@ -12,6 +12,8 @@ const HIGH = 75;
 const HULL = 5.4;
 /** Half a metre of shadow at the end of a street: a smaller move of the sun is not worth a new picture. */
 const TURNED = Math.cos(0.0009);
+/** A sun that is this far from where it was has not moved, it was put there. */
+const LEAP = Math.cos(0.1);
 
 type Within = (x: number, y: number, z: number, size: number) => boolean;
 
@@ -150,7 +152,8 @@ export function crowdOf(geometry: BufferGeometry, material: ShaderMaterial, matr
 
 /**
  * The shadows of the sun. The city stands still, so a picture of it is taken when the sun has moved, and a sharper one of the
- * surroundings when the visitor has. Only the boat has its picture taken in every frame.
+ * surroundings when the visitor has. While both are out of date they take turns, so that no frame costs more than the others.
+ * Only the boat has its picture taken in every frame.
  */
 export class Shadows {
   readonly uniforms = {
@@ -165,8 +168,11 @@ export class Shadows {
   private far: SunPicture | null = null;
   private near: SunPicture | null = null;
   private hull: SunPicture | null = null;
-  private readonly seenFrom = new Vector3();
+  /** Where the sun stood in each of them. */
+  private readonly farFrom = new Vector3();
+  private readonly nearFrom = new Vector3();
   private readonly middle = new Vector3(Infinity, 0, 0);
+  private last: 'far' | 'near' = 'near';
   private tier = -1;
 
   /** `top` is the height of the tallest thing in the city. */
@@ -191,20 +197,32 @@ export class Shadows {
     this.far = new SunPicture(tier >= 2 ? 4096 : 2048);
     this.near = tier >= 2 ? new SunPicture(2048) : null;
     this.hull = tier >= 1 ? new SunPicture(tier >= 2 ? 1024 : 512) : null;
-    this.seenFrom.set(0, 0, 0);
+    this.farFrom.set(0, 0, 0);
+    this.nearFrom.set(0, 0, 0);
     this.middle.setX(Infinity);
     // A picture that has not been taken yet is no picture: some of them wait until somebody comes near.
     const { uSunFar, uSunNear, uSunBoat } = this.uniforms;
     uSunFar.value = uSunNear.value = uSunBoat.value = null;
   }
 
-  /** Returns whether the shadows of the city have changed. */
-  draw(renderer: WebGLRenderer, key: Vector3, eye: Vector3, look: Vector3, boat: { readonly x: number; readonly y: number; readonly z: number } | null): boolean {
-    const { far, near, hull, uniforms, middle } = this;
+  /** Returns which picture of the city is new, the larger one if both are. With `wait` the city is not drawn unless it has to be. */
+  draw(
+    renderer: WebGLRenderer, key: Vector3, eye: Vector3, look: Vector3, boat: { readonly x: number; readonly y: number; readonly z: number } | null, wait: boolean,
+  ): 'far' | 'near' | null {
+    const { far, near, hull, uniforms, middle, farFrom, nearFrom } = this;
     const { uSunFar, uSunNear, uSunBoat, uSunFarAt, uSunNearAt, uSunBoatAt, uSunGrain } = uniforms;
-    const moved = this.seenFrom.dot(key) < TURNED;
-    if (moved && far) {
-      this.seenFrom.copy(key);
+    const close = near !== null && eye.y < HIGH;
+    const flat = Math.hypot(look.x, look.z) || 1;
+    const [x, z] = [eye.x + (look.x / flat) * CLOSE * 0.66, eye.z + (look.z / flat) * CLOSE * 0.66];
+    const away = Math.hypot(x - middle.x, z - middle.z);
+    const farOld = far !== null && farFrom.dot(key) < TURNED;
+    const nearOld = close && (nearFrom.dot(key) < TURNED || away > STRIDE);
+    const farGone = farOld && farFrom.dot(key) < LEAP;
+    const nearGone = nearOld && (nearFrom.dot(key) < LEAP || away > CLOSE);
+    const farTurn = farGone || (farOld && !wait && !nearGone && !(nearOld && this.last === 'far'));
+    const nearTurn = nearGone || (nearOld && !wait && !farTurn);
+    if (farTurn) {
+      farFrom.copy(key);
       far.frame(key, this.corners);
       for (const solid of this.solids) solid.choose?.(null);
       far.draw(renderer, this.city);
@@ -212,22 +230,18 @@ export class Shadows {
       uSunFarAt.value.copy(far.at);
       uSunGrain.value.x = far.grain;
     }
-    const close = near !== null && eye.y < HIGH;
-    uSunGrain.value.y = close ? near.grain : 0;
-    if (close) {
-      const flat = Math.hypot(look.x, look.z) || 1;
-      const [x, z] = [eye.x + (look.x / flat) * CLOSE * 0.66, eye.z + (look.z / flat) * CLOSE * 0.66];
-      if (moved || Math.hypot(x - middle.x, z - middle.z) > STRIDE) {
-        middle.set(x, 3, z);
-        near.centre(key, middle, CLOSE, 420, 90);
-        const within = near.within();
-        for (const solid of this.solids) solid.choose?.(within);
-        near.draw(renderer, this.city);
-        uSunNear.value = near.depth;
-        uSunNearAt.value.copy(near.at);
-        uSunGrain.value.y = near.grain;
-      }
+    if (nearTurn) {
+      nearFrom.copy(key);
+      middle.set(x, 3, z);
+      near.centre(key, middle, CLOSE, 420, 90);
+      const within = near.within();
+      for (const solid of this.solids) solid.choose?.(within);
+      near.draw(renderer, this.city);
+      uSunNear.value = near.depth;
+      uSunNearAt.value.copy(near.at);
     }
+    uSunGrain.value.y = close ? near.grain : 0;
+    if (farTurn || nearTurn) this.last = farTurn ? 'far' : 'near';
     uSunGrain.value.z = hull && boat ? hull.grain : 0;
     if (hull && boat) {
       hull.centre(key, new Vector3(boat.x, boat.y, boat.z), HULL, 14, 60);
@@ -236,7 +250,7 @@ export class Shadows {
       uSunBoatAt.value.copy(hull.at);
       uSunGrain.value.z = hull.grain;
     }
-    return moved;
+    return farTurn ? 'far' : nearTurn ? 'near' : null;
   }
 
   dispose(): void {

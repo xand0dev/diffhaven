@@ -8,13 +8,16 @@ export const precise = (renderer: WebGLRenderer): typeof FloatType | typeof Half
 /**
  * Fast Fourier transform on the graphics card, after Stockham. A texel holds two complex numbers. Several square
  * fields may lie side by side in one target, and a target may have several textures; all are transformed together.
+ * Four pieces are put together at a time, which reads as much as two times two and takes half the passes.
  */
 export class Fourier {
   readonly size: number;
   private readonly fields: number;
   private readonly textures: number;
   private readonly pass: ScreenPass;
-  private readonly span = { value: 2 };
+  /** Length of the pieces that a pass puts together, and of how many each is made. */
+  private readonly span = { value: 4 };
+  private readonly ways = { value: 4 };
   private readonly down = { value: false };
   private readonly sign = { value: 1 };
   private readonly sources: IUniform<Texture | null>[];
@@ -23,7 +26,7 @@ export class Fourier {
   constructor(size: number, fields = 1, textures = 1) {
     [this.size, this.fields, this.textures] = [size, fields, textures];
     this.sources = Array.from({ length: textures }, () => ({ value: null }));
-    const uniforms: Record<string, IUniform> = { uSpan: this.span, uDown: this.down, uSign: this.sign };
+    const uniforms: Record<string, IUniform> = { uSpan: this.span, uWays: this.ways, uDown: this.down, uSign: this.sign };
     this.sources.forEach((source, i) => (uniforms[`uSource${i}`] = source));
     this.pass = new ScreenPass(butterfly(textures), uniforms, { SIZE: size }, GLSL3);
   }
@@ -36,8 +39,9 @@ export class Fourier {
     this.sign.value = inverse ? 1 : -1;
     for (const down of [false, true]) {
       this.down.value = down;
-      for (let span = 2; span <= this.size; span *= 2) {
-        this.span.value = span;
+      for (let done = 1; done < this.size; done = this.span.value) {
+        this.ways.value = done * 4 > this.size ? 2 : 4;
+        this.span.value = done * this.ways.value;
         this.sources.forEach((source, i) => (source.value = from.textures[i] ?? null));
         this.pass.draw(renderer, to);
         [from, to] = [to, from];
@@ -63,6 +67,7 @@ const butterfly = (textures: number): string => {
   return /* glsl */ `
     ${each((i) => `layout(location = ${i}) out highp vec4 oField${i};\n    uniform highp sampler2D uSource${i};`)}
     uniform int uSpan;
+    uniform int uWays;
     uniform bool uDown;
     uniform float uSign;
     vec4 turned(vec4 pair, vec2 w) {
@@ -72,14 +77,16 @@ const butterfly = (textures: number): string => {
       ivec2 at = ivec2(gl_FragCoord.xy);
       int field = (at.x / SIZE) * SIZE;
       int index = uDown ? at.y : at.x - field;
-      int half1 = uSpan / 2;
-      int even = (index / uSpan) * half1 + index % half1;
-      int odd = even + SIZE / 2;
-      ivec2 a = uDown ? ivec2(at.x, even) : ivec2(field + even, at.y);
-      ivec2 b = uDown ? ivec2(at.x, odd) : ivec2(field + odd, at.y);
+      int piece = uSpan / uWays;
+      int first = (index / uSpan) * piece + index % piece;
       float angle = uSign * 6.283185307179586 * float(index % uSpan) / float(uSpan);
-      vec2 w = vec2(cos(angle), sin(angle));
-      ${each((i) => `oField${i} = texelFetch(uSource${i}, a, 0) + turned(texelFetch(uSource${i}, b, 0), w);`)}
+      ${each((i) => `oField${i} = vec4(0.0);`)}
+      for (int way = 0; way < uWays; way++) {
+        int from = first + way * (SIZE / uWays);
+        ivec2 place = uDown ? ivec2(at.x, from) : ivec2(field + from, at.y);
+        vec2 w = vec2(cos(angle * float(way)), sin(angle * float(way)));
+        ${each((i) => `oField${i} += turned(texelFetch(uSource${i}, place, 0), w);`)}
+      }
     }
   `;
 };

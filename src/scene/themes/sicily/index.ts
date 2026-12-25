@@ -87,6 +87,7 @@ export const sicily: CityTheme = {
     let quality = first;
     let boat: Parameters<ReturnType<typeof createLaunch>['set']>[0] = null;
     let sinceLast = 0;
+    let frame = 0;
     let cutSky = true;
     const pixels = { value: 900 };
     const waterway = new Waterway(layout);
@@ -140,21 +141,21 @@ export const sicily: CityTheme = {
     economise();
     /** What the water does without, and what the varnish of the boat does without besides. */
     const slight = [water, rain, silhouettes].map(({ object }) => object).concat(wares.small, greenery.small);
-    const tiny = [launch, spray, people, bloom, flags, course].map(({ object }) => object).concat(slight);
+    const tiny = [launch, spray, people, bloom, flags, course, signals, ...evening].map(({ object }) => object).concat(slight);
     const withPixels = (count: number, draw: () => void) => {
       const seen = pixels.value;
       pixels.value = count;
       draw();
       pixels.value = seen;
     };
-    const lookAround = (renderer: WebGLRenderer, scene: Scene, near: boolean) => {
+    const lookAround = (renderer: WebGLRenderer, scene: Scene, near: boolean, free: boolean) => {
       const on = near && quality.tier >= 2;
       shared.uAround.value = on ? around.texture : null;
       shared.uAroundOn.value = 0;
       if (!on || !boat) return around.forget();
       const { x, y, z } = boat;
-      withPixels(Around.PIXELS, () => around.draw(renderer, scene, x, y + 1.3, z, tiny));
-      shared.uAroundOn.value = 1;
+      if (free) withPixels(Around.PIXELS, () => around.draw(renderer, scene, x, y + 1.3, z, tiny));
+      shared.uAroundOn.value = around.ready ? 1 : 0;
     };
     const look = new Vector3();
 
@@ -218,14 +219,16 @@ export const sicily: CityTheme = {
       prepare({ renderer, scene, camera, width, height }) {
         const near = boat !== null && camera.position.distanceTo(launch.object.position) < AWAY;
         camera.getWorldDirection(look);
-        openness.draw(renderer, shadows.draw(renderer, hour.key, camera.position, look, near ? boat : null));
+        // Apart from its mirror the town is drawn once more in a frame: for the sun if light or place have changed, else for the varnish, whose turn comes at least every fifth time.
+        const lit = shadows.draw(renderer, hour.key, camera.position, look, near ? boat : null, near && ++frame % 5 === 0);
+        openness.draw(renderer, lit === 'far');
         clouds.draw(renderer, shared.uTime.value, cutSky);
         cutSky = false;
         ocean.draw(renderer, shared.uTime.value);
         caustics.draw(renderer, ocean, hour.wind);
         foam.draw(renderer);
         wake.advance(renderer, sinceLast, near ? boat : null);
-        lookAround(renderer, scene, near);
+        lookAround(renderer, scene, near, lit === null);
         const mirrored = quality.mirror > 0 && camera.position.y < HIGH;
         if (mirrored) {
           mirror.resize(width * quality.mirror, height * quality.mirror);

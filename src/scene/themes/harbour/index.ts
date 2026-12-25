@@ -113,7 +113,7 @@ export const harbour: CityTheme = {
       if (!on || !boat) return around.forget();
       const { x, y, z } = boat;
       withPixels(Around.PIXELS, () => around.draw(renderer, scene, x, y + 1.3, z, [water.object, launch.object, rain.object, spray.object, ...dressing.small]));
-      shared.uAroundOn.value = 1;
+      shared.uAroundOn.value = around.ready ? 1 : 0;
     };
 
     return {

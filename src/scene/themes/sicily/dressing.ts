@@ -34,8 +34,8 @@ const KINDS = {
   nets: { make: shapes.nets, reach: 90, small: true },
   washing: { make: shapes.washing, reach: 220 },
   tiledBench: { make: shapes.tiledBench, reach: 110, small: true },
-  fountain: { make: shapes.fountain, reach: 260 },
-  chimney: { make: shapes.chimney, reach: 300 },
+  fountain: { make: shapes.fountain, reach: 260, small: true },
+  chimney: { make: shapes.chimney, reach: 300, small: true },
   cat: { make: shapes.cat, reach: 45, small: true },
 } as const;
 type Kind = keyof typeof KINDS;
